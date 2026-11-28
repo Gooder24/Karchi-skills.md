@@ -480,6 +480,7 @@ def export(mesiac, obnov=False):
     hours by work type and day, and for every row what it was counted from. Returns their paths.
     obnov: ask the machines that were asleep before again (for the files that go out)."""
     f = subor(mesiac)
+    zdroj = f.stat().st_mtime_ns  # both files carry it: an edit made while this runs leaves them older, so auto() redoes them
     ws = openpyxl.load_workbook(f).active
     riadky = []  # (date or None, interval or None, popis, cas, seconds)
     for r in range(1, ws.max_row + 1):
@@ -552,6 +553,7 @@ def export(mesiac, obnov=False):
     for w, cesta in ((wb2, podklady), (wb, hlavny)):  # hlavny last: auto() redoes both while it is older
         tmp = cesta.with_name(f".{cesta.name}.tmp")
         w.save(tmp)
+        os.utime(tmp, ns=(zdroj, zdroj))
         os.replace(tmp, cesta)
     return [hlavny, podklady]
 
@@ -839,16 +841,11 @@ def poslat(teraz=None):
         spolu = next((ws.cell(r[0].row, 3).value for r in ws.iter_rows(min_col=4, max_col=4)
                       if str(r[0].value or "").strip() == "spolu"), "?") if ws else "?"
         kam = f"O 21:00 pošlem hodiny podľa typu práce a podklady (zo súboru {f.name}) na {EKONOMIKA}" if POSLAT_Z else \
-            f"Posielanie nie je zapnuté: „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx“ a „Karol Ľupták – " \
-            f"{NAZVY[mesiac.month]} {mesiac.year} – podklady.xlsx“ " \
-            f"z {PLAT} pošli dnes sám na {EKONOMIKA}"
+            f"Posielanie nie je zapnuté: o 21:00 doplním dnešok do „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx“ " \
+            f"a „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year} – podklady.xlsx“ v {PLAT}, potom ich pošli sám na {EKONOMIKA}"
         notify(f"Výkaz {MESIACE[mesiac.month]}: spolu {spolu}. {kam}. Ak niečo nesedí, oprav súbor pred tým.")
         return
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
-    if not POSLAT_Z:
-        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ a "
-               f"„{nazov} – podklady.xlsx“ z {PLAT} na {EKONOMIKA}.")
-        return
     # the last day (so far), else it would be missing from the file that goes out
     if zapis_den(mesiac) is None:
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený súbor alebo "
@@ -860,6 +857,10 @@ def poslat(teraz=None):
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbory pre ekonomiku sa nedali vyrobiť ({str(e)[:120]}). "
                f"Pošli {f} sám na {EKONOMIKA}.")
         sys.exit(1)
+    if not POSLAT_Z:  # the files are complete now, he sends them himself
+        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ a "
+               f"„{nazov} – podklady.xlsx“ z {PLAT} na {EKONOMIKA}.")
+        return
     cmd = [str(WEFT), "mail", "--yes", "--from", str(POSLAT_Z), "--subject", PREDMET]
     for x in subory:
         cmd += ["--file", str(x)]
