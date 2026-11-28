@@ -26,7 +26,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import openpyxl
-from openpyxl.styles import Alignment, Font
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
+from openpyxl.styles import Alignment, Font, PatternFill
 
 TZ = ZoneInfo("Europe/Bratislava")
 HERE = Path(__file__).resolve().parent
@@ -380,7 +382,7 @@ def uloz_podklad(d, prace, okn, vlakna, chyby):
     """What the day's work time was counted from, for the podklady file: his eSYST messages (no text) and the
     work windows. Kept when asus and x270 answered; a sleeping dell/e540 is noted ("chyby") and asked again
     before sending (podklad_dna obnov)."""
-    p = {"spravy": [{"t": r["t"].isoformat(), "projekt": r["projekt"], "vlakno": r["vlakno"]}
+    p = {"spravy": [{"t": r["t"].isoformat(), "projekt": r["projekt"], "vlakno": r["vlakno"], "stroj": r.get("stroj", "")}
                     for r in prace if r["t"].date() == d],
          "okna": [[a.isoformat(), b.isoformat(), k, t] for a, b, k, t in okn if k != "t3" or t in vlakna],
          "chyby": chyby}
@@ -393,7 +395,15 @@ def uloz_podklad(d, prace, okn, vlakna, chyby):
 def podklad_dna(d, obnov=False):
     f = PODKLADY / f"{d}.json"
     if f.exists() and not (obnov and json.loads(f.read_text())["chyby"]):
-        return json.loads(f.read_text())
+        p = json.loads(f.read_text())
+        if any("stroj" not in x for x in p["spravy"]):  # kept before the machine was (28. 11.): only add it
+            spravy, chyby = t3_spravy(d)
+            kde = {(x["t"].isoformat(), x["vlakno"]): x["stroj"] for x in spravy}
+            for x in p["spravy"]:
+                x["stroj"] = kde.get((x["t"], x["vlakno"]), "")
+            if not chyby:
+                f.write_text(json.dumps(p, ensure_ascii=False, indent=1) + "\n")
+        return p
     spravy, chyby = t3_spravy(d)
     okn = okna(d)
     prace, vlakna = firemne(d, [r for r in spravy if r["t"].date() == d and r.get("esyst", True)],
@@ -475,6 +485,128 @@ def preco(iv, p, svoj, zaciatky=()):
     return out or ["bez podkladu"]
 
 
+# the machine as T3 names it under a thread
+T3_MENO = {"x270": "karchi", "asus": "asus-vivobook-x1504v", "dell": "dell-latitude-e5440", "e540": "thinkpad-e540"}
+KAROL = ("karol",)
+
+
+def zdroj_okna(k, t, vlakna):
+    """The source a focused window counts for: a T3 thread ("t3", projekt, vlakno) or a window ("okno", druh,
+    titul without the browser and app name). None for a thread whose title was still the cut first message
+    when it had focus ("…..."), which T3 renamed later: its seconds go to the message he wrote."""
+    if k == "t3" and " / " in t:
+        z = ("t3", *t.split(" / ", 1))
+        return z if z[1:] in vlakna or not t.endswith("...") else None
+    t = re.sub(r"(\s+[-–|]\s+(Helium|Chromium|Google Chrome|Mozilla Firefox|Microsoft Teams))+$", "", re.sub(r"^\(\d+\)\s+", "", t))
+    return ("okno", k, t)
+
+
+def rozdel(iv, sek, p, zaciatky=()):
+    """Which thread or window each second of an agent's row went to: the focused work window, else the message he
+    was working towards (the next one in the row), else what the second before went to, else the next window in
+    the row, else for a row cut short by the next one the message right after it. Scaled to the row's seconds (his own threads are out of them).
+    Returns {source: seconds}, source ("t3", projekt, vlakno) / ("okno", druh, titul) / ("bez", why)."""
+    if not iv or not p:
+        return {("bez", "podklad sa nedal načítať"): sek}
+    a, b = iv
+    sp = sorted((datetime.fromisoformat(x["t"]), ("t3", x["projekt"], x["vlakno"])) for x in p["spravy"])
+    vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
+    ok = [(datetime.fromisoformat(s_), datetime.fromisoformat(e_), z) for s_, e_, k, t in p["okna"]
+          if (z := zdroj_okna(k, t, vlakna))]
+    po = [z for t, z in sp if b < t <= b + timedelta(minutes=NAD_SPRAVOU[1])][:1] if b in zaciatky else []
+    surove, z = Counter(), None
+    for i in range(int((b - a).total_seconds())):
+        t = a + timedelta(seconds=i)
+        z = next((z for s_, e_, z in ok if s_ <= t < e_), None) \
+            or next((z for u, z in sp if t <= u <= b), None) \
+            or z \
+            or next((z for s_, e_, z in sorted(ok) if t < s_ < b), None) \
+            or (po[0] if po else None) \
+            or ("bez", f"podklad je na počítači {', '.join(p['chyby'])}, ktorý neodpovedal" if p.get("chyby") else "bez podkladu")
+        surove[z] += 1
+    spolu = sum(surove.values()) or 1
+    out = {z: sek * n // spolu for z, n in surove.items()}
+    for z, _ in sorted(surove.items(), key=lambda x: -(sek * x[1] % spolu))[:sek - sum(out.values())]:
+        out[z] += 1  # the rounding remainder, so the sources add up to the row exactly
+    return out
+
+
+def podla_vlakien(ws, nazov, riadky, svoje, cache, zaciatky):
+    """The podklady sheet he reads first (Karchi 28. 11.): each thread on the left as T3 shows it, then the days
+    and times he came back to it and wrote, and the time in it; his own rows apart, in another colour."""
+    bloky = {}  # source -> {date: {"sek", "spravy", "okna", "riadky"}}
+    stroj = {}
+    for d, iv, popis, cas, sek in riadky:
+        p = cache.get(d)
+        for x in (p or {}).get("spravy", []):
+            stroj.setdefault((x["projekt"], x["vlakno"]), T3_MENO.get(x.get("stroj"), x.get("stroj") or ""))
+        if not svoje(d, cas, popis):
+            den = bloky.setdefault(KAROL, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
+            den["sek"] += sek
+            den["okna"].append(f"{hms(iv[0])}-{hms(iv[1])}" if iv else "bez času")
+            den["riadky"].append(popis or "(bez popisu)")
+            continue
+        for z, n in rozdel(iv, sek, p, zaciatky.get(d, ())).items():
+            den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
+            den["sek"] += n
+            if popis not in den["riadky"]:
+                den["riadky"].append(popis)
+            a, b = iv
+            if z[0] == "t3":
+                den["spravy"] += [hm(t) for x in p["spravy"] if (x["projekt"], x["vlakno"]) == z[1:]
+                                  and a - timedelta(seconds=KROK) <= (t := datetime.fromisoformat(x["t"])) <= b]
+            for s_, e_, k, t in p["okna"]:
+                zz = zdroj_okna(k, t, {(x["projekt"], x["vlakno"]) for x in p["spravy"]})
+                s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
+                if zz == z and e > s:
+                    den["okna"].append(f"{hms(s)}-{hms(e)}")
+    maly, titulok = InlineFont(rFont="Calibri", sz=9, color="9A9AA0"), InlineFont(rFont="Calibri", b=True, color="FFFFFF")
+    karta, moje, jeho = (PatternFill("solid", fgColor=c) for c in ("1E1E22", "DDEBF7", "FCE4D6"))
+    ws.append([f"{nazov}: čas podľa vlákien a okien"])
+    ws[1][0].font = Font(bold=True)
+    ws.append(["započítal výkaz zo správ a okien"])
+    ws.append(["zapísal si sám"])
+    ws["A2"].fill, ws["A3"].fill = moje, jeho
+    ws.append([])
+    ws.append(["Vlákno", "Dátum", "Písal správy", "Mal otvorené", "Čas", "Riadok vo výkaze"])
+    for c in ws[5]:
+        c.font = Font(bold=True)
+
+    def prve(z):
+        return min((d or date.min) for d in bloky[z])
+    for z in sorted(bloky, key=lambda z: (z != KAROL, prve(z), z)):
+        if z == KAROL:
+            hore, titul, dole = "Karol", "Zapísal si sám (tvoje hodiny)", ""
+        elif z[0] == "t3":
+            hore, titul, dole = z[1] or "No project", z[2], stroj.get(z[1:], "")
+        elif z[0] == "okno":
+            hore, titul, dole = DRUHY.get(z[1], z[1]), z[2], "karchi"
+        else:
+            hore, titul, dole = "Bez podkladu", z[1], ""
+        prvy = ws.max_row + 1
+        for d in sorted(bloky[z], key=lambda d: d or date.min):
+            x = bloky[z][d]
+            ws.append([None, f"{d.day}.{d.month}.{d.year}" if d else "bez dátumu", ", ".join(x["spravy"]),
+                       ", ".join(x["okna"]), trvanie(x["sek"]), "\n".join(x["riadky"])])
+        ws.append([None, "Spolu", None, None, trvanie(sum(x["sek"] for x in bloky[z].values()))])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+        for row in ws.iter_rows(min_row=prvy, max_row=ws.max_row, min_col=2):
+            for c in row:
+                c.fill = jeho if z == KAROL else moje
+                c.alignment = Alignment(wrap_text=True, vertical="top")
+        ws.merge_cells(start_row=prvy, end_row=ws.max_row, start_column=1, end_column=1)
+        k = ws.cell(prvy, 1)
+        k.value = CellRichText(TextBlock(maly, f"▢ {hore}\n"), TextBlock(InlineFont(rFont="Calibri", b=True) if z == KAROL else titulok, titul), *([TextBlock(maly, f"\n▢ {dole}")] if dole else []))
+        k.fill = jeho if z == KAROL else karta
+        k.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.append([])
+    ws.append(["Spolu", None, None, None, trvanie(sum(x[4] for x in riadky))])
+    ws[ws.max_row][0].font = ws[ws.max_row][4].font = Font(bold=True)
+    for col, w in zip("ABCDEF", (36, 11, 28, 34, 11, 50)):
+        ws.column_dimensions[col].width = w
+
+
 def export(mesiac, obnov=False):
     """The two files that go to ekonomika, from the month's file (which stays his working copy):
     hours by work type and day, and for every row what it was counted from. Returns their paths.
@@ -525,8 +657,7 @@ def export(mesiac, obnov=False):
         row[2].alignment = Alignment(wrap_text=True, vertical="top")
 
     wb2 = openpyxl.Workbook()
-    ws2 = wb2.active
-    ws2.title = "Podklady"
+    ws2 = wb2.create_sheet("Podľa riadkov")
     ws2.append([f"{nazov}: na základe čoho je čas v hodinách"])
     ws2.append(["Čas zo správ agentom vo firemných vláknach T3 (čítanie odpovede, rozmýšľanie a písanie) a z času, keď "
                 "bolo na počítači otvorené firemné okno; vlastná práca uprostred je odrátaná."])
@@ -547,6 +678,9 @@ def export(mesiac, obnov=False):
                     "\n".join(preco(iv, cache.get(d), svoj, zaciatky))])
     for col, w in zip("ABCDE", (26, 11, 20, 50, 90)):
         ws2.column_dimensions[col].width = w
+    wb2.active.title = "Podľa vlákien"
+    podla_vlakien(wb2.active, nazov, riadky, lambda d, cas, popis: bool(d) and f"{cas} {popis}" in svoje_riadky(d), cache,
+                  {d: {x[1][0] for x in riadky if x[0] == d and x[1]} for d in {x[0] for x in riadky}})
     for row in ws2.iter_rows(min_row=5):
         for c in row:
             c.alignment = Alignment(wrap_text=True, vertical="top")
