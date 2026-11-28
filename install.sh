@@ -29,15 +29,13 @@ for d in "$R"/*/; do
     echo "ok $t/$n"
   done
 done
-# eSYST skills (skills/ of the private e-SYST/eSYSTAK, Karchi 2026-11-28; before that e-SYST/skills): pulled
-# and linked the same way, where a clone in ~/.work/esystak exists. A clone needs GitHub access to the org, so
-# it is made once by hand, or here on a machine that still has the old ~/.work/esyst-skills:
-# git clone --filter=blob:none --sparse https://github.com/e-SYST/eSYSTAK.git ~/.work/esystak
-# git -C ~/.work/esystak sparse-checkout set skills
-E="$HOME/.work/esystak"
-if [ ! -d "$E/.git" ] && [ -d "$HOME/.work/esyst-skills/.git" ]; then
-  timeout 60 git clone -q --filter=blob:none --sparse https://github.com/e-SYST/eSYSTAK.git "$E" &&
-    git -C "$E" sparse-checkout set skills || echo "<4>esyst-skills: clone of e-SYST/eSYSTAK failed" >&2
+# eSYST skills (the private e-SYST/skills; Karchi 2026-11-28, after a few hours in skills/ of e-SYST/eSYSTAK): pulled
+# and linked the same way, where a clone in ~/.work/esyst-skills exists. A clone needs GitHub access to the org, so
+# it is made once by hand, or here on a machine that still has the sparse ~/.work/esystak from those hours:
+# git clone https://github.com/e-SYST/skills.git ~/.work/esyst-skills
+E="$HOME/.work/esyst-skills"
+if [ ! -d "$E/.git" ] && [ -d "$HOME/.work/esystak/.git" ]; then
+  timeout 60 git clone -q https://github.com/e-SYST/skills.git "$E" || echo "<4>esyst-skills: clone of e-SYST/skills failed" >&2
 fi
 if [ -d "$E/.git" ]; then
   timeout 30 git -C "$E" pull -q --ff-only || echo "<4>esyst-skills: git pull failed in $E" >&2
@@ -45,13 +43,13 @@ if [ -d "$E/.git" ]; then
     for l in "$t"/*; do
       [ -L "$l" ] || continue
       case "$(readlink "$l")" in
-        # The old e-SYST/skills clone is no longer the source: its links go even while it is still on disk.
-        "$HOME/.work/esyst-skills"/*) rm "$l" && echo "rm $l";;
+        # The eSYSTAK clone is no longer the source: its links go even while it is still on disk.
+        "$HOME/.work/esystak"/*) rm "$l" && echo "rm $l";;
         "$E"/*) [ -e "$l/SKILL.md" ] || { rm "$l" && echo "rm $l"; };;
       esac
     done
   done
-  for d in "$E"/skills/*/; do
+  for d in "$E"/*/; do
     [ -f "$d/SKILL.md" ] || continue
     n=$(basename "$d")
     # A karchi-skills skill of the same name wins; the eSYST one needs another name.
