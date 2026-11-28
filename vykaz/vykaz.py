@@ -764,8 +764,9 @@ def auto():
     # his own edit, or an export that failed last time)
     m = START
     while m <= today:
-        f, h = subor(m), PLAT / f"Karol Ľupták – {NAZVY[m.month]} {m.year}.xlsx"
-        if f.exists() and (not h.exists() or h.stat().st_mtime < f.stat().st_mtime):
+        f, nazov = subor(m), f"Karol Ľupták – {NAZVY[m.month]} {m.year}"
+        oba = [PLAT / f"{nazov}.xlsx", PLAT / f"{nazov} – podklady.xlsx"]
+        if f.exists() and any(not h.exists() or h.stat().st_mtime < f.stat().st_mtime for h in oba):
             try:
                 export(m)
             except (SystemExit, Exception) as e:
@@ -838,7 +839,8 @@ def poslat(teraz=None):
         spolu = next((ws.cell(r[0].row, 3).value for r in ws.iter_rows(min_col=4, max_col=4)
                       if str(r[0].value or "").strip() == "spolu"), "?") if ws else "?"
         kam = f"O 21:00 pošlem hodiny podľa typu práce a podklady (zo súboru {f.name}) na {EKONOMIKA}" if POSLAT_Z else \
-            f"Posielanie nie je zapnuté: „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx“ a „… – podklady.xlsx“ " \
+            f"Posielanie nie je zapnuté: „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx“ a „Karol Ľupták – " \
+            f"{NAZVY[mesiac.month]} {mesiac.year} – podklady.xlsx“ " \
             f"z {PLAT} pošli dnes sám na {EKONOMIKA}"
         notify(f"Výkaz {MESIACE[mesiac.month]}: spolu {spolu}. {kam}. Ak niečo nesedí, oprav súbor pred tým.")
         return
