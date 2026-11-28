@@ -43,7 +43,12 @@ if [ -d "$E/.git" ]; then
   timeout 30 git -C "$E" pull -q --ff-only || echo "<4>esyst-skills: git pull failed in $E" >&2
   for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     for l in "$t"/*; do
-      [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$E"/*|"$HOME/.work/esyst-skills"/*) rm "$l" && echo "rm $l";; esac
+      [ -L "$l" ] || continue
+      case "$(readlink "$l")" in
+        # The old e-SYST/skills clone is no longer the source: its links go even while it is still on disk.
+        "$HOME/.work/esyst-skills"/*) rm "$l" && echo "rm $l";;
+        "$E"/*) [ -e "$l/SKILL.md" ] || { rm "$l" && echo "rm $l"; };;
+      esac
     done
   done
   for d in "$E"/skills/*/; do
