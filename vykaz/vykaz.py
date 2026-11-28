@@ -444,6 +444,12 @@ Odpovedz presne {len(nove)} riadkami v tvare „ČÍSLO RIADKU: ČÍSLO TYPU“ 
 DRUHY = {"outlook": "Outlook", "teams": "Teams", "weft": "Weft", "subor": "súbor", "t3": "vlákno T3"}
 
 
+def v_riadku(t, iv, zaciatky):
+    """Message time t belongs to the row iv; one right at its end belongs to the row that starts there."""
+    a, b = iv
+    return a - timedelta(seconds=KROK) <= t and (t < b or t == b and b not in zaciatky)  # a is rounded to the half minute
+
+
 def preco(iv, p, svoj, zaciatky=()):
     """Lines saying what a row's time was counted from: his messages in eSYST threads and the work windows.
     svoj: vykaz wrote the row (else he wrote it by hand); zaciatky: when the day's other rows start."""
@@ -455,12 +461,12 @@ def preco(iv, p, svoj, zaciatky=()):
     vl = {}
     for r in p["spravy"]:
         t = datetime.fromisoformat(r["t"])
-        if a - timedelta(seconds=KROK) <= t <= b:  # a is rounded to the half minute
+        if v_riadku(t, iv, zaciatky):
             vl.setdefault(f"{r['projekt']} / {r['vlakno']}", []).append(hm(t))
     okno_v = any(datetime.fromisoformat(s_) < b and datetime.fromisoformat(e_) > a for s_, e_, _, _ in p["okna"])
     if not vl and not okno_v and not p.get("chyby") and b in zaciatky:
         # a row cut short by the next one in the sheet: its time came from the message that row was made from
-        po = [r for r in p["spravy"] if b < datetime.fromisoformat(r["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])]
+        po = [r for r in p["spravy"] if b <= datetime.fromisoformat(r["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])]
         for r in po[:1]:
             vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
     out = [f"správy vo vlákne T3 {k}: {', '.join(v)}" for k, v in vl.items()]
@@ -495,10 +501,11 @@ print(json.dumps([t for t in json.load(sys.stdin) if c.execute(
     "select 1 from orchestration_v2_projection_threads where title = ?", (t,)).fetchone()]))"""
 
 
-def stroje_vlakien(tituly):
+def stroje_vlakien(tituly, znova=False):
     """{thread title: machine} for threads he only had open (no message, so t3_spravy does not say where they
     live); asked on each machine once, remembered in stroje.json ("" = found nowhere)."""
     pamat = json.loads(STROJE_VLAKIEN.read_text()) if STROJE_VLAKIEN.exists() else {}
+    pamat = {t: m for t, m in pamat.items() if not (znova and t in tituly and not m)}
     nove = sorted(set(tituly) - set(pamat))
     if nove:
         zlyhal = False
@@ -553,12 +560,12 @@ def rozdel(iv, sek, p, zaciatky=()):
     vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
     ok = [(datetime.fromisoformat(s_), datetime.fromisoformat(e_), z) for s_, e_, k, t in p["okna"]
           if (z := zdroj_okna(k, t, vlakna))]
-    po = [z for t, z in sp if b < t <= b + timedelta(minutes=NAD_SPRAVOU[1])][:1] if b in zaciatky and not p.get("chyby") else []
+    po = [z for t, z in sp if b <= t <= b + timedelta(minutes=NAD_SPRAVOU[1])][:1] if b in zaciatky and not p.get("chyby") else []
     surove, z = Counter(), None
     for i in range(int((b - a).total_seconds())):
         t = a + timedelta(seconds=i)
         z = next((z for s_, e_, z in ok if s_ <= t < e_), None) \
-            or next((z for u, z in sp if t <= u and (u < b or u == b and b not in zaciatky)), None) \
+            or next((z for u, z in sp if t <= u and v_riadku(u, iv, zaciatky)), None) \
             or z \
             or next((z for s_, e_, z in sorted(ok) if t < s_ < b), None) \
             or (po[0] if po else None) \
@@ -571,7 +578,7 @@ def rozdel(iv, sek, p, zaciatky=()):
     return out
 
 
-def podla_vlakien(ws, nazov, riadky, cache, zaciatky):
+def podla_vlakien(ws, nazov, riadky, cache, zaciatky, obnov=False):
     """The podklady sheet he reads first (Karchi 28. 11.): each thread on the left as T3 shows it, then the days
     and times he came back to it and wrote, and the time in it; his own rows apart, in another colour."""
     bloky = {}  # source -> {date: {"sek", "spravy", "okna", "riadky"}}
@@ -586,10 +593,11 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky):
             den["okna"].append(f"{hms(iv[0])}-{hms(iv[1])}" if iv else "bez času")
             den["riadky"].append(popis or "(bez popisu)")
             continue
-        podiely = rozdel(iv, sek, p, zaciatky.get(d, ()))
+        zac = zaciatky.get(d, ())
+        podiely = rozdel(iv, sek, p, zac)
         if p and iv:  # a message written while a work window had focus: its thread still shows it, with no time
             for x in p["spravy"]:
-                if iv[0] - timedelta(seconds=KROK) <= datetime.fromisoformat(x["t"]) <= iv[1]:
+                if v_riadku(datetime.fromisoformat(x["t"]), iv, zac):
                     podiely.setdefault(("t3", x["projekt"], x["vlakno"]), 0)
         for z, n in podiely.items():
             den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
@@ -602,7 +610,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky):
             if z[0] == "t3":
                 den["spravy"] = list(dict.fromkeys(den["spravy"] + [  # one minute once
                     hm(t) for x in p["spravy"] if (x["projekt"], x["vlakno"]) == z[1:]
-                    and a - timedelta(seconds=KROK) <= (t := datetime.fromisoformat(x["t"])) <= b]))
+                    and v_riadku(t := datetime.fromisoformat(x["t"]), iv, zac)]))
             for s_, e_, k, t in p["okna"]:
                 zz = zdroj_okna(k, t, {(x["projekt"], x["vlakno"]) for x in p["spravy"]})
                 s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
@@ -611,7 +619,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky):
     nezname = [z[2] for z in bloky if z[0] == "t3" and not stroj.get(z[1:])]
     if nezname:
         stroj.update({z[1:]: T3_MENO.get(m, m) for z in bloky if z[0] == "t3" and not stroj.get(z[1:])
-                      for m in [stroje_vlakien(nezname)[z[2]]]})
+                      for m in [stroje_vlakien(nezname, obnov)[z[2]]]})
     maly, titulok = InlineFont(rFont="Calibri", sz=9, color="9A9AA0"), InlineFont(rFont="Calibri", b=True, color="FFFFFF")
     karta, moje, jeho = (PatternFill("solid", fgColor=c) for c in ("1E1E22", "DDEBF7", "FCE4D6"))
     ws.append([f"{nazov}: čas podľa vlákien a okien"])
@@ -742,7 +750,7 @@ def export(mesiac, obnov=False):
         ws2.column_dimensions[col].width = w
     wb2.active.title = "Podľa vlákien"
     podla_vlakien(wb2.active, nazov, riadky, cache,
-                  {d: {x[1][0] for x in riadky if x[0] == d and x[1]} for d in {x[0] for x in riadky}})
+                  {d: {x[1][0] for x in riadky if x[0] == d and x[1]} for d in {x[0] for x in riadky}}, obnov)
     for row in ws2.iter_rows(min_row=5):
         for c in row:
             c.alignment = Alignment(wrap_text=True, vertical="top")
@@ -956,8 +964,8 @@ def auto():
                 break
             pridane += len(r)
         d += timedelta(days=1)
-    if pridane:
-        notify(f"Výkaz: pridal som {pridane} riadkov do {subor(today - timedelta(days=1)).name}")
+    if pridane:  # no notification (Karchi 28. 11.: only what he has to act on)
+        print(f"Výkaz: pridal som {pridane} riadkov do {subor(today - timedelta(days=1)).name}")
     # the files for ekonomika follow the month's file: made again whenever it is newer (a write, rows taken out,
     # his own edit, or an export that failed last time)
     m = START
@@ -1033,13 +1041,6 @@ def poslat(teraz=None):
     if kluc in odoslane:
         return
     if d == mesiac and teraz.hour < 21:
-        ws = openpyxl.load_workbook(f).active if f.exists() else None
-        spolu = next((ws.cell(r[0].row, 3).value for r in ws.iter_rows(min_col=4, max_col=4)
-                      if str(r[0].value or "").strip() == "spolu"), "?") if ws else "?"
-        kam = f"O 21:00 pošlem hodiny podľa typu práce a podklady (zo súboru {f.name}) na {EKONOMIKA}" if POSLAT_Z else \
-            f"Posielanie nie je zapnuté: o 21:00 doplním dnešok do „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx“ " \
-            f"a „Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year} – podklady.xlsx“ v {PLAT}, potom ich pošli sám na {EKONOMIKA}"
-        notify(f"Výkaz {MESIACE[mesiac.month]}: spolu {spolu}. {kam}. Ak niečo nesedí, oprav súbor pred tým.")
         return
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
     # the last day (so far), else it would be missing from the file that goes out
@@ -1076,12 +1077,12 @@ def poslat(teraz=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         r = subprocess.CompletedProcess(cmd, 1, "", str(e))
     if r.returncode:
-        notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli {f} sám na {EKONOMIKA}.")
+        notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli „{nazov}.xlsx“ a „{nazov} – podklady.xlsx“ z {PLAT} sám na {EKONOMIKA}.")
         sys.exit(1)
     odoslane[kluc] = teraz.isoformat(timespec="minutes")
     ODOSLANE.parent.mkdir(parents=True, exist_ok=True)
     ODOSLANE.write_text(json.dumps(odoslane, indent=1) + "\n")
-    notify(f"Výkaz {MESIACE[mesiac.month]} odišiel na {EKONOMIKA}.")
+    print(f"Výkaz {MESIACE[mesiac.month]} odišiel na {EKONOMIKA}.")
 
 
 if __name__ == "__main__":

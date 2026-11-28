@@ -41,10 +41,14 @@ vykaz znova DÁTUM     deň nanovo: svoje nezmenené riadky nahradí novým výp
 vykaz vrat [MESIAC]   vráti súbor do stavu pred posledným zápisom
 vykaz stav            zapísané dni, zálohy, dnešné okná a stav jednotiek
 vykaz export [RRRR-MM] súbory pre ekonomiku zo súboru mesiaca (robí to aj po každom zápise)
-vykaz poslat          posledný deň mesiaca (timer): 20:00 upozornenie, 21:00 mail na ekonomika@esyst.sk
+vykaz poslat          posledný deň mesiaca (timer) o 21:00 mail na ekonomika@esyst.sk
                       (predmet „Karol Ľupták“, bez textu, oba súbory pre ekonomiku) cez Weft z
                       administrativa@esyst.sk; POSLAT_Z = None vo vykaz.py posielanie vypne
 ```
+
+Upozornenie príde len, keď má Karchi niečo spraviť: poslať súbory sám (posielanie vypnuté), chyba pri
+posielaní, Claude na x270 neprihlásený. Zápisy do súboru a odoslanie sú tiché, vidno ich v `journalctl --user -u
+vykaz` (Karchi 28. 11.: upozorňovať má len dochádzka v utorok).
 
 ## Súbory pre ekonomiku
 

@@ -62,7 +62,7 @@ Riadok bez popisu ide do posledného typu.
 - Súbor mesiaca dostáva Andrea Hanková (ekonomika@esyst.sk, ekonomika eSYST): september a október jej poslal z
   administrativa@esyst.sk ako prílohu mailu „Nadčasy Karol Ľupták“ (1. 10.) a „Karol Ľupták pracovné hodiny“
   (31. 10.), posledný alebo prvý deň mesiaca. Od 24. 11. ho má posielať výkaz sám (`vykaz poslat`,
-  `vykaz-poslat.timer`): posledný deň mesiaca o 20:00 upozornenie so súčtom, o 21:00 mail cez Weft z
+  `vykaz-poslat.timer`): posledný deň mesiaca o 21:00 mail cez Weft z
   administrativa@esyst.sk, predmet „Karol Ľupták“, žiadny text (Karchi 24. 11.). Od 28. 11. idú dve prílohy
   (Karchi: radšej podľa typu práce a k tomu, na základe čoho sa čas uznal): „Karol Ľupták – <mesiac> <rok>.xlsx“
   (typ práce, deň, kedy, hodiny; súčet sedí so „spolu“ v súbore mesiaca) a „… – podklady.xlsx“ (každý riadok
