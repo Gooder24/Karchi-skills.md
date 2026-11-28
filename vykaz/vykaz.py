@@ -501,6 +501,7 @@ def stroje_vlakien(tituly):
     pamat = json.loads(STROJE_VLAKIEN.read_text()) if STROJE_VLAKIEN.exists() else {}
     nove = sorted(set(tituly) - set(pamat))
     if nove:
+        zlyhal = False
         for m in ["x270"] + STROJE:
             cmd = [sys.executable, "-I", "-c", NAJDI] if m == "x270" else \
                 ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", m, "python3", "-c", shlex.quote(NAJDI)]
@@ -509,8 +510,8 @@ def stroje_vlakien(tituly):
                 for t in json.loads(r.stdout):
                     pamat.setdefault(t, m)
             except (ValueError, OSError, subprocess.TimeoutExpired):
-                continue
-        for t in nove:
+                zlyhal = True  # asleep: what it did not find is asked again next time
+        for t in nove if not zlyhal else ():
             pamat.setdefault(t, "")
         DATA.mkdir(parents=True, exist_ok=True)
         STROJE_VLAKIEN.write_text(json.dumps(pamat, ensure_ascii=False, indent=1) + "\n")
@@ -557,7 +558,7 @@ def rozdel(iv, sek, p, zaciatky=()):
     for i in range(int((b - a).total_seconds())):
         t = a + timedelta(seconds=i)
         z = next((z for s_, e_, z in ok if s_ <= t < e_), None) \
-            or next((z for u, z in sp if t <= u <= b), None) \
+            or next((z for u, z in sp if t <= u and (u < b or u == b and b not in zaciatky)), None) \
             or z \
             or next((z for s_, e_, z in sorted(ok) if t < s_ < b), None) \
             or (po[0] if po else None) \
@@ -570,16 +571,16 @@ def rozdel(iv, sek, p, zaciatky=()):
     return out
 
 
-def podla_vlakien(ws, nazov, riadky, svoje, cache, zaciatky):
+def podla_vlakien(ws, nazov, riadky, cache, zaciatky):
     """The podklady sheet he reads first (Karchi 28. 11.): each thread on the left as T3 shows it, then the days
     and times he came back to it and wrote, and the time in it; his own rows apart, in another colour."""
     bloky = {}  # source -> {date: {"sek", "spravy", "okna", "riadky"}}
     stroj = {}
-    for d, iv, popis, cas, sek in riadky:
+    for d, iv, popis, cas, sek, svoj in riadky:
         p = cache.get(d) or {}
         for x in p.get("spravy", []):
             stroj.setdefault((x["projekt"], x["vlakno"]), T3_MENO.get(x.get("stroj"), x.get("stroj") or ""))
-        if not svoje(d, cas, popis):
+        if not svoj:
             den = bloky.setdefault(KAROL, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
             den["sek"] += sek
             den["okna"].append(f"{hms(iv[0])}-{hms(iv[1])}" if iv else "bez času")
@@ -655,7 +656,7 @@ def podla_vlakien(ws, nazov, riadky, svoje, cache, zaciatky):
         k.alignment = Alignment(wrap_text=True, vertical="top")
         # explicit heights: a wrapped cell or a card taller than its rows would be cut off
         vysky = [15 * max([1] + [sum(-(-len(l) // w) or 1 for l in str(ws.cell(i, col).value or "").split("\n"))
-                                 for col, w in ((3, 26), (4, 32), (6, 48))]) for i in range(prvy, ws.max_row + 1)]
+                                 for col, w in ((3, 22), (4, 28), (6, 40))]) for i in range(prvy, ws.max_row + 1)]
         karta_v = 12 + 15 * -(-len(titul) // 34) + (12 if dole else 0)
         vysky[0] += max(0, karta_v - sum(vysky))
         for i, v in enumerate(vysky):
@@ -674,8 +675,7 @@ def export(mesiac, obnov=False):
     f = subor(mesiac)
     zdroj = f.stat().st_mtime_ns  # both files carry it: an edit made while this runs leaves them older, so auto() redoes them
     ws = openpyxl.load_workbook(f).active
-    riadky = []  # (date or None, interval or None, popis, cas, seconds)
-    vykaz_ich = set()  # "cas popis" of the rows vykaz wrote and he left as they were
+    riadky = []  # (date or None, interval or None, popis, cas, seconds, vykaz wrote it and he left it as it was)
     for r in range(1, ws.max_row + 1):
         a, b, c, dd = (ws.cell(r, i).value for i in (1, 2, 3, 4))
         if str(dd or "").strip() == "spolu":
@@ -684,9 +684,9 @@ def export(mesiac, obnov=False):
             continue
         m = CAS.match(str(b or ""))
         d = date(int(m[3]), int(m[2]), int(m[1])) if m else None
-        riadky.append((d, interval(b, d) if d else None, str(a or "").strip(), str(b or "").strip(), sekundy_bunky(c)))
-        if od_vykazu(d, str(b or "").strip(), str(a or "").strip(), c, any(ws.cell(r, i).value is not None for i in (4, 5, 6))):
-            vykaz_ich.add(f"{str(b or '').strip()} {str(a or '').strip()}")
+        riadky.append((d, interval(b, d) if d else None, str(a or "").strip(), str(b or "").strip(), sekundy_bunky(c),
+                       od_vykazu(d, str(b or "").strip(), str(a or "").strip(), c,
+                                 any(ws.cell(r, i).value is not None for i in (4, 5, 6)))))
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
     hlavny, podklady = PLAT / f"{nazov}.xlsx", PLAT / f"{nazov} – podklady.xlsx"
@@ -729,20 +729,19 @@ def export(mesiac, obnov=False):
     for c in ws2[1] + ws2[4]:
         c.font = tucne
     cache = {}
-    for d, iv, popis, cas, sek in sorted(riadky, key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ))):
+    for d, iv, popis, cas, sek, svoj in sorted(riadky, key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ))):
         if d and d not in cache:
             try:
                 cache[d] = podklad_dna(d, obnov)
             except SystemExit:  # Haiku down: the row still goes out, without its sources
                 cache[d] = None
-        svoj = f"{cas} {popis}" in vykaz_ich
         zaciatky = {x[1][0] for x in riadky if x[0] == d and x[1]}
         ws2.append([cas or "bez času", trvanie(sek), typ[f"{cas} {popis}"], popis,
                     "\n".join(preco(iv, cache.get(d), svoj, zaciatky))])
     for col, w in zip("ABCDE", (26, 11, 20, 50, 90)):
         ws2.column_dimensions[col].width = w
     wb2.active.title = "Podľa vlákien"
-    podla_vlakien(wb2.active, nazov, riadky, lambda d, cas, popis: f"{cas} {popis}" in vykaz_ich, cache,
+    podla_vlakien(wb2.active, nazov, riadky, cache,
                   {d: {x[1][0] for x in riadky if x[0] == d and x[1]} for d in {x[0] for x in riadky}})
     for row in ws2.iter_rows(min_row=5):
         for c in row:
@@ -1055,7 +1054,8 @@ def poslat(teraz=None):
     try:
         for _ in range(2):  # saved while they were being made: once more, so what goes out matches his file
             subory = export(mesiac, obnov=True)
-            if not f.exists() or all(x.exists() and x.stat().st_mtime_ns >= f.stat().st_mtime_ns for x in subory):
+            if all(x.exists() for x in subory) and (
+                    not f.exists() or all(x.stat().st_mtime_ns >= f.stat().st_mtime_ns for x in subory)):
                 break
         else:
             raise RuntimeError(f"{f.name} sa menil počas prípravy")
