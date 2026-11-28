@@ -52,7 +52,10 @@ it between machines. Never `git add -f` it and never move checks to another fold
   does: keyboard first, his window size, then a phone width when the app has one. Save a screenshot per
   check, next to the reference image when there is one, and a short video for anything that moves or
   needs several key presses.
-- Desktop (x270, Hyprland): `hyprctl` and `grim` screenshots; say when a check needs a restart.
+- Desktop (x270, Hyprland): `hyprctl`, and a screenshot of the live screen that touches nothing on it (x270 has no
+  `grim`): `ssh x270 'XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 dms screenshot output eDP-1
+  --no-clipboard --no-notify -d /tmp --filename shot.png'`, then `scp` it and delete it there (a reply that says the
+  screen cannot be checked is wrong, 28. 11.); say when a check needs a restart.
   Never put anything on his live screen to test it (a lock screen demo, a fullscreen overlay, a modal, a test
   window outside workspace 5): he is working, it interrupts him, he clicks it away, and the check then measures
   his desktop instead (7. 11.: `dms ipc call lock demo` from run.sh and the verifier, several times). Test such UI
@@ -61,7 +64,7 @@ it between machines. Never `git add -f` it and never move checks to another fold
 - Services: an HTTP request or a command against the real endpoint, plus a check that it survives a
   restart when it is meant to.
 - Where he will see it, test it there, not on a stand-in: his x270 session over `ssh x270` (`hyprctl`,
-  `grim` of the live screen), his phone through Playwright WebKit with an iPhone profile on dell, the
+  `dms screenshot` of the live screen, as above), his phone through Playwright WebKit with an iPhone profile on dell, the
   public URL rather than localhost. What you truly cannot reach (his real chats, a physical cable, his
   eyes) is his check: a Nehotové row with 🔴 Karchi, and the `Overenie: neoverené – …` line says what he tries and
   sees; it waits in the thread, never in the inbox (skill `priority`).
