@@ -162,6 +162,10 @@ def read_turn(path):
     return t0, tools, "\n".join(texts)
 
 
+CODEX_SESSION = re.compile(r'"session_id":\s*(\d+)')
+CODEX_DELEGATE = {"delegate_task", "spawn_agent", "send_message"}
+
+
 def read_codex_turn(lines):
     """The same for a Codex rollout (its Stop hook, hooks.json from install.sh): the turn starts at the last
     task_started; its tools are the items Codex really ran (CommandExecution, FileChange, McpToolCall), not the
@@ -172,12 +176,19 @@ def read_codex_turn(lines):
             start = i
     turn = lines[start:]
     t0 = parse_ts(turn[0].get("timestamp")) if turn else None
-    tools = []
+    tools, running, done = [], set(), set()
     for o in turn:
         p = o.get("payload") or {}
+        if p.get("type") in ("custom_tool_call_output", "function_call_output"):
+            out = p.get("output")
+            text = out if isinstance(out, str) else " ".join(str(x.get("text", "")) for x in out or [] if isinstance(x, dict))
+            running.update(CODEX_SESSION.findall(text))  # a command that yielded and kept running
+        if p.get("type") == "function_call" and p.get("name") in CODEX_DELEGATE:
+            tools.append(("Agent", {}))
         item = p.get("item") if o.get("type") == "event_msg" and p.get("type") == "item_completed" else None
         if not isinstance(item, dict):
             continue
+        done.add(str(item.get("process_id")))
         kind, cmd = item.get("type"), item.get("command")
         if kind == "CommandExecution":
             tools.append(("Bash", {"command": cmd[-1] if isinstance(cmd, list) and cmd else str(cmd or "")}))
@@ -185,6 +196,8 @@ def read_codex_turn(lines):
             tools.append(("Edit", {}))
         elif kind == "McpToolCall" and not item.get("readOnlyHint"):
             tools.append((f"mcp__{item.get('server')}__{item.get('tool')}", {}))
+    # its item comes only once it ends, after this Stop: unseen, so it counts as a change
+    tools += [("Bash", {"command": f"touch  # process {pid} still running at the end of the turn"}) for pid in running - done]
     return t0, tools, ""  # Codex hands the reply over as last_assistant_message
 
 
