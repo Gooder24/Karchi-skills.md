@@ -56,8 +56,9 @@ každom zápise, preto sa opravuje súbor mesiaca, nie tieto):
 - `Karol Ľupták – <mesiac> <rok> – podklady.xlsx`, hárok „Podľa vlákien“ (Karchi 28. 11.): naľavo vlákno ako karta
   v T3 (projekt, názov, stroj) alebo okno (Outlook, Teams, Weft), pri ňom dni, kedy doň písal a kedy ho mal
   otvorené, čas a riadky výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo fokus,
-  inak správa, ku ktorej smeroval (`rozdel`); súčet všetkých blokov sedí so „spolu“. Jeho vlastné riadky sú prvý,
-  oranžový blok, čo započítal výkaz je modré. Hárok „Podľa riadkov“: každý riadok s typom, popisom a z čoho je:
+  inak správa, ku ktorej smeroval (`rozdel`); súčet všetkých blokov sedí so „spolu“. Jeho vlastné riadky (aj
+  riadok výkazu, ktorému zmenil čas alebo pripísal poznámku) sú prvý, oranžový blok, čo započítal výkaz je modré.
+  Stroj vlákna, ktoré mal len otvorené, sa zistí raz a pamätá v `~/.local/share/vykaz/stroje.json`. Hárok „Podľa riadkov“: každý riadok s typom, popisom a z čoho je:
   jeho správy vo firemných vláknach T3 (vlákno a časy, bez textu) a firemné okná (druh, titul, ako dlho, kedy);
   „zapísal Karol ručne“ pri jeho vlastných riadkoch. Podklad dňa je v `~/.local/share/vykaz/podklady/<deň>.json`;
   pred odoslaním sa znova opýta strojov, ktoré predtým spali.
