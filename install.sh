@@ -29,18 +29,24 @@ for d in "$R"/*/; do
     echo "ok $t/$n"
   done
 done
-# eSYST skills (private e-SYST/skills): pulled and linked the same way, where a clone in ~/.work/esyst-skills
-# exists. A clone needs GitHub access to the org, so it is made once by hand:
-# git clone https://github.com/e-SYST/skills.git ~/.work/esyst-skills
-E="$HOME/.work/esyst-skills"
+# eSYST skills (skills/ of the private e-SYST/eSYSTAK, Karchi 2026-11-28; before that e-SYST/skills): pulled
+# and linked the same way, where a clone in ~/.work/esystak exists. A clone needs GitHub access to the org, so
+# it is made once by hand, or here on a machine that still has the old ~/.work/esyst-skills:
+# git clone --filter=blob:none --sparse https://github.com/e-SYST/eSYSTAK.git ~/.work/esystak
+# git -C ~/.work/esystak sparse-checkout set skills
+E="$HOME/.work/esystak"
+if [ ! -d "$E/.git" ] && [ -d "$HOME/.work/esyst-skills/.git" ]; then
+  timeout 60 git clone -q --filter=blob:none --sparse https://github.com/e-SYST/eSYSTAK.git "$E" &&
+    git -C "$E" sparse-checkout set skills || echo "<4>esyst-skills: clone of e-SYST/eSYSTAK failed" >&2
+fi
 if [ -d "$E/.git" ]; then
   timeout 30 git -C "$E" pull -q --ff-only || echo "<4>esyst-skills: git pull failed in $E" >&2
   for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     for l in "$t"/*; do
-      [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$E"/*) rm "$l" && echo "rm $l";; esac
+      [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$E"/*|"$HOME/.work/esyst-skills"/*) rm "$l" && echo "rm $l";; esac
     done
   done
-  for d in "$E"/*/; do
+  for d in "$E"/skills/*/; do
     [ -f "$d/SKILL.md" ] || continue
     n=$(basename "$d")
     # A karchi-skills skill of the same name wins; the eSYST one needs another name.
