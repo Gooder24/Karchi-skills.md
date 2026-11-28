@@ -86,6 +86,11 @@ WAITING_ROW = re.compile(r"^[ \t]*\|.*\|[ \t*_]*\U0001F7E0[^|\n]*\|?[ \t]*$", re
 APPROVAL_SECTION = re.compile(r"^[ \t*_]*na schvalenie:[ \t*_]*(?:\(.*\))?[ \t]*$", re.M)
 KARCHI_REFERRAL = re.compile(r"^[ \t]*-[ \t]+karchi[ \t]+[\u2013\u2014-][ \t]", re.M)
 DASH = re.compile(r"\s[\u2013\u2014-]\s(?!.*\s[\u2013\u2014-]\s)")
+# Karchi already reads the reply the hook sent back: a continuation that wrote it again showed him the whole
+# answer twice with a note about the hook between them (28. 11. 2026, parodyproject on dell).
+ONLY_THE_FIX = ("\nKarchi already sees the reply above. Do not write it again and do not tell him about this check "
+                "or the verifier: write only the part that changes (the whole Nehotové table when a row changes) and "
+                "the `Overenie:` line last.")
 NOT_A_USER_TURN = ("<task-notification", "this session is being continued", "<command-", "caveat:",
                    "[system notification", "background command", "monitor \"")
 
@@ -336,7 +341,7 @@ def decide(event):
         return None
     log("block-orange" if problem == "-" else "block", event, status=status[:200], change=change, opening=text[:200])
     if problem == "-":
-        return {"decision": "block", "reason": "overenie-gate: " + orange}
+        return {"decision": "block", "reason": "overenie-gate: " + orange + ONLY_THE_FIX}
     why = problem or ("its 'Overenie:' line neither names an overenie/…/verdikt.md written "
                       "in this turn nor starts with neoverené, netreba or prebieha" if status
                       else "it has no 'Overenie:' line")
@@ -351,7 +356,7 @@ def decide(event):
         "- `Overenie: netreba – <why, in a few words>` only when the change is nothing he will see or use;\n"
         "- `Overenie: prebieha – <what still runs>` only for work outside this thread, never for the verifier: "
         "wait for its verdict in this turn.\n"
-        "Do not touch an overenie file just to pass this check."
+        "Do not touch an overenie file just to pass this check." + ONLY_THE_FIX
     )}
 
 
