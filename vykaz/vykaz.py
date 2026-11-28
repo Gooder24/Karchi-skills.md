@@ -452,6 +452,16 @@ def v_riadku(t, iv, zaciatky, konce=()):
     return (a <= t or a not in konce and a - timedelta(seconds=KROK) <= t) and (t < b or t == b and b not in zaciatky)
 
 
+def sprava_po(iv, p, zaciatky):
+    """For a row cut short by the next one (it ends where another starts): the message right after it, which the
+    row was made from; None when a machine is missing (its message may be the one)."""
+    b = iv[1]
+    if b not in zaciatky or p.get("chyby"):
+        return None
+    return next((x for x in sorted(p["spravy"], key=lambda x: x["t"])
+                 if b <= datetime.fromisoformat(x["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])), None)
+
+
 def preco(iv, p, svoj, zaciatky=(), konce=()):
     """Lines saying what a row's time was counted from: his messages in eSYST threads and the work windows.
     svoj: vykaz wrote the row (else he wrote it by hand); zaciatky: when the day's other rows start."""
@@ -465,12 +475,10 @@ def preco(iv, p, svoj, zaciatky=(), konce=()):
         t = datetime.fromisoformat(r["t"])
         if v_riadku(t, iv, zaciatky, konce):
             vl.setdefault(f"{r['projekt']} / {r['vlakno']}", []).append(hm(t))
-    okno_v = any(datetime.fromisoformat(s_) < b and datetime.fromisoformat(e_) > a for s_, e_, _, _ in p["okna"])
-    if not vl and not okno_v and not p.get("chyby") and b in zaciatky:
-        # a row cut short by the next one in the sheet: its time came from the message that row was made from
-        po = [r for r in p["spravy"] if b <= datetime.fromisoformat(r["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])]
-        for r in po[:1]:
-            vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
+    r = sprava_po(iv, p, zaciatky)
+    if not vl and r and rozdel(iv, int((b - a).total_seconds()), p, zaciatky, konce).get(("t3", r["projekt"], r["vlakno"])):
+        # a row cut short by the next one in the sheet: (part of) its time came from the message that row was made from
+        vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
     out = [f"správy vo vlákne T3 {k}: {', '.join(v)}" for k, v in vl.items()]
     ok, sucet = {}, Counter()  # (kind, title) -> its focus intervals inside the row (nearly touching ones merged
     # for reading), and its real focused seconds
@@ -552,8 +560,8 @@ def zdroj_okna(k, t, vlakna):
 
 def rozdel(iv, sek, p, zaciatky=(), konce=()):
     """Which thread or window each second of an agent's row went to: the focused work window, else the message he
-    was working towards (the next one in the row, or for a row cut short by the next one the message right after
-    it), else what the second before went to, else the next window in the row. Scaled to the row's seconds (his own threads are out of them).
+    was working towards (the next one in the row, else the last one in it, else for a row cut short by the next one
+    the message right after it), else what the second before went to, else the next window in the row. Scaled to the row's seconds (his own threads are out of them).
     Returns {source: seconds}, source ("t3", projekt, vlakno) / ("okno", druh, titul) / ("bez", why)."""
     if not iv or not p:
         return {("bez", "podklad sa nedal načítať"): sek}
@@ -562,12 +570,13 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
     ok = [(datetime.fromisoformat(s_), datetime.fromisoformat(e_), z) for s_, e_, k, t in p["okna"]
           if (z := zdroj_okna(k, t, vlakna))]
-    po = [z for t, z in sp if b <= t <= b + timedelta(minutes=NAD_SPRAVOU[1])][:1] if b in zaciatky and not p.get("chyby") else []
+    po = [("t3", x["projekt"], x["vlakno"]) for x in [sprava_po(iv, p, zaciatky)] if x]
     surove, z = Counter(), None
     for i in range(int((b - a).total_seconds())):
         t = a + timedelta(seconds=i)
         z = next((z for s_, e_, z in ok if s_ <= t < e_), None) \
             or next((z for u, z in sp if t <= u and v_riadku(u, iv, zaciatky, konce)), None) \
+            or next((z for u, z in reversed(sp) if u < t and v_riadku(u, iv, zaciatky, konce)), None) \
             or (po[0] if po else None) \
             or z \
             or next((z for s_, e_, z in sorted(ok) if t < s_ < b), None) \
@@ -597,6 +606,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, obnov=False):
             continue
         zac, kon = zaciatky.get(d, ((), ()))
         podiely = rozdel(iv, sek, p, zac, kon)
+        za = sprava_po(iv, p, zac) if p and iv else None
         if p and iv:  # a message written while a work window had focus: its thread still shows it, with no time
             for x in p["spravy"]:
                 if v_riadku(datetime.fromisoformat(x["t"]), iv, zac, kon):
@@ -613,7 +623,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, obnov=False):
                 den["spravy"] = list(dict.fromkeys(den["spravy"] + [  # one minute once
                     hm(t) for x in p["spravy"] if (x["projekt"], x["vlakno"]) == z[1:]
                     and (v_riadku(t := datetime.fromisoformat(x["t"]), iv, zac, kon)
-                         or n and b <= t <= b + timedelta(minutes=NAD_SPRAVOU[1]))]))
+                         or n and x is za)]))
             for s_, e_, k, t in p["okna"]:
                 zz = zdroj_okna(k, t, {(x["projekt"], x["vlakno"]) for x in p["spravy"]})
                 s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
@@ -1054,7 +1064,7 @@ def poslat(teraz=None):
     except (SystemExit, Exception):  # Haiku down, a damaged file
         zapisany = False
     if not zapisany:
-        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený súbor alebo "
+        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený alebo poškodený súbor, alebo "
                f"nedostupný stroj). Zavri {f.name}, zapni počítače a spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     try:
