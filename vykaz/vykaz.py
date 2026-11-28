@@ -768,7 +768,7 @@ def auto():
     while m <= today:
         f, nazov = subor(m), f"Karol Ľupták – {NAZVY[m.month]} {m.year}"
         oba = [PLAT / f"{nazov}.xlsx", PLAT / f"{nazov} – podklady.xlsx"]
-        if f.exists() and any(not h.exists() or h.stat().st_mtime < f.stat().st_mtime for h in oba):
+        if f.exists() and any(not h.exists() or h.stat().st_mtime_ns < f.stat().st_mtime_ns for h in oba):
             try:
                 export(m)
             except (SystemExit, Exception) as e:
@@ -849,13 +849,18 @@ def poslat(teraz=None):
     # the last day (so far), else it would be missing from the file that goes out
     if zapis_den(mesiac) is None:
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený súbor alebo "
-               f"nedostupný stroj). Pošli {f} sám na {EKONOMIKA}.")
+               f"nedostupný stroj). Zavri {f.name}, zapni počítače a spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     try:
-        subory = export(mesiac, obnov=True)
+        for _ in range(2):  # saved while they were being made: once more, so what goes out matches his file
+            subory = export(mesiac, obnov=True)
+            if not f.exists() or all(x.stat().st_mtime_ns >= f.stat().st_mtime_ns for x in subory if x.exists()):
+                break
+        else:
+            raise RuntimeError(f"{f.name} sa menil počas prípravy")
     except (SystemExit, Exception) as e:
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbory pre ekonomiku sa nedali vyrobiť ({str(e)[:120]}). "
-               f"Pošli {f} sám na {EKONOMIKA}.")
+               f"Keď to pôjde, spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     if not POSLAT_Z:  # the files are complete now, he sends them himself
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ a "
