@@ -14,7 +14,11 @@ weft chats [TEXT] [--unread] [--net messenger|instagram|whatsapp|discord|edupage
 weft read CHAT [-n 30]               the chat, oldest first (older pages come from the archive, never from Meta)
 weft search WORDS [--chat CHAT]      homeserver and archive, newest first
 weft file ID > PATH                  an old message's attachment; `read` prints its ID as „(weft file ID, size)“
-weft draft CHAT [TEXT|-] [--file P]  a draft (text, files) on top of that chat's stash („Odložené“) in Weft; he sends it himself
+weft draft CHAT [TEXT|-] [--file P]  a draft (text, files) on top of that chat's stash („Odložené“) in Weft; he sends it himself.
+                                     CHAT a mail thread (archive:gmail:…, archive:outlook:…, or its subject): an answer by
+                                     mail in that thread, to its newest sender, from the account it came to
+weft draft --mail TO [TEXT|-] [--subject S] [--cc CC] [--from ACCOUNT] [--file P]
+                                     a new mail's draft: a bar „Koncept mailu“ over his inbox; he sends it himself
 weft drafts [--clear CHAT]           the stash and drafts Weft has not taken yet; --clear removes agents' drafts
 weft relay CHAT --to FRIEND [--note] [--draft] [--show-name]
                                      when CHAT answers him, a picture of the answer is sent to FRIEND's chat, without
@@ -25,7 +29,7 @@ weft send CHAT [TEXT|-] [--file PATH]... [--reply ID] --yes
 weft send EduPage TEXT --to TEACHER [--file PATH]... --yes      a new EduPage message to one teacher
 weft send EduPage TEXT --reply ID [--file PATH]... --yes        an answer in an EduPage conversation
 weft mail TO [TEXT|-] [--subject S] [--cc CC] [--from ACCOUNT] [--file PATH]... --yes
-                                     a new mail from his Gmail (first connected account unless --from)
+                                     a new mail from his Gmail or Outlook (first connected account unless --from)
 weft cals | weft cal [--from YYYY-MM-DD] [--days 7] [--cal NAME]
 weft cal-add TITLE --start "YYYY-MM-DD HH:MM" [--end ...|--minutes 60] [--cal NAME] [--location ..] [--notes ..] [REPEAT] [--alarm 15]
 weft cal-edit UID [--title|--start|--end|--location|--notes|--cal ...] [REPEAT] [--alarm MIN|nie]
@@ -39,7 +43,7 @@ ID is a message's `id` from `weft --json read CHAT`. `--file` takes a local path
 wrapper copies it to asus); 25 MB a file, a mail's files 18 MB together. EduPage is one chat: every message
 needs `--to` (teacher's name, any current teacher, also one he never wrote to) or `--reply`; school notices
 take no answer, and if EduPage refuses, the bridge says so in that chat a few seconds later (`weft read
-EduPage -n 3`). Drafts are text only; for files use `send` once he said to send.
+EduPage -n 3`). Drafts carry files too (`--file`).
 Times are Europe/Bratislava; `--start 2026-11-12` alone is an all-day event.
 A Discord server he switched off in Weft (Settings → Účty → Servery na Discorde) is in no `chats`, `read`
 or `search`; to show one, he switches it on there himself.
@@ -50,8 +54,17 @@ or `search`; to show one, he switches it on there himself.
   that chat's stash in Weft (the row says „odložené N“; Ctrl+S in an empty box takes it) and he sends it. Use `weft send --yes`
   only when he said to send it in this conversation (pošli, odošli) and the text and the chat are settled.
   Run it once without `--yes` first and check the chat it names.
+- **Mail is a draft too.** An answer to a mail: find the thread (`weft chats SUBJECT --net gmail --all`, mail threads
+  are `archive:gmail:…`/`archive:outlook:…`) and `weft draft THREAD -`. Weft shows that thread in his inbox with
+  „odložené 1“; „Do mailu“ opens the answer (In-Reply-To the thread's newest mail, so it stays in the thread) and he
+  sends it. A new mail: `weft draft --mail ADDRESS - --subject S`. Never put a draft into Gmail's own Drafts (IMAP
+  APPEND): Weft is the one place, so it cannot go out twice. `weft send` into a mail thread is refused; `weft mail
+  --yes` only when he said to send.
+- **Old exported chats** (`archive:messenger:…`, Instagram, WhatsApp, Discord) take nothing: Weft does not know which
+  live account the person is until he picks them under the old chat. `weft draft` says what to do: a live chat of
+  the same name (check it is that person) or ask him to open the old chat and pick the person, then draft there.
 - A message goes to real people and cannot be taken back. Never send in a loop, never to a chat you
-  guessed, never a test message. Tests run against a fake (weft repo, `overenie/agent-drafts/ui.cjs`).
+  guessed, never a test message. Tests run against a fake (weft repo, `overenie/mail-drafts/run.sh`).
 - Reading changes nothing in Weft: no read receipts, nothing marked seen. Keep reads small (`-n`), no
   bulk export of his chats, and do not paste his messages into anything outside his machines.
 - Calendar: events of the EduPage timetable (calendar `lifeos-edupage`, uid ending `@lifeos`) belong to a
