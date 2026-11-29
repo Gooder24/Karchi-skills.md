@@ -462,9 +462,10 @@ def sprava_po(iv, p, zaciatky):
                  if b <= datetime.fromisoformat(x["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])), None)
 
 
-def preco(iv, p, svoj, zaciatky=(), konce=()):
+def preco(iv, p, svoj, zaciatky=(), konce=(), sek=None):
     """Lines saying what a row's time was counted from: his messages in eSYST threads and the work windows.
-    svoj: vykaz wrote the row (else he wrote it by hand); zaciatky: when the day's other rows start."""
+    svoj: vykaz wrote the row (else he wrote it by hand); zaciatky: when the day's other rows start; sek: the row's
+    seconds in the sheet (its from-to when not given)."""
     if not svoj:
         return ["zapísal Karol ručne"]
     if not iv or not p:
@@ -476,7 +477,7 @@ def preco(iv, p, svoj, zaciatky=(), konce=()):
         if v_riadku(t, iv, zaciatky, konce):
             vl.setdefault(f"{r['projekt']} / {r['vlakno']}", []).append(hm(t))
     r = sprava_po(iv, p, zaciatky)
-    if not vl and r and rozdel(iv, int((b - a).total_seconds()), p, zaciatky, konce).get(("t3", r["projekt"], r["vlakno"])):
+    if not vl and r and rozdel(iv, sek or int((b - a).total_seconds()), p, zaciatky, konce).get(("t3", r["projekt"], r["vlakno"])):
         # a row cut short by the next one in the sheet: (part of) its time came from the message that row was made from
         vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
     out = [f"správy vo vlákne T3 {k}: {', '.join(v)}" for k, v in vl.items()]
@@ -580,6 +581,7 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     fokus = Counter()
     for s_, e_, z in ok:
         fokus[z] += max(0, (min(e_, b) - max(s_, a)).total_seconds())
+    ok = [x for x in ok if fokus[x[2]] >= 30]  # open under 30 s in the row is no podklad (Karchi 28. 11.): as if it was not there
     po = [("t3", x["projekt"], x["vlakno"]) for x in [sprava_po(iv, p, zaciatky)] if x]
     bez = ("bez", f"podklad je na počítači {', '.join(p['chyby'])}, ktorý neodpovedal" if p.get("chyby") else "bez podkladu")
     surove, z = Counter(), None
@@ -597,14 +599,6 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     out = {z: sek * n // spolu for z, n in surove.items()}
     for z, _ in sorted(surove.items(), key=lambda x: -(sek * x[1] % spolu))[:sek - sum(out.values())]:
         out[z] += 1  # the rounding remainder, so the sources add up to the row exactly
-    # a window open under 30 s in the row is no podklad (Karchi 28. 11.): its time goes to the row's main source
-    kratke = {z for z in out if 0 < fokus[z] < 30 and z not in po
-              and not any(y == z and v_riadku(u, iv, zaciatky, konce) for u, y in sp)}
-    for z in sorted(kratke, key=out.get):
-        n = out.pop(z)
-        inde = [y for y in out if y[0] != "bez" and y not in kratke]
-        ciel = max(inde, key=out.get) if inde else bez
-        out[ciel] = out.get(ciel, 0) + n
     while male := sorted((z for z, n in out.items() if z[0] != "bez" and n < 30), key=out.get):
         n = out.pop(male[0])  # nothing under 30 s counts on its own (Karchi 28. 11.): it joins the row's main source
         inde = [y for y in out if y[0] != "bez"]
@@ -787,7 +781,7 @@ def export(mesiac, obnov=False):
     for i in poradie:
         d, iv, popis, cas, sek, svoj = riadky[i]
         nezar = sum(n for z, n in podiely[i].items() if z[0] == "bez")
-        dovod = preco(iv, cache.get(d), svoj, *zaciatky.get(d, ((), ())))
+        dovod = preco(iv, cache.get(d), svoj, *zaciatky.get(d, ((), ())), sek)
         if nezar:  # the whole row: only why; part of it: what it was counted from, and why the rest is not
             dovod = [d_ for d_ in dovod if nezar < sek] + [
                 f"nezarátané {dlzka(nezar)}: " + ", ".join(z[1] for z in podiely[i] if z[0] == "bez")]
