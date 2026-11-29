@@ -40,32 +40,35 @@ vykaz zapis DÁTUM     deň znova: pridá len sedenia, ktoré v súbore ešte ni
 vykaz znova DÁTUM     deň nanovo: svoje nezmenené riadky nahradí novým výpočtom, jeho riadky ostanú
 vykaz vrat [MESIAC]   vráti súbor do stavu pred posledným zápisom
 vykaz stav            zapísané dni, zálohy, dnešné okná a stav jednotiek
-vykaz export [RRRR-MM] súbory pre ekonomiku zo súboru mesiaca (robí to aj po každom zápise)
+vykaz export [RRRR-MM] súbor pre ekonomiku zo súboru mesiaca (robí to aj po každom zápise)
 vykaz poslat          posledný deň mesiaca (timer) o 21:00 mail na ekonomika@esyst.sk
-                      (predmet „Karol Ľupták“, bez textu, oba súbory pre ekonomiku) cez Weft z
+                      (predmet „Karol Ľupták“, bez textu, súbor pre ekonomiku) cez Weft z
                       administrativa@esyst.sk; POSLAT_Z = None vo vykaz.py posielanie vypne
 ```
 
-Upozornenie príde len, keď má Karchi niečo spraviť: poslať súbory sám (posielanie vypnuté), chyba pri
+Upozornenie príde len, keď má Karchi niečo spraviť: poslať súbor sám (posielanie vypnuté), chyba pri
 posielaní, Claude na x270 neprihlásený. Zápisy do súboru a odoslanie sú tiché, vidno ich v `journalctl --user -u
 vykaz` (Karchi 28. 11.: upozorňovať má len dochádzka v utorok).
 
-## Súbory pre ekonomiku
+## Súbor pre ekonomiku
 
-Andrea Hanková dostane dva súbory, ktoré `vykaz export` vyrobí zo súboru mesiaca vedľa neho (prepíšu sa pri
-každom zápise, preto sa opravuje súbor mesiaca, nie tieto):
+Andrea Hanková dostane jeden súbor, `Karol Ľupták – <mesiac> <rok>.xlsx`, ktorý `vykaz export` vyrobí zo súboru
+mesiaca vedľa neho (prepíše sa pri každom zápise, preto sa opravuje súbor mesiaca, nie tento). Časy sú v tvare
+„1 h 5 min 30 s“ (Karchi 28. 11.).
 
-- `Karol Ľupták – <mesiac> <rok>.xlsx`: hodiny podľa typu práce (typy a čo k nim patrí sú v `predpoklady.md`,
-  sekcia „Typy práce“), pod typom jeden riadok za deň s časmi a hodinami, na konci „Spolu“ (sedí so „spolu“).
-- `Karol Ľupták – <mesiac> <rok> – podklady.xlsx`, hárok „Podľa vlákien“ (Karchi 28. 11.): naľavo vlákno ako karta
-  v T3 (projekt, názov, stroj) alebo okno (Outlook, Teams, Weft), pri ňom dni, kedy doň písal a kedy ho mal
-  otvorené, čas a riadky výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo fokus,
-  inak správa, ku ktorej smeroval (`rozdel`); súčet všetkých blokov sedí so „spolu“. Jeho vlastné riadky (aj
-  riadok výkazu, ktorému zmenil čas alebo pripísal poznámku) sú prvý, oranžový blok, čo započítal výkaz je modré.
-  Stroj vlákna, ktoré mal len otvorené, sa zistí raz a pamätá v `~/.local/share/vykaz/stroje.json`. Hárok „Podľa riadkov“: každý riadok s typom, popisom a z čoho je:
-  jeho správy vo firemných vláknach T3 (vlákno a časy, bez textu) a firemné okná (druh, titul, ako dlho, kedy);
-  „zapísal Karol ručne“ pri jeho vlastných riadkoch. Podklad dňa je v `~/.local/share/vykaz/podklady/<deň>.json`;
-  pred odoslaním sa znova opýta strojov, ktoré predtým spali.
+- Hárok „Podľa vlákien“: naľavo vlákno ako karta v T3 (projekt, názov, stroj) alebo okno; všetky chaty Teams sú
+  jedna karta a celý Outlook jedna (názov chatu stojí pri jeho časoch). Pri karte dni, kedy doň písal a kedy ho
+  mal otvorené, čas a riadky výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo
+  fokus, inak správa, ku ktorej smeroval (`rozdel`); kus kratší ako 30 s sa nezaráta sám, pridá sa k hlavnej veci
+  riadku. Navrchu sivé bloky „Nezarátané“ (riadok bez podkladu, podklad z počítača, ktorý spal, jeho riadok bez
+  času alebo popisu), potom jeho vlastné riadky oranžovo (aj riadok výkazu, ktorému zmenil čas alebo pripísal
+  poznámku), potom modré, čo započítal výkaz. Na konci „Nezarátané“ a „Spolu (zarátané)“; ich súčet sedí so
+  „spolu“ v súbore mesiaca. Stroj vlákna, ktoré mal len otvorené, sa zistí raz a pamätá v
+  `~/.local/share/vykaz/stroje.json`.
+- Hárok „Podľa riadkov“: každý riadok so zarátaným časom, typom práce, popisom a z čoho je: jeho správy vo
+  firemných vláknach T3 (vlákno a časy, bez textu) a firemné okná (druh, ako dlho, kedy); „zapísal Karol ručne“
+  pri jeho vlastných riadkoch; nezarátané riadky prvé a sivé. Podklad dňa je v
+  `~/.local/share/vykaz/podklady/<deň>.json`; pred odoslaním sa znova opýta strojov, ktoré predtým spali.
 - Typ riadku si pamätá `~/.local/share/vykaz/typy.json` (kľúč „čas popis“); zlé zaradenie sa opraví tam.
 
 Riadok, ktorý nesedí, Karchi jednoducho zmaže alebo prepíše v súbore. Zmazaný riadok si výkaz pamätá

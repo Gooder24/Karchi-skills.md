@@ -7,9 +7,9 @@
   vykaz znova DÁTUM     deň nanovo: svoje nezmenené riadky toho dňa nahradí novým výpočtom (jeho riadky ostanú)
   vykaz vrat [MESIAC]   vráti súbor mesiaca do stavu pred posledným zápisom (záloha)
   vykaz stav            zapísané dni, posledné zálohy, stav zberu okien
-  vykaz export [RRRR-MM] zo súboru mesiaca vyrobí „Karol Ľupták – <mesiac> <rok>.xlsx“ (hodiny podľa typu
-                        práce) a „… – podklady.xlsx“ (na základe čoho je ktorý čas); robí to aj po každom zápise
-  vykaz poslat          posledný deň mesiaca (vykaz-poslat.timer) o 21:00 pošle oba súbory
+  vykaz export [RRRR-MM] zo súboru mesiaca vyrobí „Karol Ľupták – <mesiac> <rok>.xlsx“ pre ekonomiku (čas podľa
+                        vlákien a riadkov a na základe čoho); robí to aj po každom zápise
+  vykaz poslat          posledný deň mesiaca (vykaz-poslat.timer) o 21:00 pošle súbor z exportu
                         na ekonomika@esyst.sk cez Weft (predmet „Karol Ľupták“, bez textu); POSLAT_Z = None vypne
 
 Riadok súboru je jedno sedenie: popis | "D.M.RRRR H:MM-H:MM" | "H.MM h" (hodiny.minúty); čas, ktorý nie je na
@@ -19,7 +19,7 @@ aktívny Outlook, Teams, eSYST vlákno T3 alebo pracovný súbor (okna.py). Čas
 sedenia odráta: B je od-do, C čistý čas. Čas na utorkovej praxi (dochadzka) a čas, ktorý už v súbore je, vynechá. Popis napíše Haiku; sedenie, ktoré nie je práca pre eSYST,
 vynechá. Pred každou zmenou zálohuje súbor do ~/.local/share/vykaz/zalohy/.
 """
-import json, os, re, shlex, shutil, subprocess, sys
+import itertools, json, os, re, shlex, shutil, subprocess, sys
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -485,17 +485,20 @@ def preco(iv, p, svoj, zaciatky=(), konce=()):
     for s_, e_, k, t in p["okna"]:
         s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
         if e > s:
-            kt = (k, re.sub(r"\s+[-–]\s+(Helium|Chromium|Google Chrome|Mozilla Firefox)$", "", t))
+            cist = ocisti(t)
+            kt = (k, "" if k in ("teams", "outlook") else cist)  # all Teams / all Outlook together, as in the sheet
+            meno = f" {nazov_okna(cist)}" if not kt[1] and cist else ""
             iv_ = ok.setdefault(kt, [])
             sucet[kt] += (e - s).total_seconds()
-            if iv_ and (s - iv_[-1][1]).total_seconds() < 60:
+            if iv_ and iv_[-1][2] == meno and (s - iv_[-1][1]).total_seconds() < 60:
                 iv_[-1][1] = max(iv_[-1][1], e)
             else:
-                iv_.append([s, e])
+                iv_.append([s, e, meno])
     for (k, t), ivs in sorted(ok.items(), key=lambda x: x[1][0][0]):
         sek = int(sucet[(k, t)])
-        dlzka = f"{sek // 60} min {sek % 60} s" if sek >= 60 else f"{sek} s"
-        out.append(f"okno {DRUHY.get(k, k)} „{t}“ {dlzka}: " + ", ".join(f"{hms(s)}-{hms(e)}" for s, e in ivs))
+        if sek < 30:  # under 30 s does not count (Karchi 28. 11.)
+            continue
+        out.append(f"okno {DRUHY.get(k, k)}{f' „{t}“' if t else ''} {dlzka(sek)}: " + ", ".join(f"{hms(s)}-{hms(e)}{m}" for s, e, m in ivs))
     if not out and p.get("chyby"):
         return [f"podklad je na počítači {', '.join(p['chyby'])}, ktorý teraz neodpovedal"]
     return out or ["bez podkladu"]
@@ -549,13 +552,17 @@ def od_vykazu(d, cas, popis, c, poznamka):
 
 def zdroj_okna(k, t, vlakna):
     """The source a focused window counts for: a T3 thread ("t3", projekt, vlakno) or a window ("okno", druh,
-    titul without the browser and app name). None for a thread whose title was still the cut first message
+    titul without the browser; all Teams and all Outlook are one source each). None for a thread whose title was still the cut first message
     when it had focus ("…..."), which T3 renamed later: its seconds go to the message he wrote."""
     if k == "t3" and " / " in t:
         z = ("t3", *t.split(" / ", 1))
         return z if z[1:] in vlakna or not t.endswith("...") else None
-    t = re.sub(r"(\s+[-–|]\s+(Helium|Chromium|Google Chrome|Mozilla Firefox|Microsoft Teams))+$", "", re.sub(r"^\(\d+\)\s+", "", t))
-    return ("okno", k, t)
+    return ("okno", k, "" if k in ("teams", "outlook") else ocisti(t))  # all Teams / all Outlook: one card (28. 11.)
+
+
+def ocisti(t):
+    """A window title without the unread count, the browser and "Microsoft Teams"."""
+    return re.sub(r"(\s+[-–|]\s+(Helium|Chromium|Google Chrome|Mozilla Firefox|Microsoft Teams))+$", "", re.sub(r"^\(\d+\)\s+", "", t))
 
 
 def rozdel(iv, sek, p, zaciatky=(), konce=()):
@@ -586,94 +593,114 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     out = {z: sek * n // spolu for z, n in surove.items()}
     for z, _ in sorted(surove.items(), key=lambda x: -(sek * x[1] % spolu))[:sek - sum(out.values())]:
         out[z] += 1  # the rounding remainder, so the sources add up to the row exactly
+    while male := sorted((z for z, n in out.items() if z[0] != "bez" and n < 30), key=out.get):
+        n = out.pop(male[0])  # nothing under 30 s counts on its own (Karchi 28. 11.): it joins the row's main source
+        inde = [y for y in out if y[0] != "bez"]
+        ciel = max(inde, key=out.get) if inde else ("bez", "kratšie ako 30 s")
+        out[ciel] = out.get(ciel, 0) + n
     return out
 
 
-def podla_vlakien(ws, nazov, riadky, cache, zaciatky, obnov=False):
-    """The podklady sheet he reads first (Karchi 28. 11.): each thread on the left as T3 shows it, then the days
-    and times he came back to it and wrote, and the time in it; his own rows apart, in another colour."""
+def dlzka(sek):
+    """'1 h 5 min 30 s' (only the parts that are not zero; '0 s' for nothing)."""
+    h, m, s = sek // 3600, sek // 60 % 60, sek % 60
+    return " ".join(f"{n} {j}" for n, j in ((h, "h"), (m, "min"), (s, "s")) if n) or "0 s"
+
+
+def nazov_okna(t):
+    """Short name of a Teams chat or an Outlook folder for the merged Teams / Outlook card."""
+    return re.sub(r"^Chat \| ", "", t.split(" – ")[0])
+
+
+def okna_text(okna):
+    """'8:17-8:30, 8:31-8:40 Ján, 9:00-9:05 Pošta': a chat's name once after its run of times."""
+    return ", ".join(" ".join([", ".join(x[0] or f"{hms(x[2])}-{hms(x[3])}" for x in g), m]).strip() for m, g in
+                     ((m, list(g)) for m, g in itertools.groupby(okna, key=lambda x: x[1])))
+
+
+def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, obnov=False):
+    """The sheet he reads first (Karchi 28. 11.): each thread on the left as T3 shows it (all Teams chats one card,
+    all Outlook one card), then the days and times he came back to it and wrote, and the time in it. First what
+    is not counted (no podklad, his row without time or description), then his own rows, then the rest."""
     bloky = {}  # source -> {date: {"sek", "spravy", "okna", "riadky"}}
     stroj = {}
-    for d, iv, popis, cas, sek, svoj in riadky:
+    for (d, iv, popis, cas, sek, svoj), pod in zip(riadky, podiely):
         p = cache.get(d) or {}
         for x in p.get("spravy", []):
             stroj.setdefault((x["projekt"], x["vlakno"]), T3_MENO.get(x.get("stroj"), x.get("stroj") or ""))
-        if not svoj:
-            den = bloky.setdefault(KAROL, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
-            den["sek"] += sek
-            den["okna"].append(f"{hms(iv[0])}-{hms(iv[1])}" if iv else "bez času")
-            den["riadky"].append(popis or "(bez popisu)")
-            continue
         zac, kon = zaciatky.get(d, ((), ()))
-        podiely = rozdel(iv, sek, p, zac, kon)
         za = sprava_po(iv, p, zac) if p and iv else None
-        if p and iv:  # a message written while a work window had focus: its thread still shows it, with no time
-            for x in p["spravy"]:
-                if v_riadku(datetime.fromisoformat(x["t"]), iv, zac, kon):
-                    podiely.setdefault(("t3", x["projekt"], x["vlakno"]), 0)
-        for z, n in podiely.items():
+        for z, n in pod.items():
             den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
             den["sek"] += n
-            if popis not in den["riadky"]:
-                den["riadky"].append(popis)
+            if (popis or "(bez popisu)") not in den["riadky"]:
+                den["riadky"].append(popis or "(bez popisu)")
+            if z == KAROL or z[0] == "bez":
+                den["okna"].append((f"{hms(iv[0])}-{hms(iv[1])}" if iv else cas or "bez času", ""))
             if not p or not iv:
                 continue
             a, b = iv
             if z[0] == "t3":
                 den["spravy"] = list(dict.fromkeys(den["spravy"] + [  # one minute once
                     hm(t) for x in p["spravy"] if (x["projekt"], x["vlakno"]) == z[1:]
-                    and (v_riadku(t := datetime.fromisoformat(x["t"]), iv, zac, kon)
-                         or n and x is za)]))
+                    and (v_riadku(t := datetime.fromisoformat(x["t"]), iv, zac, kon) or x is za)]))
             for s_, e_, k, t in p["okna"]:
                 zz = zdroj_okna(k, t, {(x["projekt"], x["vlakno"]) for x in p["spravy"]})
                 s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
                 if zz == z and e > s:
-                    den["okna"].append(f"{hms(s)}-{hms(e)}")
+                    meno = nazov_okna(ocisti(t)) if not z[2] else ""
+                    o = den["okna"]
+                    if o and o[-1][1] == meno and len(o[-1]) == 4 and (s - o[-1][3]).total_seconds() < 60:
+                        o[-1] = (o[-1][0], meno, o[-1][2], max(o[-1][3], e))  # nearly touching: one span, as in Podľa riadkov
+                    else:
+                        o.append(("", meno, s, e))
     nezname = [z[2] for z in bloky if z[0] == "t3" and not stroj.get(z[1:])]
     if nezname:
         najdene = stroje_vlakien(nezname, obnov)
         stroj.update({z[1:]: T3_MENO.get(najdene[z[2]], najdene[z[2]]) for z in bloky if z[0] == "t3" and not stroj.get(z[1:])})
     maly, titulok = InlineFont(rFont="Calibri", sz=9, color="9A9AA0"), InlineFont(rFont="Calibri", b=True, color="FFFFFF")
-    karta, moje, jeho = (PatternFill("solid", fgColor=c) for c in ("1E1E22", "DDEBF7", "FCE4D6"))
+    karta, moje, jeho, sive = (PatternFill("solid", fgColor=c) for c in ("1E1E22", "DDEBF7", "FCE4D6", "E7E6E6"))
     ws.append([f"{nazov}: čas podľa vlákien a okien"])
     ws[1][0].font = Font(bold=True)
-    ws.append(["započítal výkaz zo správ a okien"])
+    ws.append(["nezarátané: bez podkladu alebo bez vysvetlenia"])
     ws.append(["zapísal si sám"])
-    ws["A2"].fill, ws["A3"].fill = moje, jeho
+    ws.append(["započítal výkaz zo správ a okien"])
+    ws["A2"].fill, ws["A3"].fill, ws["A4"].fill = sive, jeho, moje
     ws.append(["Čas je podiel z riadku výkazu: sekundy, keď bolo okno otvorené, inak čas pred správou, ku ktorej "
-               "smeroval. Odpočet tvojich osobných vlákien a zaokrúhlenie riadku na pol minúty sa delí pomerne, preto "
-               "sa Čas nemusí rovnať „Mal otvorené“. Vlákno so správou, ale bez času: čas toho okamihu je pri okne."])
+               "smeroval. Nič kratšie ako 30 s sa nezaráta (pridá sa k hlavnej veci riadku). Odpočet tvojich osobných "
+               "vlákien a zaokrúhlenie riadku na pol minúty sa delí pomerne, preto sa Čas nemusí rovnať „Mal otvorené“."])
     ws.append(["Vlákno", "Dátum", "Písal správy", "Mal otvorené", "Čas", "Riadok vo výkaze"])
-    for c in ws[5]:
+    for c in ws[ws.max_row]:
         c.font = Font(bold=True)
 
     def prve(z):
         return min((d or date.min) for d in bloky[z])
-    for z in sorted(bloky, key=lambda z: (z != KAROL, prve(z), z)):
+    for z in sorted(bloky, key=lambda z: (z[0] != "bez", z != KAROL, prve(z), z)):
         if z == KAROL:
-            hore, titul, dole = "Karol", "Zapísal si sám (tvoje hodiny)", ""
+            hore, titul, dole, farba = "Karol", "Zapísal si sám (tvoje hodiny)", "", jeho
         elif z[0] == "t3":
-            hore, titul, dole = z[1] or "No project", z[2], stroj.get(z[1:], "")
+            hore, titul, dole, farba = z[1] or "No project", z[2], stroj.get(z[1:], ""), moje
         elif z[0] == "okno":
-            hore, titul, dole = DRUHY.get(z[1], z[1]), z[2], "karchi"
+            hore, titul, dole, farba = DRUHY.get(z[1], z[1]), z[2] or {"teams": "Všetky chaty a kalendár", "outlook": "Všetka pošta"}.get(z[1], ""), "karchi", moje
         else:
-            hore, titul, dole = "Bez podkladu", z[1], ""
+            hore, titul, dole, farba = "Nezarátané", z[1], "", sive
         prvy = ws.max_row + 1
         for d in sorted(bloky[z], key=lambda d: d or date.min):
             x = bloky[z][d]
             ws.append([None, f"{d.day}.{d.month}.{d.year}" if d else "bez dátumu", ", ".join(x["spravy"]),
-                       ", ".join(x["okna"]), trvanie(x["sek"]), "\n".join(x["riadky"])])
-        ws.append([None, "Spolu", None, None, trvanie(sum(x["sek"] for x in bloky[z].values()))])
+                       okna_text(x["okna"]), dlzka(x["sek"]), "\n".join(x["riadky"])])
+        ws.append([None, "Spolu", None, None, dlzka(sum(x["sek"] for x in bloky[z].values()))])
         for c in ws[ws.max_row]:
             c.font = Font(bold=True)
         for row in ws.iter_rows(min_row=prvy, max_row=ws.max_row, min_col=2):
             for c in row:
-                c.fill = jeho if z == KAROL else moje
+                c.fill = farba
                 c.alignment = Alignment(wrap_text=True, vertical="top")
         ws.merge_cells(start_row=prvy, end_row=ws.max_row, start_column=1, end_column=1)
         k = ws.cell(prvy, 1)
-        k.value = CellRichText(TextBlock(maly, f"▢ {hore}\n"), TextBlock(InlineFont(rFont="Calibri", b=True) if z == KAROL else titulok, titul), *([TextBlock(maly, f"\n▢ {dole}")] if dole else []))
-        k.fill = jeho if z == KAROL else karta
+        k.value = CellRichText(TextBlock(maly, f"▢ {hore}\n"), TextBlock(titulok if farba == moje else InlineFont(rFont="Calibri", b=True), titul),
+                               *([TextBlock(maly, f"\n▢ {dole}")] if dole else []))
+        k.fill = karta if farba == moje else farba
         k.alignment = Alignment(wrap_text=True, vertical="top")
         # explicit heights: a wrapped cell or a card taller than its rows would be cut off
         vysky = [15 * max([1] + [sum(-(-len(l) // w) or 1 for l in str(ws.cell(i, col).value or "").split("\n"))
@@ -682,19 +709,21 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, obnov=False):
         vysky[0] += max(0, karta_v - sum(vysky))
         for i, v in enumerate(vysky):
             ws.row_dimensions[prvy + i].height = v
+    nezar = sum(n for pod in podiely for z, n in pod.items() if z[0] == "bez")
     ws.append([])
-    ws.append(["Spolu", None, None, None, trvanie(sum(x[4] for x in riadky))])
+    ws.append(["Nezarátané", None, None, None, dlzka(nezar)])
+    ws.append(["Spolu (zarátané)", None, None, None, dlzka(sum(sum(pod.values()) for pod in podiely) - nezar)])
     ws[ws.max_row][0].font = ws[ws.max_row][4].font = Font(bold=True)
-    for col, w in zip("ABCDEF", (36, 11, 28, 34, 11, 50)):
+    for col, w in zip("ABCDEF", (36, 11, 28, 34, 14, 50)):
         ws.column_dimensions[col].width = w
 
 
 def export(mesiac, obnov=False):
-    """The two files that go to ekonomika, from the month's file (which stays his working copy):
-    hours by work type and day, and for every row what it was counted from. Returns their paths.
-    obnov: ask the machines that were asleep before again (for the files that go out)."""
+    """The file that goes to ekonomika, made from the month's file (which stays his working copy): by thread and
+    by row, what every time was counted from; what has no podklad or explanation is first and not counted.
+    Returns [its path]. obnov: ask the machines that were asleep before again (for the file that goes out)."""
     f = subor(mesiac)
-    zdroj = f.stat().st_mtime_ns  # both files carry it: an edit made while this runs leaves them older, so auto() redoes them
+    zdroj = f.stat().st_mtime_ns  # the file carries it: an edit made while this runs leaves it older, so auto() redoes it
     ws = openpyxl.load_workbook(f).active
     riadky = []  # (date or None, interval or None, popis, cas, seconds, vykaz wrote it and he left it as it was)
     for r in range(1, ws.max_row + 1):
@@ -708,73 +737,65 @@ def export(mesiac, obnov=False):
         riadky.append((d, interval(b, d) if d else None, str(a or "").strip(), str(b or "").strip(), sekundy_bunky(c),
                        od_vykazu(d, str(b or "").strip(), str(a or "").strip(), c,
                                  any(ws.cell(r, i).value is not None for i in (4, 5, 6)))))
+    riadky.sort(key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ)))
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
-    hlavny, podklady = PLAT / f"{nazov}.xlsx", PLAT / f"{nazov} – podklady.xlsx"
-    tucne = Font(bold=True)
+    cesta = PLAT / f"{nazov}.xlsx"
+    cache = {}
+    for d in {x[0] for x in riadky if x[0]}:
+        try:
+            cache[d] = podklad_dna(d, obnov)
+        except SystemExit:  # Haiku down: the day's rows are not counted until it answers
+            cache[d] = None
+    zaciatky = {d: ({x[1][0] for x in riadky if x[0] == d and x[1]}, {x[1][1] for x in riadky if x[0] == d and x[1]})
+                for d in {x[0] for x in riadky}}
+    podiely = []  # per row {source: seconds}; ("bez", why) is not counted
+    for d, iv, popis, cas, sek, svoj in riadky:
+        if not svoj:
+            podiely.append({KAROL: sek} if iv and popis else {("bez", "tvoj riadok bez času alebo popisu"): sek})
+        else:
+            podiely.append(rozdel(iv, sek, cache.get(d), *zaciatky.get(d, ((), ()))))
 
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Hodiny"
-    ws.append([f"{nazov}: odpracované hodiny podľa typu práce"])
-    ws.append([])
-    ws.append(["Typ práce", "Dátum", "Kedy", "Hodiny"])
-    for c in ws[1] + ws[3]:
-        c.font = tucne
-    for n, _ in typy():
-        moje = [x for x in riadky if typ[f"{x[3]} {x[2]}"] == n]
-        if not moje:
-            continue
-        ws.append([n, None, None, trvanie(sum(x[4] for x in moje))])
-        ws[ws.max_row][0].font = ws[ws.max_row][3].font = tucne
-        dni = sorted({x[0] for x in moje}, key=lambda d: d or date.min)
-        for d in dni:
-            den = sorted((x for x in moje if x[0] == d), key=lambda x: x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ))
-            kedy = ", ".join(f"{hms(x[1][0])}-{hms(x[1][1])}" if x[1] else x[3] or "bez času" for x in den)
-            ws.append([None, f"{d.day}.{d.month}.{d.year}" if d else "bez dátumu", kedy, trvanie(sum(x[4] for x in den))])
-    ws.append([])
-    ws.append(["Spolu", None, None, trvanie(sum(x[4] for x in riadky))])
-    ws[ws.max_row][0].font = ws[ws.max_row][3].font = tucne
-    for col, w in zip("ABCD", (24, 12, 70, 12)):
-        ws.column_dimensions[col].width = w
-    for row in ws.iter_rows(min_row=4):
-        row[2].alignment = Alignment(wrap_text=True, vertical="top")
-
-    wb2 = openpyxl.Workbook()
-    ws2 = wb2.create_sheet("Podľa riadkov")
-    ws2.append([f"{nazov}: na základe čoho je čas v hodinách"])
+    podla_vlakien(wb.active, nazov, riadky, cache, zaciatky, podiely, obnov)
+    wb.active.title = "Podľa vlákien"
+    ws2 = wb.create_sheet("Podľa riadkov")
+    ws2.append([f"{nazov}: na základe čoho je čas"])
     ws2.append(["Čas zo správ agentom vo firemných vláknach T3 (čítanie odpovede, rozmýšľanie a písanie) a z času, keď "
-                "bolo na počítači otvorené firemné okno; vlastná práca uprostred je odrátaná."])
+                "bolo na počítači otvorené firemné okno; vlastná práca uprostred je odrátaná. Najprv riadky, ktoré sa "
+                "nezarátali (bez podkladu alebo bez vysvetlenia)."])
     ws2.append([])
-    ws2.append(["Kedy", "Hodiny", "Typ práce", "Čo", "Na základe čoho"])
+    ws2.append(["Kedy", "Čas", "Typ práce", "Čo", "Na základe čoho"])
     for c in ws2[1] + ws2[4]:
-        c.font = tucne
-    cache = {}
-    for d, iv, popis, cas, sek, svoj in sorted(riadky, key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ))):
-        if d and d not in cache:
-            try:
-                cache[d] = podklad_dna(d, obnov)
-            except SystemExit:  # Haiku down: the row still goes out, without its sources
-                cache[d] = None
-        zaciatky = {x[1][0] for x in riadky if x[0] == d and x[1]}
-        konce = {x[1][1] for x in riadky if x[0] == d and x[1]}
-        ws2.append([cas or "bez času", trvanie(sek), typ[f"{cas} {popis}"], popis,
-                    "\n".join(preco(iv, cache.get(d), svoj, zaciatky, konce))])
-    for col, w in zip("ABCDE", (26, 11, 20, 50, 90)):
+        c.font = Font(bold=True)
+    sive = PatternFill("solid", fgColor="E7E6E6")
+    poradie = sorted(range(len(riadky)), key=lambda i: any(z[0] != "bez" for z in podiely[i]))  # stable: not counted first
+    for i in poradie:
+        d, iv, popis, cas, sek, svoj = riadky[i]
+        nezar = sum(n for z, n in podiely[i].items() if z[0] == "bez")
+        dovod = preco(iv, cache.get(d), svoj, *zaciatky.get(d, ((), ())))
+        if nezar:  # the whole row: only why; part of it: what it was counted from, and why the rest is not
+            dovod = [d_ for d_ in dovod if nezar < sek] + [
+                f"nezarátané {dlzka(nezar)}: " + ", ".join(z[1] for z in podiely[i] if z[0] == "bez")]
+        ws2.append([cas or "bez času", dlzka(sek - nezar), typ[f"{cas} {popis}"], popis, "\n".join(dovod)])
+        if nezar == sek:
+            for c in ws2[ws2.max_row]:
+                c.fill = sive
+    nezar = sum(n for pod in podiely for z, n in pod.items() if z[0] == "bez")
+    ws2.append([])
+    ws2.append(["Nezarátané", dlzka(nezar)])
+    ws2.append(["Spolu (zarátané)", dlzka(sum(x[4] for x in riadky) - nezar)])
+    ws2[ws2.max_row][0].font = ws2[ws2.max_row][1].font = Font(bold=True)
+    for col, w in zip("ABCDE", (26, 14, 20, 50, 90)):
         ws2.column_dimensions[col].width = w
-    wb2.active.title = "Podľa vlákien"
-    podla_vlakien(wb2.active, nazov, riadky, cache,
-                  {d: ({x[1][0] for x in riadky if x[0] == d and x[1]}, {x[1][1] for x in riadky if x[0] == d and x[1]})
-                   for d in {x[0] for x in riadky}}, obnov)
     for row in ws2.iter_rows(min_row=5):
         for c in row:
             c.alignment = Alignment(wrap_text=True, vertical="top")
-    for w, cesta in ((wb2, podklady), (wb, hlavny)):  # hlavny last: auto() redoes both while it is older
-        tmp = cesta.with_name(f".{cesta.name}.tmp")
-        w.save(tmp)
-        os.utime(tmp, ns=(zdroj, zdroj))
-        os.replace(tmp, cesta)
-    return [hlavny, podklady]
+    tmp = cesta.with_name(f".{cesta.name}.tmp")
+    wb.save(tmp)
+    os.utime(tmp, ns=(zdroj, zdroj))
+    os.replace(tmp, cesta)
+    return [cesta]
 
 
 # --- the sheet --------------------------------------------------------------
@@ -986,12 +1007,12 @@ def auto():
     m = START
     while m <= today:
         f, nazov = subor(m), f"Karol Ľupták – {NAZVY[m.month]} {m.year}"
-        oba = [PLAT / f"{nazov}.xlsx", PLAT / f"{nazov} – podklady.xlsx"]
+        oba = [PLAT / f"{nazov}.xlsx"]
         if f.exists() and any(not h.exists() or h.stat().st_mtime_ns < f.stat().st_mtime_ns for h in oba):
             try:
                 export(m)
             except (SystemExit, Exception) as e:
-                print(f"súbory pre ekonomiku ({MESIACE[m.month]}) sa teraz nedali vyrobiť: {e}")
+                print(f"súbor pre ekonomiku ({MESIACE[m.month]}) sa teraz nedal vyrobiť: {e}")
         m = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
@@ -1043,7 +1064,7 @@ def posledny_den(d):
 
 
 def poslat(teraz=None):
-    """Last day of the month from 21:00: both files go to ekonomika (once); a notification only when he has to act.
+    """Last day of the month from 21:00: the export file goes to ekonomika (once); a notification only when he has to act.
     A laptop that slept through 21:00 sends it when it wakes, until noon of the 1st."""
     teraz = teraz or datetime.now(TZ)
     d = teraz.date()
@@ -1076,12 +1097,12 @@ def poslat(teraz=None):
         else:
             raise RuntimeError(f"{f.name} sa menil počas prípravy")
     except (SystemExit, Exception) as e:
-        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbory pre ekonomiku sa nedali vyrobiť ({str(e)[:120]}). "
+        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbor pre ekonomiku sa nedal vyrobiť ({str(e)[:120]}). "
                f"Keď to pôjde, spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     if not POSLAT_Z:  # the files are complete now, he sends them himself
-        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ a "
-               f"„{nazov} – podklady.xlsx“ z {PLAT} na {EKONOMIKA}.")
+        notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ "
+               f"z {PLAT} na {EKONOMIKA}.")
         return
     cmd = [str(WEFT), "mail", "--yes", "--from", str(POSLAT_Z), "--subject", PREDMET]
     for x in subory:
@@ -1092,7 +1113,7 @@ def poslat(teraz=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         r = subprocess.CompletedProcess(cmd, 1, "", str(e))
     if r.returncode:
-        notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli „{nazov}.xlsx“ a „{nazov} – podklady.xlsx“ z {PLAT} sám na {EKONOMIKA}.")
+        notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli „{nazov}.xlsx“ z {PLAT} sám na {EKONOMIKA}.")
         sys.exit(1)
     odoslane[kluc] = teraz.isoformat(timespec="minutes")
     ODOSLANE.parent.mkdir(parents=True, exist_ok=True)
