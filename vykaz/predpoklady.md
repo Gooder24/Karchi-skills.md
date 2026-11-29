@@ -62,9 +62,14 @@ Riadok bez popisu ide do posledného typu.
 - Súbor mesiaca dostáva Andrea Hanková (ekonomika@esyst.sk, ekonomika eSYST): september a október jej poslal z
   administrativa@esyst.sk ako prílohu mailu „Nadčasy Karol Ľupták“ (1. 10.) a „Karol Ľupták pracovné hodiny“
   (31. 10.), posledný alebo prvý deň mesiaca. Od 24. 11. ho má posielať výkaz sám (`vykaz poslat`,
-  `vykaz-poslat.timer`): posledný deň mesiaca o 21:00 mail cez Weft z
+  `vykaz-poslat.timer`): posledný deň mesiaca o 20:00 mail cez Weft z
   administrativa@esyst.sk, predmet „Karol Ľupták“, žiadny text (Karchi 24. 11.). Od 28. 11. ide jedna príloha
   „Karol Ľupták – <mesiac> <rok>.xlsx“ (Karchi: len verzia s podkladmi): čas podľa vlákien a podľa riadkov a na
   základe čoho sa uznal (vlákna T3 s časmi jeho správ, okná Outlook/Teams/Weft/súbor s časom; texty jeho správ tam
   nie sú). Nič pod 30 s sa nezaráta samo; čo nemá podklad alebo vysvetlenie, je navrchu a mimo „Spolu
-  (zarátané)“. Vyrába ho `vykaz export` zo súboru mesiaca (ten ostáva jeho pracovný, opravuje sa v ňom). Práca po 21:00 posledného dňa už v odoslanom nie je.
+  (zarátané)“. Vyrába ho `vykaz export` zo súboru mesiaca (ten ostáva jeho pracovný, opravuje sa v ňom). Práca po 20:00 posledného dňa už v odoslanom nie je (Karchi 29. 11. zapol posielanie a posunul ho na 20:00).
+  Od 29. 11. má každý deň vlákna stĺpec Od – do (kedy presne bol ten čas, aby ho účtovníčka mohla uznať), časy sú
+  v Exceli časové hodnoty a súčty vzorce, takže vymazaný riadok sa hneď odráta. Čo v súbore vymaže, výkaz si
+  zapamätá (`~/.local/share/vykaz/vymazane.json`, súbor nesie zoznam svojich riadkov v skrytom hárku „kľúče“) a
+  nezaráta to ani v ďalších verziách; `vykaz vymazane RRRR-MM vrat` to vráti. Iné úpravy v ňom (prepísaný text)
+  sa pri ďalšom vyrobení stratia: opravuje sa v súbore mesiaca.
