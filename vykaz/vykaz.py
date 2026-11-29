@@ -565,7 +565,7 @@ def stroje_vlakien(tituly, znova=False):
 def od_vykazu(d, cas, popis, c, poznamka):
     """vykaz wrote this row and he left it as it was written (same duration, no note); else the row is his."""
     kluc = f"{cas} {popis}"
-    if not d or poznamka or kluc not in svoje_riadky(d):
+    if not d or poznamka or not CAS.fullmatch(cas) or kluc not in svoje_riadky(d):  # "T Teams"+"Call" is not "T"+"Teams Call"
         return False
     v = stav().get("dni", {}).get(str(d))
     iv = interval(cas, d)
