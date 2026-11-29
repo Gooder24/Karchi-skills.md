@@ -476,8 +476,10 @@ def preco(iv, p, svoj, zaciatky=(), konce=(), sek=None):
         t = datetime.fromisoformat(r["t"])
         if v_riadku(t, iv, zaciatky, konce):
             vl.setdefault(f"{r['projekt']} / {r['vlakno']}", []).append(hm(t))
+    pod = rozdel(iv, sek or int((b - a).total_seconds()), p, zaciatky, konce)
+    vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
     r = sprava_po(iv, p, zaciatky)
-    if not vl and r and rozdel(iv, sek or int((b - a).total_seconds()), p, zaciatky, konce).get(("t3", r["projekt"], r["vlakno"])):
+    if not vl and r and pod.get(("t3", r["projekt"], r["vlakno"])):
         # a row cut short by the next one in the sheet: (part of) its time came from the message that row was made from
         vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
     out = [f"správy vo vlákne T3 {k}: {', '.join(v)}" for k, v in vl.items()]
@@ -485,7 +487,7 @@ def preco(iv, p, svoj, zaciatky=(), konce=(), sek=None):
     # for reading), and its real focused seconds
     for s_, e_, k, t in p["okna"]:
         s, e = max(datetime.fromisoformat(s_), a), min(datetime.fromisoformat(e_), b)
-        if e > s:
+        if e > s and pod.get(zdroj_okna(k, t, vlakna)):  # only a window the row's time went to
             cist = ocisti(t)
             kt = (k, "" if k in ("teams", "outlook") else cist)  # all Teams / all Outlook together, as in the sheet
             meno = f" {nazov_okna(cist)}" if not kt[1] and cist else ""
