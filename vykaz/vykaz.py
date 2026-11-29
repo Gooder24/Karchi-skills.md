@@ -681,7 +681,12 @@ VYMAZANE = DATA / "vymazane.json"  # {"YYYY-MM": [keys of rows he deleted in the
 def kluc(z, d, popis=""):
     """A day row of "Podľa vlákien" as it is remembered when he deletes it: source and date (a row without date:
     its description, so another row without date is not deleted with it)."""
-    return "|".join(z) + "|" + (d.isoformat() if d else "-" + popis)
+    return ("|".join(z) + "|" + (d.isoformat() if d else "-" + popis)).replace("\n", " ")  # keys of a cell are joined by \n
+
+
+def kpopis(popis):
+    """A description inside a key: no | (it would read as the length of another row) and no line break."""
+    return popis.replace("|", "¦").replace("\n", " ")
 
 
 def cas_bunka(c, sek):
@@ -902,13 +907,13 @@ def export(mesiac, obnov=False, vratit=False):
     pouzite = set()
     for x in riadky:
         d, iv, popis, cas, sek, svoj = x
-        zaklad = f"riadok|{cas} {popis}|{sek}" + ("" if svoj else "r")  # r: his own row
+        zaklad = f"riadok|{cas} {kpopis(popis)}|{sek}" + ("" if svoj else "r")  # r: his own row
         kr, n = zaklad, 1
         while kr in pouzite:  # the same row twice (time, text, length, whose): each its own key, which one does not matter
             n += 1
             kr = f"{zaklad}#{n}"
         pouzite.add(kr)
-        if kr in vymaz or f"riadok|{cas} {popis}" in vymaz:  # without length: a file made before 29. 11. 22:20
+        if kr in vymaz or f"riadok|{cas} {kpopis(popis)}" in vymaz:  # without length: a file made before 29. 11. 22:20
             continue
         if not svoj:
             z = KAROL if iv and popis else ("bez", "tvoj riadok bez času alebo popisu")
