@@ -908,8 +908,7 @@ def export(mesiac, obnov=False, vratit=False):
             n += 1
             kr = f"{zaklad}#{n}"
         pouzite.add(kr)
-        # older keys: without length (a file made before 29. 11. 22:20), without whose (22:20–22:30)
-        if kr in vymaz or f"riadok|{cas} {popis}" in vymaz or (n == 1 and f"riadok|{cas} {popis}|{sek}" in vymaz):
+        if kr in vymaz or f"riadok|{cas} {popis}" in vymaz:  # without length: a file made before 29. 11. 22:20
             continue
         if not svoj:
             z = KAROL if iv and popis else ("bez", "tvoj riadok bez času alebo popisu")
