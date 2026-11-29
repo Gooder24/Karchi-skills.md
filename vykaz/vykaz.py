@@ -908,13 +908,13 @@ def export(mesiac, obnov=False, vratit=False):
     pouzite = set()
     for x in riadky:
         d, iv, popis, cas, sek, svoj = x
-        zaklad = f"riadok|{cas} {kpopis(popis)}|{sek}" + ("" if svoj else "r")  # r: his own row
+        zaklad = f"riadok|{kpopis(cas)} {kpopis(popis)}|{sek}" + ("" if svoj else "r")  # r: his own row
         kr, n = zaklad, 1
         while kr in pouzite:  # the same row twice (time, text, length, whose): each its own key, which one does not matter
             n += 1
             kr = f"{zaklad}#{n}"
         pouzite.add(kr)
-        if kr in vymaz or f"riadok|{cas} {kpopis(popis)}" in vymaz:  # without length: a file made before 29. 11. 22:20
+        if kr in vymaz or f"riadok|{kpopis(cas)} {kpopis(popis)}" in vymaz:  # without length: a file made before 29. 11. 22:20
             continue
         if not svoj:
             z = KAROL if iv and popis else ("bez", "tvoj riadok bez času alebo popisu")
