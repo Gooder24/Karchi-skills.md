@@ -581,6 +581,7 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     for s_, e_, z in ok:
         fokus[z] += max(0, (min(e_, b) - max(s_, a)).total_seconds())
     po = [("t3", x["projekt"], x["vlakno"]) for x in [sprava_po(iv, p, zaciatky)] if x]
+    bez = ("bez", f"podklad je na počítači {', '.join(p['chyby'])}, ktorý neodpovedal" if p.get("chyby") else "bez podkladu")
     surove, z = Counter(), None
     for i in range(int((b - a).total_seconds())):
         t = a + timedelta(seconds=i)
@@ -590,18 +591,19 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
             or (po[0] if po else None) \
             or z \
             or next((z for s_, e_, z in sorted(ok) if t < s_ < b), None) \
-            or ("bez", f"podklad je na počítači {', '.join(p['chyby'])}, ktorý neodpovedal" if p.get("chyby") else "bez podkladu")
+            or bez
         surove[z] += 1
     spolu = sum(surove.values()) or 1
     out = {z: sek * n // spolu for z, n in surove.items()}
     for z, _ in sorted(surove.items(), key=lambda x: -(sek * x[1] % spolu))[:sek - sum(out.values())]:
         out[z] += 1  # the rounding remainder, so the sources add up to the row exactly
     # a window open under 30 s in the row is no podklad (Karchi 28. 11.): its time goes to the row's main source
-    kratke = {z for z in out if 0 < fokus[z] < 30 and not any(y == z and v_riadku(u, iv, zaciatky, konce) for u, y in sp)}
+    kratke = {z for z in out if 0 < fokus[z] < 30 and z not in po
+              and not any(y == z and v_riadku(u, iv, zaciatky, konce) for u, y in sp)}
     for z in sorted(kratke, key=out.get):
         n = out.pop(z)
         inde = [y for y in out if y[0] != "bez" and y not in kratke]
-        ciel = max(inde, key=out.get) if inde else ("bez", "bez podkladu")
+        ciel = max(inde, key=out.get) if inde else bez
         out[ciel] = out.get(ciel, 0) + n
     while male := sorted((z for z, n in out.items() if z[0] != "bez" and n < 30), key=out.get):
         n = out.pop(male[0])  # nothing under 30 s counts on its own (Karchi 28. 11.): it joins the row's main source
