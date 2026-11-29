@@ -565,7 +565,7 @@ def stroje_vlakien(tituly, znova=False):
 def od_vykazu(d, cas, popis, c, poznamka):
     """vykaz wrote this row and he left it as it was written (same duration, no note); else the row is his."""
     kluc = f"{cas} {popis}"
-    if not d or poznamka or not CAS.fullmatch(cas) or kluc not in svoje_riadky(d):  # "T Teams"+"Call" is not "T"+"Teams Call"
+    if not d or poznamka or not CAS.fullmatch(cas.strip()) or kluc not in svoje_riadky(d):  # "T Teams"+"Call" is not "T"+"Teams Call"
         return False
     v = stav().get("dni", {}).get(str(d))
     iv = interval(cas, d)
@@ -886,7 +886,7 @@ def export(mesiac, obnov=False, vratit=False):
         m = CAS.match(str(b or ""))
         d = date(int(m[3]), int(m[2]), int(m[1])) if m else None
         riadky.append((d, interval(b, d) if d else None, str(a or "").strip(), str(b or "").strip(), sekundy_bunky(c),
-                       od_vykazu(d, str(b or "").strip(), str(a or "").strip(), c,
+                       od_vykazu(d, str(b or ""), str(a or ""), c,  # the cells as they are, as odober_svoje reads them
                                  any(ws.cell(r, i).value is not None for i in (4, 5, 6)))))
     riadky.sort(key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ)))
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
