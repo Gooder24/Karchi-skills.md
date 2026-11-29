@@ -41,7 +41,9 @@ vykaz znova DÁTUM     deň nanovo: svoje nezmenené riadky nahradí novým výp
 vykaz vrat [MESIAC]   vráti súbor do stavu pred posledným zápisom
 vykaz stav            zapísané dni, zálohy, dnešné okná a stav jednotiek
 vykaz export [RRRR-MM] súbor pre ekonomiku zo súboru mesiaca (robí to aj po každom zápise)
-vykaz poslat          posledný deň mesiaca (timer) o 21:00 mail na ekonomika@esyst.sk
+vykaz vymazane [RRRR-MM] [vrat]  čo v súbore pre ekonomiku vymazal (ostane vynechané aj v ďalších
+                      verziách); vrat to zaráta znova
+vykaz poslat          posledný deň mesiaca (timer) o 20:00 mail na ekonomika@esyst.sk
                       (predmet „Karol Ľupták“, bez textu, súbor pre ekonomiku) cez Weft z
                       administrativa@esyst.sk; POSLAT_Z = None vo vykaz.py posielanie vypne
 ```
@@ -53,12 +55,16 @@ vykaz` (Karchi 28. 11.: upozorňovať má len dochádzka v utorok).
 ## Súbor pre ekonomiku
 
 Andrea Hanková dostane jeden súbor, `Karol Ľupták – <mesiac> <rok>.xlsx`, ktorý `vykaz export` vyrobí zo súboru
-mesiaca vedľa neho (prepíše sa pri každom zápise, preto sa opravuje súbor mesiaca, nie tento). Časy sú v tvare
-„1 h 5 min 30 s“ (Karchi 28. 11.).
+mesiaca vedľa neho (prepíše sa pri každom zápise, preto sa opravuje súbor mesiaca, nie tento). Časy sú v Exceli
+časové hodnoty vo formáte „1 h 5 min 30 s“ (Karchi 28. 11.) a súčty vzorce, takže riadok, ktorý v ňom vymaže, sa
+hneď odráta (29. 11.). Vymazaný riadok výkaz pri ďalšom vyrobení prečíta (súbor nesie zoznam svojich riadkov
+v skrytom hárku „kľúče“, kľúč riadku je v skrytom stĺpci), zapíše do `~/.local/share/vykaz/vymazane.json` a už ho
+nezaráta; `vykaz vymazane` ich vypíše, `vykaz vymazane RRRR-MM vrat` ich zaráta znova.
 
 - Hárok „Podľa vlákien“: naľavo vlákno ako karta v T3 (projekt, názov, stroj) alebo okno; všetky chaty Teams sú
-  jedna karta a celý Outlook jedna (názov chatu stojí pri jeho časoch). Pri karte dni, kedy doň písal a kedy ho
-  mal otvorené, čas a riadky výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo
+  jedna karta a celý Outlook jedna (názov chatu stojí pri jeho časoch). Pri karte dni, Od – do (presne kedy bol
+  čas toho vlákna, aby ho účtovníčka mohla uznať; 29. 11.), kedy doň písal a kedy ho mal otvorené, čas a riadky
+  výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo
   fokus, inak správa, ku ktorej smeroval (`rozdel`); okno otvorené v riadku menej ako 30 s nie je podklad (jeho
   sekundy idú, ako keby tam nebolo); kus kratší ako 30 s sa nezaráta sám, pridá sa k hlavnej veci riadku. Navrchu sivé bloky „Nezarátané“ (riadok bez podkladu, podklad z počítača, ktorý spal, jeho riadok bez
   času alebo popisu), potom jeho vlastné riadky oranžovo (aj riadok výkazu, ktorému zmenil čas alebo pripísal
