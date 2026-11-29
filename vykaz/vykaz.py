@@ -902,10 +902,10 @@ def export(mesiac, obnov=False, vratit=False):
     pouzite = set()
     for x in riadky:
         d, iv, popis, cas, sek, svoj = x
-        kr, n = f"riadok|{cas} {popis}", 1
-        while kr in pouzite:  # the same time and text twice: each its own key
+        kr, n = f"riadok|{cas} {popis}|{sek}", 1
+        while kr in pouzite:  # the same row twice (time, text and length): each its own key, which one does not matter
             n += 1
-            kr = f"riadok|{cas} {popis}#{n}"
+            kr = f"riadok|{cas} {popis}|{sek}#{n}"
         pouzite.add(kr)
         if kr in vymaz:
             continue
@@ -978,9 +978,11 @@ def export(mesiac, obnov=False, vratit=False):
         jtmp = priprav_vymazane(mesiac, vymaz)
         if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
             raise RuntimeError(f"{cesta.name} sa menil počas prípravy")  # saved meanwhile: his deletions are read next time
-        if jtmp:  # the list first: its keys are rows already gone from his file (or, for vrat, back in the next one)
-            os.replace(jtmp, VYMAZANE)
-        os.replace(tmp, cesta)
+        # the list first: its keys are rows already gone from his file; for vrat the file first, so a failure
+        # leaves the deletions in force and vrat is run again
+        for a, b in [(tmp, cesta), (jtmp, VYMAZANE)][::1 if vratit else -1]:
+            if a:
+                os.replace(a, b)
     finally:
         tmp.unlink(missing_ok=True)
         if jtmp:
