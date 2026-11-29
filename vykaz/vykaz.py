@@ -724,7 +724,12 @@ def uloz_vymazane(mesiac, zm):
     if sorted(zm) != vsetko.get(f"{mesiac:%Y-%m}", []):
         vsetko[f"{mesiac:%Y-%m}"] = sorted(zm)
         DATA.mkdir(parents=True, exist_ok=True)
-        VYMAZANE.write_text(json.dumps(vsetko, ensure_ascii=False, indent=1) + "\n")
+        tmp = VYMAZANE.with_name(f".{VYMAZANE.name}.tmp")  # whole or not at all (a full disk leaves the old one)
+        try:
+            tmp.write_text(json.dumps(vsetko, ensure_ascii=False, indent=1) + "\n")
+            os.replace(tmp, VYMAZANE)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 STLPCE = {"Podľa vlákien": ((6,), 9), "Podľa riadkov": ((2, 3), 7)}  # sheet: (its time columns, its hidden key column)
@@ -955,12 +960,22 @@ def export(mesiac, obnov=False, vratit=False):
     if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
         tmp.unlink()  # he saved it while this ran: his deletions are read next time, not overwritten now
         raise RuntimeError(f"{cesta.name} sa menil počas prípravy")
+    pred = VYMAZANE.read_bytes() if VYMAZANE.exists() else None
     try:
         uloz_vymazane(mesiac, vymaz)  # first: a file without his deleted rows only once they are remembered
-    except OSError:
-        tmp.unlink()
+        if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
+            raise RuntimeError(f"{cesta.name} sa menil počas prípravy")  # saved meanwhile: read next time
+        os.replace(tmp, cesta)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        if pred != (VYMAZANE.read_bytes() if VYMAZANE.exists() else None):  # the list as it was with his file
+            if pred is None:
+                VYMAZANE.unlink()
+            else:
+                z = VYMAZANE.with_name(f".{VYMAZANE.name}.tmp")
+                z.write_bytes(pred)
+                os.replace(z, VYMAZANE)
         raise
-    os.replace(tmp, cesta)
     return [cesta]
 
 
@@ -1264,8 +1279,9 @@ def poslat(teraz=None):
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený alebo poškodený súbor, alebo "
                f"nedostupný stroj). Zavri {f.name}, zapni počítače a spusti v termináli „vykaz poslat“.")
         sys.exit(1)
-    kopie = Path(tempfile.mkdtemp())  # what goes out: copies, so a save while Weft uploads them changes nothing
+    kopie = Path("/nonexistent")
     try:
+        kopie = Path(tempfile.mkdtemp())  # what goes out: copies, so a save while Weft uploads them changes nothing
         for _ in range(2):  # saved while they were being made: once more, so what goes out matches his file
             subory = export(mesiac, obnov=True)
             posle = [kopie / x.name for x in subory]
