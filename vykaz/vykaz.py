@@ -366,7 +366,7 @@ def navrh(d, ws, zmazane=()):
     okn = okna(d)
     prace, vlakna = firemne(d, [r for r in spravy if r["t"].date() == d and r.get("esyst", True)],
                             [t for _, _, k, t in okn if k == "t3"])
-    uloz_podklad(d, prace, okn, vlakna, chyby)
+    uloz_podklad(d, prace, okn, vlakna, chyby, spravy)
     dna_spravy = [r for r in prace if not any(a <= r["t"] <= b for a, b in vynechat)]
     # a focused thread that is not eSYST work is his own: subtracted from the sitting around it
     osobne = [(s, e) for s, e, k, t in okn if k == "t3" and t not in vlakna]
@@ -378,12 +378,12 @@ def navrh(d, ws, zmazane=()):
              "sek": int(s["sek"])} for t, s in rows], chyby, len(sed)
 
 
-def uloz_podklad(d, prace, okn, vlakna, chyby):
+def uloz_podklad(d, prace, okn, vlakna, chyby, vsetky):
     """What the day's work time was counted from, for the podklady file: his eSYST messages (no text) and the
     work windows. Kept when asus and x270 answered; a sleeping dell/e540 is noted ("chyby") and asked again
     before sending (podklad_dna obnov)."""
-    p = {"spravy": [{"t": r["t"].isoformat(), "projekt": r["projekt"], "vlakno": r["vlakno"], "stroj": r.get("stroj", "")}
-                    for r in prace if r["t"].date() == d],
+    p = {"spravy": [{"t": r["t"].isoformat(), "projekt": r["projekt"], "vlakno": r["vlakno"], "stroj": r.get("stroj", ""),
+                     "od": pred_spravou(r, vsetky).isoformat()} for r in prace if r["t"].date() == d],
          "okna": [[a.isoformat(), b.isoformat(), k, t] for a, b, k, t in okn if k != "t3" or t in vlakna],
          "chyby": chyby}
     if "asus" not in chyby and "x270" not in chyby:
@@ -396,11 +396,14 @@ def podklad_dna(d, obnov=False):
     f = PODKLADY / f"{d}.json"
     if f.exists() and not (obnov and json.loads(f.read_text())["chyby"]):
         p = json.loads(f.read_text())
-        if any("stroj" not in x for x in p["spravy"]):  # kept before the machine was (28. 11.): only add it
+        if any("stroj" not in x or "od" not in x for x in p["spravy"]):  # kept before these were (28./29. 11.): add them
             spravy, chyby = t3_spravy(d)
-            kde = {(x["t"].isoformat(), x["vlakno"]): x["stroj"] for x in spravy}
+            kde = {(x["t"].isoformat(), x["vlakno"]): x for x in spravy}
             for x in p["spravy"]:
-                x["stroj"] = kde.get((x["t"], x["vlakno"]), "")
+                if (y := kde.get((x["t"], x["vlakno"]))):
+                    x["stroj"], x["od"] = y.get("stroj", ""), pred_spravou(y, spravy).isoformat()
+                else:
+                    x.setdefault("stroj", "")
             if not chyby:
                 f.write_text(json.dumps(p, ensure_ascii=False, indent=1) + "\n")
         return p
@@ -408,7 +411,7 @@ def podklad_dna(d, obnov=False):
     okn = okna(d)
     prace, vlakna = firemne(d, [r for r in spravy if r["t"].date() == d and r.get("esyst", True)],
                             [t for _, _, k, t in okn if k == "t3"])
-    return uloz_podklad(d, prace, okn, vlakna, chyby)
+    return uloz_podklad(d, prace, okn, vlakna, chyby, spravy)
 
 
 # --- the files for ekonomika -------------------------------------------------
@@ -453,13 +456,29 @@ def v_riadku(t, iv, zaciatky, konce=()):
 
 
 def sprava_po(iv, p, zaciatky):
-    """For a row cut short by the next one (it ends where another starts): the message right after it, which the
-    row was made from; None when a machine is missing (its message may be the one)."""
+    """For a row cut short by the next one (it ends where another starts): the message right after it, when the
+    work on it began by the row's end plus MEDZERA, so it was the same sitting ("od"; without it the latest it
+    can have begun, NAD_SPRAVOU[0] before it); None when a machine is missing (its message may be the one)."""
     b = iv[1]
     if b not in zaciatky or p.get("chyby"):
         return None
-    return next((x for x in sorted(p["spravy"], key=lambda x: x["t"])
-                 if b <= datetime.fromisoformat(x["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])), None)
+    x = next((x for x in sorted(p["spravy"], key=lambda x: x["t"])
+              if b <= datetime.fromisoformat(x["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])), None)
+    if not x:
+        return None
+    t = datetime.fromisoformat(x["t"])
+    od = datetime.fromisoformat(x["od"]) if x.get("od") else t - timedelta(minutes=NAD_SPRAVOU[0])
+    return x if od <= b + timedelta(minutes=MEDZERA) else None
+
+
+def vdaka_po(iv, sek, p, zaciatky=(), konce=()):
+    """The message after a cut-short row (sprava_po) when its thread got time from the row because of it (not from
+    a focused window or an earlier message); both sheets list it only then."""
+    x = sprava_po(iv, p, zaciatky) if iv and p else None
+    if not x:
+        return None
+    z = ("t3", x["projekt"], x["vlakno"])
+    return x if rozdel(iv, sek, p, zaciatky, konce).get(z, 0) > rozdel(iv, sek, p, zaciatky, konce, bez_po=True).get(z, 0) else None
 
 
 def preco(iv, p, svoj, zaciatky=(), konce=(), sek=None):
@@ -478,8 +497,8 @@ def preco(iv, p, svoj, zaciatky=(), konce=(), sek=None):
             vl.setdefault(f"{r['projekt']} / {r['vlakno']}", []).append(hm(t))
     pod = rozdel(iv, sek or int((b - a).total_seconds()), p, zaciatky, konce)
     vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
-    r = sprava_po(iv, p, zaciatky)
-    if not vl and r and pod.get(("t3", r["projekt"], r["vlakno"])):
+    r = vdaka_po(iv, sek or int((b - a).total_seconds()), p, zaciatky, konce)
+    if not vl and r:
         # a row cut short by the next one in the sheet: (part of) its time came from the message that row was made from
         vl[f"{r['projekt']} / {r['vlakno']}"] = [hm(datetime.fromisoformat(r["t"])) + " (čas pred touto správou)"]
     out = [f"správy vo vlákne T3 {k}: {', '.join(v)}" for k, v in vl.items()]
@@ -568,7 +587,7 @@ def ocisti(t):
     return re.sub(r"(\s+[-–|]\s+(Helium|Chromium|Google Chrome|Mozilla Firefox|Microsoft Teams))+$", "", re.sub(r"^\(\d+\)\s+", "", t))
 
 
-def rozdel(iv, sek, p, zaciatky=(), konce=()):
+def rozdel(iv, sek, p, zaciatky=(), konce=(), bez_po=False):
     """Which thread or window each second of an agent's row went to: the focused work window, else the message he
     was working towards (the next one in the row, else the last one in it, else for a row cut short by the next one
     the message right after it), else what the second before went to, else the next window in the row. Scaled to the row's seconds (his own threads are out of them).
@@ -584,7 +603,7 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     for s_, e_, z in ok:
         fokus[z] += max(0, (min(e_, b) - max(s_, a)).total_seconds())
     ok = [x for x in ok if fokus[x[2]] >= 30]  # open under 30 s in the row is no podklad (Karchi 28. 11.): as if it was not there
-    po = [("t3", x["projekt"], x["vlakno"]) for x in [sprava_po(iv, p, zaciatky)] if x]
+    po = [("t3", x["projekt"], x["vlakno"]) for x in [None if bez_po else sprava_po(iv, p, zaciatky)] if x]
     bez = ("bez", f"podklad je na počítači {', '.join(p['chyby'])}, ktorý neodpovedal" if p.get("chyby") else "bez podkladu")
     surove, z = Counter(), None
     for i in range(int((b - a).total_seconds())):
@@ -637,7 +656,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, obnov=False):
         for x in p.get("spravy", []):
             stroj.setdefault((x["projekt"], x["vlakno"]), T3_MENO.get(x.get("stroj"), x.get("stroj") or ""))
         zac, kon = zaciatky.get(d, ((), ()))
-        za = sprava_po(iv, p, zac) if p and iv else None
+        za = vdaka_po(iv, sek, p, zac, kon) if p and iv and svoj else None
         nula = {("t3", x["projekt"], x["vlakno"]) for x in (p.get("spravy", []) if p and iv and svoj else [])
                 if v_riadku(datetime.fromisoformat(x["t"]), iv, zac, kon)} - set(pod)
         for z, n in [*pod.items(), *((z, 0) for z in sorted(nula))]:  # a thread he wrote in whose time went elsewhere: 0 s
