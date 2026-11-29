@@ -562,16 +562,22 @@ def stroje_vlakien(tituly, znova=False):
     return {t: pamat.get(t, "") for t in tituly}
 
 
-def od_vykazu(d, cas, popis, c, poznamka):
-    """vykaz wrote this row and he left it as it was written (same duration, no note); else the row is his."""
+def od_vykazu(d, cas, popis, c, poznamka, zvysne):
+    """vykaz wrote this row and he left it as it was written (same duration, no note); else the row is his. Read
+    like odober_svoje: rows in file order, each row it wrote once matches once (zvysne: {day: Counter} per file),
+    so his exact copy of it stays his."""
     kluc = f"{cas} {popis}"
-    if not d or poznamka or not CAS.fullmatch(cas.strip()) or kluc not in svoje_riadky(d):  # "T Teams"+"Call" is not "T"+"Teams Call"
+    if not d or poznamka or not CAS.fullmatch(cas.strip()):  # "T Teams"+"Call" is not "T"+"Teams Call"
         return False
+    z = zvysne.setdefault(d, Counter(svoje_riadky(d)))
     v = stav().get("dni", {}).get(str(d))
     iv = interval(cas, d)
     cakane = (v.get("trvania", {}) if isinstance(v, dict) else {}).get(kluc) or (
         trvanie(int((iv[1] - iv[0]).total_seconds())) if iv else None)
-    return str(c or "").strip() == cakane
+    if z[kluc] <= 0 or str(c or "").strip() != cakane:
+        return False
+    z[kluc] -= 1
+    return True
 
 
 def zdroj_okna(k, t, vlakna):
@@ -877,6 +883,7 @@ def export(mesiac, obnov=False, vratit=False):
     zdroj = f.stat().st_mtime_ns  # the file carries it: an edit made while this runs leaves it older, so auto() redoes it
     ws = openpyxl.load_workbook(f).active
     riadky = []  # (date or None, interval or None, popis, cas, seconds, vykaz wrote it and he left it as it was)
+    zvysne = {}
     for r in range(1, ws.max_row + 1):
         a, b, c, dd = (ws.cell(r, i).value for i in (1, 2, 3, 4))
         if str(dd or "").strip() == "spolu":
@@ -887,7 +894,7 @@ def export(mesiac, obnov=False, vratit=False):
         d = date(int(m[3]), int(m[2]), int(m[1])) if m else None
         riadky.append((d, interval(b, d) if d else None, str(a or "").strip(), str(b or "").strip(), sekundy_bunky(c),
                        od_vykazu(d, str(b or ""), str(a or ""), c,  # the cells as they are, as odober_svoje reads them
-                                 any(ws.cell(r, i).value is not None for i in (4, 5, 6)))))
+                                 any(ws.cell(r, i).value is not None for i in (4, 5, 6)), zvysne)))
     riadky.sort(key=lambda x: (x[0] or date.min, x[1][0] if x[1] else datetime.min.replace(tzinfo=TZ)))
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
