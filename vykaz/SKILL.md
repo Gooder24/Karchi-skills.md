@@ -59,8 +59,8 @@ mesiaca vedľa neho (prepíše sa pri každom zápise, preto sa opravuje súbor 
 - Hárok „Podľa vlákien“: naľavo vlákno ako karta v T3 (projekt, názov, stroj) alebo okno; všetky chaty Teams sú
   jedna karta a celý Outlook jedna (názov chatu stojí pri jeho časoch). Pri karte dni, kedy doň písal a kedy ho
   mal otvorené, čas a riadky výkazu, na konci bloku „Spolu“. Čas riadku sa delí po sekundách: okno, ktoré malo
-  fokus, inak správa, ku ktorej smeroval (`rozdel`); kus kratší ako 30 s sa nezaráta sám, pridá sa k hlavnej veci
-  riadku. Navrchu sivé bloky „Nezarátané“ (riadok bez podkladu, podklad z počítača, ktorý spal, jeho riadok bez
+  fokus, inak správa, ku ktorej smeroval (`rozdel`); okno otvorené v riadku menej ako 30 s nie je podklad (jeho
+  sekundy idú, ako keby tam nebolo); kus kratší ako 30 s sa nezaráta sám, pridá sa k hlavnej veci riadku. Navrchu sivé bloky „Nezarátané“ (riadok bez podkladu, podklad z počítača, ktorý spal, jeho riadok bez
   času alebo popisu), potom jeho vlastné riadky oranžovo (aj riadok výkazu, ktorému zmenil čas alebo pripísal
   poznámku), potom modré, čo započítal výkaz. Na konci „Nezarátané“ a „Spolu (zarátané)“; ich súčet sedí so
   „spolu“ v súbore mesiaca. Stroj vlákna, ktoré mal len otvorené, sa zistí raz a pamätá v
