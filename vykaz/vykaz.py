@@ -577,6 +577,10 @@ def rozdel(iv, sek, p, zaciatky=(), konce=()):
     vlakna = {(x["projekt"], x["vlakno"]) for x in p["spravy"]}
     ok = [(datetime.fromisoformat(s_), datetime.fromisoformat(e_), z) for s_, e_, k, t in p["okna"]
           if (z := zdroj_okna(k, t, vlakna))]
+    fokus = Counter()
+    for s_, e_, z in ok:
+        fokus[z] += max(0, (min(e_, b) - max(s_, a)).total_seconds())
+    ok = [x for x in ok if fokus[x[2]] >= 30]  # a window open under 30 s in the row is no podklad (Karchi 28. 11.)
     po = [("t3", x["projekt"], x["vlakno"]) for x in [sprava_po(iv, p, zaciatky)] if x]
     surove, z = Counter(), None
     for i in range(int((b - a).total_seconds())):
@@ -630,7 +634,9 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, obnov=False):
             stroj.setdefault((x["projekt"], x["vlakno"]), T3_MENO.get(x.get("stroj"), x.get("stroj") or ""))
         zac, kon = zaciatky.get(d, ((), ()))
         za = sprava_po(iv, p, zac) if p and iv else None
-        for z, n in pod.items():
+        nula = {("t3", x["projekt"], x["vlakno"]) for x in (p.get("spravy", []) if p and iv and svoj else [])
+                if v_riadku(datetime.fromisoformat(x["t"]), iv, zac, kon)} - set(pod)
+        for z, n in [*pod.items(), *((z, 0) for z in sorted(nula))]:  # a thread he wrote in whose time went elsewhere: 0 s
             den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "spravy": [], "okna": [], "riadky": []})
             den["sek"] += n
             if (popis or "(bez popisu)") not in den["riadky"]:
