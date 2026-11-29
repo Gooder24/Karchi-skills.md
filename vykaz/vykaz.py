@@ -462,8 +462,8 @@ def sprava_po(iv, p, zaciatky):
     b = iv[1]
     if b not in zaciatky or p.get("chyby"):
         return None
-    x = next((x for x in sorted(p["spravy"], key=lambda x: x["t"])
-              if b <= datetime.fromisoformat(x["t"]) <= b + timedelta(minutes=NAD_SPRAVOU[1])), None)
+    # only the first one after it can be of its sitting: a later one's work began after that one was sent
+    x = next((x for x in sorted(p["spravy"], key=lambda x: x["t"]) if b <= datetime.fromisoformat(x["t"])), None)
     if not x:
         return None
     t = datetime.fromisoformat(x["t"])
