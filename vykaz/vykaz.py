@@ -899,12 +899,14 @@ def export(mesiac, obnov=False, vratit=False):
                 for d in {x[0] for x in riadky}}
     podiely, useky, vyn, ostali, kr_ = [], [], [], [], []  # per row {source: seconds} (("bez", why) not counted),
     # {source: from-to spans}, its sources he deleted, its key in "Podľa riadkov"
-    rovnake = Counter()
+    pouzite = set()
     for x in riadky:
         d, iv, popis, cas, sek, svoj = x
-        kr = f"riadok|{cas} {popis}"
-        rovnake[kr] += 1
-        kr += f"#{rovnake[kr]}" if rovnake[kr] > 1 else ""  # the same time and text twice: each its own key
+        kr, n = f"riadok|{cas} {popis}", 1
+        while kr in pouzite:  # the same time and text twice: each its own key
+            n += 1
+            kr = f"riadok|{cas} {popis}#{n}"
+        pouzite.add(kr)
         if kr in vymaz:
             continue
         if not svoj:
@@ -976,9 +978,9 @@ def export(mesiac, obnov=False, vratit=False):
         jtmp = priprav_vymazane(mesiac, vymaz)
         if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
             raise RuntimeError(f"{cesta.name} sa menil počas prípravy")  # saved meanwhile: his deletions are read next time
-        os.replace(tmp, cesta)
-        if jtmp:
+        if jtmp:  # the list first: its keys are rows already gone from his file (or, for vrat, back in the next one)
             os.replace(jtmp, VYMAZANE)
+        os.replace(tmp, cesta)
     finally:
         tmp.unlink(missing_ok=True)
         if jtmp:
