@@ -955,8 +955,12 @@ def export(mesiac, obnov=False, vratit=False):
     if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
         tmp.unlink()  # he saved it while this ran: his deletions are read next time, not overwritten now
         raise RuntimeError(f"{cesta.name} sa menil počas prípravy")
+    try:
+        uloz_vymazane(mesiac, vymaz)  # first: a file without his deleted rows only once they are remembered
+    except OSError:
+        tmp.unlink()
+        raise
     os.replace(tmp, cesta)
-    uloz_vymazane(mesiac, vymaz)
     return [cesta]
 
 
@@ -1260,28 +1264,31 @@ def poslat(teraz=None):
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený alebo poškodený súbor, alebo "
                f"nedostupný stroj). Zavri {f.name}, zapni počítače a spusti v termináli „vykaz poslat“.")
         sys.exit(1)
+    kopie = Path(tempfile.mkdtemp())  # what goes out: copies, so a save while Weft uploads them changes nothing
     try:
         for _ in range(2):  # saved while they were being made: once more, so what goes out matches his file
             subory = export(mesiac, obnov=True)
-            if all(x.exists() for x in subory) and (
-                    not f.exists() or all(x.stat().st_mtime_ns >= f.stat().st_mtime_ns for x in subory)):
+            posle = [kopie / x.name for x in subory]
+            for x, y in zip(subory, posle):
+                shutil.copy2(x, y)
+            # export dates its file as the month's file: another date is his save after it (made again, read)
+            if not f.exists() or all(y.stat().st_mtime_ns == f.stat().st_mtime_ns for y in posle):
                 break
         else:
             raise RuntimeError(f"{f.name} sa menil počas prípravy")
     except (SystemExit, Exception) as e:
+        shutil.rmtree(kopie, ignore_errors=True)
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbor pre ekonomiku sa nedal vyrobiť ({str(e)[:120]}). "
                f"Keď to pôjde, spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     if not POSLAT_Z:  # the files are complete now, he sends them himself
+        shutil.rmtree(kopie, ignore_errors=True)
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ "
                f"z {PLAT} na {EKONOMIKA}.")
         return
-    kopie = Path(tempfile.mkdtemp())
-    for x in subory:
-        shutil.copy2(x, kopie / x.name)
     cmd = [str(WEFT), "mail", "--yes", "--from", str(POSLAT_Z), "--subject", PREDMET]
-    for x in subory:
-        cmd += ["--file", str(kopie / x.name)]
+    for y in posle:
+        cmd += ["--file", str(y)]
     cmd.append(EKONOMIKA)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
