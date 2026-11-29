@@ -21,7 +21,7 @@ aktívny Outlook, Teams, eSYST vlákno T3 alebo pracovný súbor (okna.py). Čas
 sedenia odráta: B je od-do, C čistý čas. Čas na utorkovej praxi (dochadzka) a čas, ktorý už v súbore je, vynechá. Popis napíše Haiku; sedenie, ktoré nie je práca pre eSYST,
 vynechá. Pred každou zmenou zálohuje súbor do ~/.local/share/vykaz/zalohy/.
 """
-import itertools, json, os, re, shlex, shutil, subprocess, sys
+import itertools, json, os, re, shlex, shutil, subprocess, sys, tempfile
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -701,12 +701,20 @@ def vymazane(mesiac, cesta, cist=True):
     wb = openpyxl.load_workbook(cesta)
     if "kľúče" not in wb.sheetnames:  # made before deletions were kept
         return zm, mtime
-    ostali = {k for n, (cc, kc) in STLPCE.items() if n in wb.sheetnames for ws in [wb[n]] for r in range(1, ws.max_row + 1)
-              if ws.cell(r, kc).value and any(ws.cell(r, c).value not in (None, "") for c in cc)
-              for k in str(ws.cell(r, kc).value).split("\n")}
-    for (k,) in wb["kľúče"].iter_rows(values_only=True):
-        # a sheet he removed whole is not read as all of it deleted
-        if k and str(k) not in ostali and ("Podľa riadkov" if str(k).startswith("riadok|") else "Podľa vlákien") in wb.sheetnames:
+    ostali = {}  # key -> its row's time columns that still hold a time
+    for n, (cc, kc) in STLPCE.items():
+        if n in wb.sheetnames:
+            ws = wb[n]
+            for r in range(1, ws.max_row + 1):
+                for k in str(ws.cell(r, kc).value or "").split("\n"):
+                    if k:
+                        ostali.setdefault(k, set()).update(c for c in cc if ws.cell(r, c).value not in (None, ""))
+    for k, stlpce, *_ in wb["kľúče"].iter_rows(values_only=True):
+        if not k or ("Podľa riadkov" if str(k).startswith("riadok|") else "Podľa vlákien") not in wb.sheetnames:
+            continue  # a sheet he removed whole is not read as all of it deleted
+        treba = {int(c) for c in str(stlpce or "").split(",") if c}
+        # any time he cleared deletes the row (a file from 29. 11. has no columns listed: all of them)
+        if not ostali.get(str(k)) or not treba <= ostali[str(k)]:
             zm.add(str(k))
     return zm, mtime
 
@@ -805,7 +813,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
                        ", ".join(x["spravy"]) or None, okna_text(x["okna"]) or None, None, "\n".join(x["riadky"]),
                        "nezarátané" if z[0] == "bez" else "zarátané", "\n".join(sorted(x["kluce"]))])
             cas_bunka(ws.cell(ws.max_row, 6), x["sek"])
-            kluce += sorted(x["kluce"])
+            kluce += [(k, "6") for k in sorted(x["kluce"])]
         ws.append([None, "Spolu", None, None, None, f"=SUM(F{prvy}:F{ws.max_row})"])
         ws.cell(ws.max_row, 6).number_format = FORMAT
         for c in ws[ws.max_row]:
@@ -840,11 +848,11 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
     return kluce
 
 
-def export(mesiac, obnov=False, cist=True):
+def export(mesiac, obnov=False, vratit=False):
     """The file that goes to ekonomika, made from the month's file (which stays his working copy): by thread and
     by row, what every time was counted from; what has no podklad or explanation is first and not counted, what he
     deleted in it stays out. Returns [its path]. obnov: ask the machines that were asleep before again (for the
-    file that goes out); cist=False: do not read his deletions from the file (vykaz vymazane … vrat)."""
+    file that goes out); vratit: count everything he deleted again (vykaz vymazane … vrat); kept only once the file is made."""
     f = subor(mesiac)
     zdroj = f.stat().st_mtime_ns  # the file carries it: an edit made while this runs leaves it older, so auto() redoes it
     ws = openpyxl.load_workbook(f).active
@@ -864,7 +872,9 @@ def export(mesiac, obnov=False, cist=True):
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
     cesta = PLAT / f"{nazov}.xlsx"
-    vymaz, precitany = vymazane(mesiac, cesta, cist)
+    vymaz, precitany = vymazane(mesiac, cesta, cist=not vratit)
+    if vratit:
+        vymaz = set()
     cache = {}
     for d in {x[0] for x in riadky if x[0]}:
         try:
@@ -918,7 +928,7 @@ def export(mesiac, obnov=False, cist=True):
         for col, n in ((2, zar), (3, nezar)):  # empty when none: clearing the other one is a deletion
             if n:
                 cas_bunka(ws2.cell(ws2.max_row, col), n)
-        kluce.append(f"riadok|{cas} {popis}")
+        kluce.append((f"riadok|{cas} {popis}", ",".join(str(c) for c, n in ((2, zar), (3, nezar)) if n)))
         if not zar:
             for c in ws2[ws2.max_row][:6]:
                 c.fill = sive
@@ -937,16 +947,16 @@ def export(mesiac, obnov=False, cist=True):
             c.alignment = Alignment(wrap_text=True, vertical="top")
     ws3 = wb.create_sheet("kľúče")  # what this file was made with, for the next export (vymazane)
     ws3.sheet_state = "hidden"
-    for k in kluce:
-        ws3.append([k])
+    for k, stlpce in kluce:  # the key, and which of its row's time cells were filled
+        ws3.append([k, stlpce])
     tmp = cesta.with_name(f".{cesta.name}.tmp")
     wb.save(tmp)
     os.utime(tmp, ns=(zdroj, zdroj))
-    uloz_vymazane(mesiac, vymaz)
     if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
         tmp.unlink()  # he saved it while this ran: his deletions are read next time, not overwritten now
         raise RuntimeError(f"{cesta.name} sa menil počas prípravy")
     os.replace(tmp, cesta)
+    uloz_vymazane(mesiac, vymaz)
     return [cesta]
 
 
@@ -954,9 +964,8 @@ def vymazane_vypis(mesiac, vratit=False):
     """What he deleted in the file for ekonomika; vratit: count it all again (the file is made again)."""
     zm = sorted(vymazane(mesiac, PLAT / f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}.xlsx")[0])
     if vratit:
-        uloz_vymazane(mesiac, set())
+        print(*export(mesiac, vratit=True), sep="\n")
         print(f"vrátené ({len(zm)}):", *zm, sep="\n  ")
-        print(*export(mesiac, cist=False), sep="\n")
     else:
         print(f"vymazané ({len(zm)}):", *zm, sep="\n  ")
 
@@ -1267,14 +1276,18 @@ def poslat(teraz=None):
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ "
                f"z {PLAT} na {EKONOMIKA}.")
         return
+    kopie = Path(tempfile.mkdtemp())
+    for x in subory:
+        shutil.copy2(x, kopie / x.name)
     cmd = [str(WEFT), "mail", "--yes", "--from", str(POSLAT_Z), "--subject", PREDMET]
     for x in subory:
-        cmd += ["--file", str(x)]
+        cmd += ["--file", str(kopie / x.name)]
     cmd.append(EKONOMIKA)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:
         r = subprocess.CompletedProcess(cmd, 1, "", str(e))
+    shutil.rmtree(kopie, ignore_errors=True)
     if r.returncode:
         notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli „{nazov}.xlsx“ z {PLAT} sám na {EKONOMIKA}.")
         sys.exit(1)
