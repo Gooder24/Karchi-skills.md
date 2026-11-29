@@ -590,10 +590,10 @@ def ocisti(t):
 
 
 def spoj(useky):
-    """From-to spans sorted, the ones less than a minute apart joined (as he would read them)."""
+    """From-to spans sorted, touching ones joined (a gap between them is another card's time)."""
     out = []
     for s, e in sorted(useky):
-        if out and (s - out[-1][1]).total_seconds() < 60:
+        if out and s <= out[-1][1]:
             out[-1][1] = max(out[-1][1], e)
         else:
             out.append([s, e])
@@ -678,16 +678,17 @@ FORMAT = '[<0.000694][s]" s";[<0.041666][m]" min "s" s";[h]" h "m" min "s" s"'
 VYMAZANE = DATA / "vymazane.json"  # {"YYYY-MM": [keys of rows he deleted in the file for ekonomika]}
 
 
-def kluc(z, d):
-    """A day row of "Podľa vlákien" as it is remembered when he deletes it: source and date."""
-    return "|".join(z) + "|" + (d.isoformat() if d else "")
+def kluc(z, d, popis=""):
+    """A day row of "Podľa vlákien" as it is remembered when he deletes it: source and date (a row without date:
+    its description, so another row without date is not deleted with it)."""
+    return "|".join(z) + "|" + (d.isoformat() if d else "-" + popis)
 
 
 def cas_bunka(c, sek):
     c.value, c.number_format = sek / 86400, FORMAT
 
 
-def vymazane(mesiac, cesta):
+def vymazane(mesiac, cesta, cist=True):
     """The keys of rows he deleted (or whose time he cleared) in the file for ekonomika: they stay out of it, also
     when it is made again (Karchi 29. 11.). The file lists every key it was made with in its hidden sheet "kľúče",
     so a copy he saves later than a newer export still says only what he deleted. Returns (keys, the file's mtime)."""
@@ -695,12 +696,14 @@ def vymazane(mesiac, cesta):
     if not cesta.exists():
         return zm, None
     mtime = cesta.stat().st_mtime_ns
+    if not cist:
+        return zm, mtime
     wb = openpyxl.load_workbook(cesta)
     if "kľúče" not in wb.sheetnames:  # made before deletions were kept
         return zm, mtime
-    ostali = {str(ws.cell(r, kc).value) for n, (cc, kc) in STLPCE.items() if n in wb.sheetnames
-              for ws in [wb[n]] for r in range(1, ws.max_row + 1)
-              if ws.cell(r, kc).value and ws.cell(r, cc).value not in (None, "")}
+    ostali = {k for n, (cc, kc) in STLPCE.items() if n in wb.sheetnames for ws in [wb[n]] for r in range(1, ws.max_row + 1)
+              if ws.cell(r, kc).value and any(ws.cell(r, c).value not in (None, "") for c in cc)
+              for k in str(ws.cell(r, kc).value).split("\n")}
     for (k,) in wb["kľúče"].iter_rows(values_only=True):
         # a sheet he removed whole is not read as all of it deleted
         if k and str(k) not in ostali and ("Podľa riadkov" if str(k).startswith("riadok|") else "Podľa vlákien") in wb.sheetnames:
@@ -716,7 +719,7 @@ def uloz_vymazane(mesiac, zm):
         VYMAZANE.write_text(json.dumps(vsetko, ensure_ascii=False, indent=1) + "\n")
 
 
-STLPCE = {"Podľa vlákien": (6, 9), "Podľa riadkov": (2, 7)}  # sheet: (its time column, its hidden key column)
+STLPCE = {"Podľa vlákien": ((6,), 9), "Podľa riadkov": ((2, 3), 7)}  # sheet: (its time columns, its hidden key column)
 
 
 def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), obnov=False):
@@ -734,9 +737,10 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
         za = vdaka_po(iv, sek, p, zac, kon) if p and iv and svoj else None
         nula = {z for x in (p.get("spravy", []) if p and iv and svoj else [])
                 if v_riadku(datetime.fromisoformat(x["t"]), iv, zac, kon)
-                and kluc(z := ("t3", x["projekt"], x["vlakno"]), d) not in vymaz} - set(pod)
+                and kluc(z := ("t3", x["projekt"], x["vlakno"]), d, popis) not in vymaz} - set(pod)
         for z, n in [*pod.items(), *((z, 0) for z in sorted(nula))]:  # a thread he wrote in whose time went elsewhere: 0 s
-            den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "od_do": [], "spravy": [], "okna": [], "riadky": []})
+            den = bloky.setdefault(z, {}).setdefault(d, {"sek": 0, "od_do": [], "spravy": [], "okna": [], "riadky": [], "kluce": set()})
+            den["kluce"].add(kluc(z, d, popis))
             den["sek"] += n
             den["od_do"] += us.get(z, []) if iv else [cas or "bez času"]
             if (popis or "(bez popisu)") not in den["riadky"]:
@@ -773,7 +777,8 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
     ws.append(["Čas je podiel z riadku výkazu v časoch Od – do: sekundy, keď bolo okno otvorené, inak čas pred správou, "
                "ku ktorej smeroval. Nič kratšie ako 30 s sa nezaráta (pridá sa k hlavnej veci riadku). Odpočet tvojich "
                "osobných vlákien a zaokrúhlenie riadku na pol minúty sa delí pomerne, preto sa Čas nemusí rovnať Od – do. "
-               "Vymazaný riadok sa hneď odráta zo súčtov a výkaz ho už nezaráta ani v ďalších verziách."])
+               "Vymazaný riadok sa hneď odráta zo súčtov tohto hárku; výkaz ho už nezaráta ani v ďalších verziách a "
+               "hárok Podľa riadkov s ním zosúladí pri ďalšom vyrobení (pred odoslaním vždy)."])
     ws.append(["Vlákno", "Dátum", "Od – do", "Písal správy", "Mal otvorené", "Čas", "Riadok vo výkaze"])
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
@@ -798,9 +803,9 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
                 f"{hms(s)}-{hms(e)}" for s, e in spoj(u for u in x["od_do"] if not isinstance(u, str))]
             ws.append([None, f"{d.day}.{d.month}.{d.year}" if d else "bez dátumu", ", ".join(od_do) or None,
                        ", ".join(x["spravy"]) or None, okna_text(x["okna"]) or None, None, "\n".join(x["riadky"]),
-                       "nezarátané" if z[0] == "bez" else "zarátané", kluc(z, d)])
+                       "nezarátané" if z[0] == "bez" else "zarátané", "\n".join(sorted(x["kluce"]))])
             cas_bunka(ws.cell(ws.max_row, 6), x["sek"])
-            kluce.append(kluc(z, d))
+            kluce += sorted(x["kluce"])
         ws.append([None, "Spolu", None, None, None, f"=SUM(F{prvy}:F{ws.max_row})"])
         ws.cell(ws.max_row, 6).number_format = FORMAT
         for c in ws[ws.max_row]:
@@ -835,11 +840,11 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
     return kluce
 
 
-def export(mesiac, obnov=False):
+def export(mesiac, obnov=False, cist=True):
     """The file that goes to ekonomika, made from the month's file (which stays his working copy): by thread and
     by row, what every time was counted from; what has no podklad or explanation is first and not counted, what he
     deleted in it stays out. Returns [its path]. obnov: ask the machines that were asleep before again (for the
-    file that goes out)."""
+    file that goes out); cist=False: do not read his deletions from the file (vykaz vymazane … vrat)."""
     f = subor(mesiac)
     zdroj = f.stat().st_mtime_ns  # the file carries it: an edit made while this runs leaves it older, so auto() redoes it
     ws = openpyxl.load_workbook(f).active
@@ -859,7 +864,7 @@ def export(mesiac, obnov=False):
     typ = zarad({f"{x[3]} {x[2]}": x[2] for x in riadky})
     nazov = f"Karol Ľupták – {NAZVY[mesiac.month]} {mesiac.year}"
     cesta = PLAT / f"{nazov}.xlsx"
-    vymaz, precitany = vymazane(mesiac, cesta)
+    vymaz, precitany = vymazane(mesiac, cesta, cist)
     cache = {}
     for d in {x[0] for x in riadky if x[0]}:
         try:
@@ -879,11 +884,11 @@ def export(mesiac, obnov=False):
             pod, us = {z: sek}, {z: [list(iv)] if iv else []}
         else:
             pod, us = rozdel(iv, sek, cache.get(d), *zaciatky.get(d, ((), ())), useky=True)
-        if {z: n for z, n in pod.items() if kluc(z, d) not in vymaz}:  # everything of it deleted: the row is out
+        if {z: n for z, n in pod.items() if kluc(z, d, popis) not in vymaz}:  # everything of it deleted: the row is out
             ostali.append(x)
-            podiely.append({z: n for z, n in pod.items() if kluc(z, d) not in vymaz})
+            podiely.append({z: n for z, n in pod.items() if kluc(z, d, popis) not in vymaz})
             useky.append(us)
-            vyn.append({z for z in pod if kluc(z, d) in vymaz})
+            vyn.append({z for z in pod if kluc(z, d, popis) in vymaz})
     riadky = ostali
 
     wb = openpyxl.Workbook()
@@ -893,7 +898,8 @@ def export(mesiac, obnov=False):
     ws2.append([f"{nazov}: na základe čoho je čas"])
     ws2.append(["Čas zo správ agentom vo firemných vláknach T3 (čítanie odpovede, rozmýšľanie a písanie) a z času, keď "
                 "bolo na počítači otvorené firemné okno; vlastná práca uprostred je odrátaná. Najprv riadky, ktoré sa "
-                "nezarátali (bez podkladu alebo bez vysvetlenia). Vymazaný riadok sa hneď odráta zo súčtov."])
+                "nezarátali (bez podkladu alebo bez vysvetlenia). Vymazaný riadok sa hneď odráta zo súčtov tohto hárku; "
+                "hárok Podľa vlákien sa s ním zosúladí pri ďalšom vyrobení (pred odoslaním vždy)."])
     ws2.append([])
     ws2.append(["Kedy", "Čas", "Nezarátané", "Typ práce", "Čo", "Na základe čoho"])
     for c in ws2[1] + ws2[4]:
@@ -909,8 +915,9 @@ def export(mesiac, obnov=False):
             dovod = [d_ for d_ in dovod if zar] + [
                 f"nezarátané {dlzka(nezar)}: " + ", ".join(z[1] for z in podiely[i] if z[0] == "bez")]
         ws2.append([cas or "bez času", None, None, typ[f"{cas} {popis}"], popis, "\n".join(dovod), f"riadok|{cas} {popis}"])
-        cas_bunka(ws2.cell(ws2.max_row, 2), zar)
-        cas_bunka(ws2.cell(ws2.max_row, 3), nezar)
+        for col, n in ((2, zar), (3, nezar)):  # empty when none: clearing the other one is a deletion
+            if n:
+                cas_bunka(ws2.cell(ws2.max_row, col), n)
         kluce.append(f"riadok|{cas} {popis}")
         if not zar:
             for c in ws2[ws2.max_row][:6]:
@@ -949,7 +956,7 @@ def vymazane_vypis(mesiac, vratit=False):
     if vratit:
         uloz_vymazane(mesiac, set())
         print(f"vrátené ({len(zm)}):", *zm, sep="\n  ")
-        print(*export(mesiac), sep="\n")
+        print(*export(mesiac, cist=False), sep="\n")
     else:
         print(f"vymazané ({len(zm)}):", *zm, sep="\n  ")
 
@@ -1278,6 +1285,10 @@ def poslat(teraz=None):
 
 
 if __name__ == "__main__":
+    import fcntl
+    DATA.mkdir(parents=True, exist_ok=True)
+    zamok = open(DATA / ".zamok", "w")
+    fcntl.flock(zamok, fcntl.LOCK_EX)  # the other one waits: both write the month's file and the export
     a = sys.argv[1:]
     if not a:
         auto()
