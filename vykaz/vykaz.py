@@ -681,12 +681,13 @@ VYMAZANE = DATA / "vymazane.json"  # {"YYYY-MM": [keys of rows he deleted in the
 def kluc(z, d, popis=""):
     """A day row of "Podľa vlákien" as it is remembered when he deletes it: source and date (a row without date:
     its description, so another row without date is not deleted with it)."""
-    return ("|".join(z) + "|" + (d.isoformat() if d else "-" + popis)).replace("\n", " ")  # keys of a cell are joined by \n
+    return "|".join(map(kpopis, z)) + "|" + (d.isoformat() if d else "-" + kpopis(popis))
 
 
-def kpopis(popis):
-    """A description inside a key: no | (it would read as the length of another row) and no line break."""
-    return popis.replace("|", "¦").replace("\n", " ")
+def kpopis(t):
+    """Text inside a key, escaped without loss: no | (it would read as another row's length) and no line break
+    (keys of a cell are joined by one); two different texts never give the same key."""
+    return str(t).replace("\\", "\\\\").replace("|", "\\p").replace("\n", "\\n")
 
 
 def cas_bunka(c, sek):
