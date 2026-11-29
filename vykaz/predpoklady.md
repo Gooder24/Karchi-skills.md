@@ -18,7 +18,7 @@ eSYST (napr. firemný AI stack, účty, firemný T3 Code), nie keď píše prác
 
 ## Typy práce
 
-Súbor pre ekonomiku delí hodiny podľa týchto typov (poradie platí aj v súbore); každý riadok mesiaca zaradí Haiku
+Súbor pre ekonomiku pri každom riadku uvádza jeden z týchto typov; každý riadok mesiaca zaradí Haiku
 podľa popisu a pamätá si to (`~/.local/share/vykaz/typy.json`, zlé zaradenie oprav tam alebo povedz agentovi).
 Riadok bez popisu ide do posledného typu.
 
@@ -63,9 +63,8 @@ Riadok bez popisu ide do posledného typu.
   administrativa@esyst.sk ako prílohu mailu „Nadčasy Karol Ľupták“ (1. 10.) a „Karol Ľupták pracovné hodiny“
   (31. 10.), posledný alebo prvý deň mesiaca. Od 24. 11. ho má posielať výkaz sám (`vykaz poslat`,
   `vykaz-poslat.timer`): posledný deň mesiaca o 21:00 mail cez Weft z
-  administrativa@esyst.sk, predmet „Karol Ľupták“, žiadny text (Karchi 24. 11.). Od 28. 11. idú dve prílohy
-  (Karchi: radšej podľa typu práce a k tomu, na základe čoho sa čas uznal): „Karol Ľupták – <mesiac> <rok>.xlsx“
-  (typ práce, deň, kedy, hodiny; súčet sedí so „spolu“ v súbore mesiaca) a „… – podklady.xlsx“ (každý riadok
-  súboru mesiaca: čas, hodiny, typ, popis a z čoho je: vlákna T3 s časmi jeho správ, okná Outlook/Teams/Weft/
-  súbor s časom a titulom; texty jeho správ tam nie sú). Oba vyrába `vykaz export` zo súboru mesiaca (ten ostáva
-  jeho pracovný, opravuje sa v ňom). Práca po 21:00 posledného dňa už v odoslanom nie je.
+  administrativa@esyst.sk, predmet „Karol Ľupták“, žiadny text (Karchi 24. 11.). Od 28. 11. ide jedna príloha
+  „Karol Ľupták – <mesiac> <rok>.xlsx“ (Karchi: len verzia s podkladmi): čas podľa vlákien a podľa riadkov a na
+  základe čoho sa uznal (vlákna T3 s časmi jeho správ, okná Outlook/Teams/Weft/súbor s časom; texty jeho správ tam
+  nie sú). Nič pod 30 s sa nezaráta samo; čo nemá podklad alebo vysvetlenie, je navrchu a mimo „Spolu
+  (zarátané)“. Vyrába ho `vykaz export` zo súboru mesiaca (ten ostáva jeho pracovný, opravuje sa v ňom). Práca po 21:00 posledného dňa už v odoslanom nie je.
