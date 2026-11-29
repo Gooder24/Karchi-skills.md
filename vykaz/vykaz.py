@@ -719,17 +719,26 @@ def vymazane(mesiac, cesta, cist=True):
     return zm, mtime
 
 
-def uloz_vymazane(mesiac, zm):
+def priprav_vymazane(mesiac, zm):
+    """The list with the month's keys zm, written whole to a temp file that os.replace puts in place (a full disk
+    leaves the old list); None when nothing changes."""
     vsetko = json.loads(VYMAZANE.read_text()) if VYMAZANE.exists() else {}
-    if sorted(zm) != vsetko.get(f"{mesiac:%Y-%m}", []):
-        vsetko[f"{mesiac:%Y-%m}"] = sorted(zm)
-        DATA.mkdir(parents=True, exist_ok=True)
-        tmp = VYMAZANE.with_name(f".{VYMAZANE.name}.tmp")  # whole or not at all (a full disk leaves the old one)
-        try:
-            tmp.write_text(json.dumps(vsetko, ensure_ascii=False, indent=1) + "\n")
-            os.replace(tmp, VYMAZANE)
-        finally:
-            tmp.unlink(missing_ok=True)
+    if sorted(zm) == vsetko.get(f"{mesiac:%Y-%m}", []):
+        return None
+    vsetko[f"{mesiac:%Y-%m}"] = sorted(zm)
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = VYMAZANE.with_name(f".{VYMAZANE.name}.tmp")
+    try:
+        tmp.write_text(json.dumps(vsetko, ensure_ascii=False, indent=1) + "\n")
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp
+
+
+def uloz_vymazane(mesiac, zm):
+    if tmp := priprav_vymazane(mesiac, zm):
+        os.replace(tmp, VYMAZANE)
 
 
 STLPCE = {"Podľa vlákien": ((6,), 9), "Podľa riadkov": ((2, 3), 7)}  # sheet: (its time columns, its hidden key column)
@@ -888,11 +897,15 @@ def export(mesiac, obnov=False, vratit=False):
             cache[d] = None
     zaciatky = {d: ({x[1][0] for x in riadky if x[0] == d and x[1]}, {x[1][1] for x in riadky if x[0] == d and x[1]})
                 for d in {x[0] for x in riadky}}
-    podiely, useky, vyn, ostali = [], [], [], []  # per row {source: seconds} (("bez", why) not counted),
-    # {source: from-to spans}, its sources he deleted
+    podiely, useky, vyn, ostali, kr_ = [], [], [], [], []  # per row {source: seconds} (("bez", why) not counted),
+    # {source: from-to spans}, its sources he deleted, its key in "Podľa riadkov"
+    rovnake = Counter()
     for x in riadky:
         d, iv, popis, cas, sek, svoj = x
-        if f"riadok|{cas} {popis}" in vymaz:
+        kr = f"riadok|{cas} {popis}"
+        rovnake[kr] += 1
+        kr += f"#{rovnake[kr]}" if rovnake[kr] > 1 else ""  # the same time and text twice: each its own key
+        if kr in vymaz:
             continue
         if not svoj:
             z = KAROL if iv and popis else ("bez", "tvoj riadok bez času alebo popisu")
@@ -901,6 +914,7 @@ def export(mesiac, obnov=False, vratit=False):
             pod, us = rozdel(iv, sek, cache.get(d), *zaciatky.get(d, ((), ())), useky=True)
         if {z: n for z, n in pod.items() if kluc(z, d, popis) not in vymaz}:  # everything of it deleted: the row is out
             ostali.append(x)
+            kr_.append(kr)
             podiely.append({z: n for z, n in pod.items() if kluc(z, d, popis) not in vymaz})
             useky.append(us)
             vyn.append({z for z in pod if kluc(z, d, popis) in vymaz})
@@ -929,11 +943,11 @@ def export(mesiac, obnov=False, vratit=False):
         if nezar:  # the whole row: only why; part of it: what it was counted from, and why the rest is not
             dovod = [d_ for d_ in dovod if zar] + [
                 f"nezarátané {dlzka(nezar)}: " + ", ".join(z[1] for z in podiely[i] if z[0] == "bez")]
-        ws2.append([cas or "bez času", None, None, typ[f"{cas} {popis}"], popis, "\n".join(dovod), f"riadok|{cas} {popis}"])
+        ws2.append([cas or "bez času", None, None, typ[f"{cas} {popis}"], popis, "\n".join(dovod), kr_[i]])
         for col, n in ((2, zar), (3, nezar)):  # empty when none: clearing the other one is a deletion
             if n:
                 cas_bunka(ws2.cell(ws2.max_row, col), n)
-        kluce.append((f"riadok|{cas} {popis}", ",".join(str(c) for c, n in ((2, zar), (3, nezar)) if n)))
+        kluce.append((kr_[i], ",".join(str(c) for c, n in ((2, zar), (3, nezar)) if n)))
         if not zar:
             for c in ws2[ws2.max_row][:6]:
                 c.fill = sive
@@ -954,28 +968,21 @@ def export(mesiac, obnov=False, vratit=False):
     ws3.sheet_state = "hidden"
     for k, stlpce in kluce:  # the key, and which of its row's time cells were filled
         ws3.append([k, stlpce])
-    tmp = cesta.with_name(f".{cesta.name}.tmp")
-    wb.save(tmp)
-    os.utime(tmp, ns=(zdroj, zdroj))
-    if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
-        tmp.unlink()  # he saved it while this ran: his deletions are read next time, not overwritten now
-        raise RuntimeError(f"{cesta.name} sa menil počas prípravy")
-    pred = VYMAZANE.read_bytes() if VYMAZANE.exists() else None
+    # both files are written whole first, then only renamed: a failure before leaves his file and the list as they were
+    tmp, jtmp = cesta.with_name(f".{cesta.name}.tmp"), None
     try:
-        uloz_vymazane(mesiac, vymaz)  # first: a file without his deleted rows only once they are remembered
+        wb.save(tmp)
+        os.utime(tmp, ns=(zdroj, zdroj))
+        jtmp = priprav_vymazane(mesiac, vymaz)
         if (cesta.stat().st_mtime_ns if cesta.exists() else None) != precitany:
-            raise RuntimeError(f"{cesta.name} sa menil počas prípravy")  # saved meanwhile: read next time
+            raise RuntimeError(f"{cesta.name} sa menil počas prípravy")  # saved meanwhile: his deletions are read next time
         os.replace(tmp, cesta)
-    except BaseException:
+        if jtmp:
+            os.replace(jtmp, VYMAZANE)
+    finally:
         tmp.unlink(missing_ok=True)
-        if pred != (VYMAZANE.read_bytes() if VYMAZANE.exists() else None):  # the list as it was with his file
-            if pred is None:
-                VYMAZANE.unlink()
-            else:
-                z = VYMAZANE.with_name(f".{VYMAZANE.name}.tmp")
-                z.write_bytes(pred)
-                os.replace(z, VYMAZANE)
-        raise
+        if jtmp:
+            jtmp.unlink(missing_ok=True)
     return [cesta]
 
 
@@ -1279,7 +1286,7 @@ def poslat(teraz=None):
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: {mesiac:%-d. %-m.} sa nedal zapísať (otvorený alebo poškodený súbor, alebo "
                f"nedostupný stroj). Zavri {f.name}, zapni počítače a spusti v termináli „vykaz poslat“.")
         sys.exit(1)
-    kopie = Path("/nonexistent")
+    kopie = None
     try:
         kopie = Path(tempfile.mkdtemp())  # what goes out: copies, so a save while Weft uploads them changes nothing
         for _ in range(2):  # saved while they were being made: once more, so what goes out matches his file
@@ -1293,12 +1300,12 @@ def poslat(teraz=None):
         else:
             raise RuntimeError(f"{f.name} sa menil počas prípravy")
     except (SystemExit, Exception) as e:
-        shutil.rmtree(kopie, ignore_errors=True)
+        kopie and shutil.rmtree(kopie, ignore_errors=True)
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal: súbor pre ekonomiku sa nedal vyrobiť ({str(e)[:120]}). "
                f"Keď to pôjde, spusti v termináli „vykaz poslat“.")
         sys.exit(1)
     if not POSLAT_Z:  # the files are complete now, he sends them himself
-        shutil.rmtree(kopie, ignore_errors=True)
+        kopie and shutil.rmtree(kopie, ignore_errors=True)
         notify(f"Výkaz {MESIACE[mesiac.month]} som neposlal (posielanie nie je zapnuté): pošli „{nazov}.xlsx“ "
                f"z {PLAT} na {EKONOMIKA}.")
         return
@@ -1310,7 +1317,7 @@ def poslat(teraz=None):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:
         r = subprocess.CompletedProcess(cmd, 1, "", str(e))
-    shutil.rmtree(kopie, ignore_errors=True)
+    kopie and shutil.rmtree(kopie, ignore_errors=True)
     if r.returncode:
         notify(f"Výkaz {MESIACE[mesiac.month]} sa nepodarilo poslať: {(r.stderr or r.stdout).strip()[:160] or f'kód {r.returncode}'}. Pošli „{nazov}.xlsx“ z {PLAT} sám na {EKONOMIKA}.")
         sys.exit(1)
