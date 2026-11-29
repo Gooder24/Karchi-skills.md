@@ -12,6 +12,8 @@
 # Each verifier keeps its files in overenie/<name>/ (verdikt.md, output.txt, stderr.txt). Every run logs one line to
 # ~/.claude/overenie-usage.jsonl. Exits 1 when neither wrote a verdict.
 set -u
+# Started inside overenie/ it nests overenie/overenie/, and Claude still writes its verdict one level up, so it is lost.
+[ "$(basename "$PWD")" = overenie ] && { echo "verify.sh: spusti ho v koreni projektu, nie v overenie/" >&2; exit 2; }
 brief=$1 verdict=${2:-overenie/verdikt.md}
 [ -s "$brief" ] || { echo "verify.sh: brief $brief neexistuje" >&2; exit 2; }
 D=$(dirname "$(readlink -f "$0")"); V=$D/verifier-agents.md
