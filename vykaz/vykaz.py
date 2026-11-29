@@ -709,7 +709,7 @@ def vymazane(mesiac, cesta, cist=True):
                 for k in str(ws.cell(r, kc).value or "").split("\n"):
                     if k:
                         ostali.setdefault(k, set()).update(c for c in cc if ws.cell(r, c).value not in (None, ""))
-    for k, stlpce, *_ in wb["kľúče"].iter_rows(values_only=True):
+    for k, stlpce in ((*r, None)[:2] for r in wb["kľúče"].iter_rows(values_only=True)):  # 29. 11.: no columns yet
         if not k or ("Podľa riadkov" if str(k).startswith("riadok|") else "Podľa vlákien") not in wb.sheetnames:
             continue  # a sheet he removed whole is not read as all of it deleted
         treba = {int(c) for c in str(stlpce or "").split(",") if c}
