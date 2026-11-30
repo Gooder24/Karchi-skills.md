@@ -6,7 +6,7 @@
 // See it: `codex` → /hooks lists the hook and whether it is trusted. Way out: disable it there (hooks.state enabled =
 // false, which this script leaves alone); deleting it from hooks.json does not stick, install.sh adds it back.
 // Failures go to stderr with a <4> prefix: the timer's journal keeps them as warnings; a normal run prints nothing there.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const HOME = process.env.HOME ?? "";
 const COMMAND = `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`;
@@ -99,6 +99,9 @@ async function trust(home: string) {
 if (!Bun.which("codex")) process.exit(0);
 let failed = false;
 for (const home of process.argv.length > 2 ? process.argv.slice(2) : homes()) {
+  // A T3 account home gets hooks.json only as T3's link to ~/.codex/hooks.json, which this loop wires first: a file of
+  // its own would stop the account. Until T3 has made the link, the account waits for the next run.
+  if (home !== `${HOME}/.codex` && !lstatSync(`${home}/hooks.json`, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
   try {
     wire(home);
   } catch (e) {
