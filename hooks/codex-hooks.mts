@@ -96,10 +96,12 @@ async function trust(home: string) {
   }
 }
 
-// T3 has linked every entry of ~/.codex into this account home: before that, Codex started there for the trust would
-// make its own files (state_5.sqlite, installation_id) where T3 puts links.
-const OWN = ["auth.json", "auth.lock", "models_cache.json", "tmp"];
+// T3 has linked every entry of ~/.codex into this account home, and ~/.codex has run Codex once (its state is there):
+// before that, Codex started there for the trust would make its own files (state_5.sqlite, installation_id) where T3
+// puts links. OWN are the entries T3 keeps per account (CodexHomeLayout.ts: PRIVATE_ and SHADOW_LOCAL_ENTRY_NAMES).
+const OWN = ["auth.json", "auth.lock", "models_cache.json", "log", "memories", "tmp", ".DS_Store"];
 const linked = (home: string) =>
+  ["installation_id", "state_5.sqlite"].every((n) => existsSync(`${HOME}/.codex/${n}`)) &&
   readdirSync(`${HOME}/.codex`).every((n) => OWN.includes(n) || lstatSync(`${home}/${n}`, { throwIfNoEntry: false })?.isSymbolicLink());
 
 if (!Bun.which("codex")) process.exit(0);
