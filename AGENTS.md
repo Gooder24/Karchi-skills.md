@@ -27,7 +27,7 @@ každom stroji spúšťa cez `~/.work/karchi-skills/antigravity/bin/agy` (agy-gu
 povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`. Na každom zo štyroch strojov má
 T3 dve inštancie, každú pre iný Google účet: „Môj“ (`antigravity_m_j`) a „Karel“ (`antigravity_karel`, Karchi, 2026-11-30;
 prihlásený karelluptak@gmail.com na všetkých štyroch, funguje, keď ho Google pustí do Antigravity: overenie účtu,
-ktoré agy ponúkne odkazom pri „Eligibility check failed“). Spotrebu oboch ukazuje T3 na x270 (služba `agy-usage`).
+ktoré agy ponúkne odkazom pri „Eligibility check failed“). Spotrebu každého účtu, ktorý Google pustí, ukazuje T3 na x270 (služba `agy-usage`).
 Keď jednému dôjde limit, druhú vyberá v T3 len Karchi sám. Agent ani skript účet nestrieda a proxy na automatické
 prepínanie pri limite nestavaj: na fóre Google AI (discuss.ai.google.dev) ho odpoveď z 28. 9. 2026 nazýva porušením
 podmienok, za ktoré hrozí trvalé zablokovanie; ručné prepínanie medzi vlastnými platenými účtami povolila odpoveď z 19. 10. 2026.
