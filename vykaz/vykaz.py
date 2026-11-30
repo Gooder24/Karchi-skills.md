@@ -868,7 +868,7 @@ def podla_vlakien(ws, nazov, riadky, cache, zaciatky, podiely, useky, vymaz=(), 
     for r in (ws.max_row - 1, ws.max_row):
         ws.cell(r, 6).number_format = FORMAT
     ws[ws.max_row][0].font = ws[ws.max_row][5].font = Font(bold=True)
-    for col, w in zip("ABCDEFG", (36, 11, 24, 22, 34, 14, 50)):
+    for col, w in zip("ABCDEFG", (36, 11, 24, 22, 34, 20, 50)):  # F: a bold "100 h 59 min 59 s" fits
         ws.column_dimensions[col].width = w
     ws.column_dimensions["H"].hidden = ws.column_dimensions["I"].hidden = True
     return kluce
@@ -974,7 +974,7 @@ def export(mesiac, obnov=False, vratit=False):
     for r in (ws2.max_row - 1, ws2.max_row):
         ws2.cell(r, 2).number_format = FORMAT
     ws2[ws2.max_row][0].font = ws2[ws2.max_row][1].font = Font(bold=True)
-    for col, w in zip("ABCDEF", (26, 14, 14, 20, 50, 90)):
+    for col, w in zip("ABCDEF", (26, 20, 20, 20, 50, 90)):
         ws2.column_dimensions[col].width = w
     ws2.column_dimensions["G"].hidden = True
     for row in ws2.iter_rows(min_row=5):
