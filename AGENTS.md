@@ -15,16 +15,19 @@ Karchi ti píše cez T3 Code. Každý stroj nižšie je samostatný T3 environme
 | `asus` | ASUS Vivobook X1504V, 10 jadier / 12 vlákien, 15 GB | `asus-vivobook-x1504v@100.110.180.15` | headless Debian 13, ťažké buildy |
 | `dell` | Dell Latitude E5440, 2 jadrá / 4 vlákna, 3,7 GB | `dell-latitude-e5440@100.75.99.86` | headless Debian 13, repo KarchiOS |
 | `e540` | ThinkPad E540, 2 jadrá / 4 vlákna, 3,7 GB | `thinkpad-e540@100.86.221.66` | headless Debian 13 |
-| `rodinnypcl` | rodinný PC, Windows 10 | `lupta@100.89.80.45` | Codex; T3 (nightly) na porte 3773 spúšťa Plánovač úloh „T3 Code server“, nie systemd; SSH len kľúčom z asusu |
+| `rodinnypcl` | rodinný PC, Windows 10 | `lupta@100.89.80.45` | len SSH ako `vps` (Karchi, 2026-11-30): bez T3 (úloha „T3 Code server“ v Plánovači úloh je vypnutá), SSH len kľúčom z asusu a x270 |
 | `vps` | VPS „Hermes“, 4 vCPU, 7,8 GB | `root@81.2.239.39` | Ubuntu 24.04, ostrý SPOTREX a služby eSYST; agent len pri probléme so stránkou (sekcia SPOTREX) |
 
-Prvé štyri a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` (`rodinnypcl` cez OpenSSH len z asusu, Tailscale SSH na Windowse nie je). `vps` dosiahneš z `x270` a z `asus` (kľúč `~/.ssh/id_ed25519_vps`). Na inom stroji konaj iba na Karchiho pokyn; keď neodpovedá, povedz to. Či je stroj hore, zisti príkazom `stroj <alias>` (bez aliasu všetky štyri): jeden timeout `ssh` nie je dôkaz, že spí (23. 11. bol x270 hore, len sa cesta Tailscale prebúdzala). „Spí“, „offline“ či „nedostupný“ píš len podľa jeho výstupu.
+Prvé štyri a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` (`rodinnypcl` cez OpenSSH len z asusu a x270, Tailscale SSH na Windowse nie je). `vps` dosiahneš z `x270` a z `asus` (kľúč `~/.ssh/id_ed25519_vps`). Na inom stroji konaj iba na Karchiho pokyn; keď neodpovedá, povedz to. Či je stroj hore, zisti príkazom `stroj <alias>` (bez aliasu všetky štyri): jeden timeout `ssh` nie je dôkaz, že spí (23. 11. bol x270 hore, len sa cesta Tailscale prebúdzala). „Spí“, „offline“ či „nedostupný“ píš len podľa jeho výstupu.
 
-„Na všetky stroje“ (nástroj, prihlásenie, nastavenie) znamená `asus`, `x270`, `dell` a `e540` (Karchi, 2026-11-23). `rodinnypcl` ostáva bokom, Karchi ho potrebuje len keď nastane problém; `vps` je ostrá stránka. Na tieto dva len na jeho výslovný pokyn.
+„Na všetky stroje“ (nástroj, prihlásenie, nastavenie) znamená `asus`, `x270`, `dell` a `e540` (Karchi, 2026-11-23). `rodinnypcl` ostáva bokom, Karchi ho potrebuje len keď nastane problém; `vps` je ostrá stránka. Na tieto dva len na jeho výslovný pokyn. Budúci `hp` bude ako ony: bez T3, len SSH kľúčom z asusu a x270.
 
 Antigravity (Karchi, 2026-11-23): len modely Gemini 4 Neon, Gemini 4 Hydrogen a Orchestrator (Neon). T3 ho na
 každom stroji spúšťa cez `~/.work/karchi-skills/antigravity/bin/agy` (agy-guard), ktorý iné modely skryje aj odmietne;
-povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`.
+povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`. Účty sú dva, každý ako T3 inštancia na
+každom zo štyroch strojov: „Môj“ (`antigravity_m_j`) a „Karel“ (`antigravity_karel`, Karchi, 2026-11-30). Keď jednému dôjde
+limit, Karchi alebo agent vyberie v T3 druhú inštanciu. Automatické prepínanie pri limite (proxy, rotácia účtov)
+nestavaj: Google ho zakazuje a jeho detekcia môže zablokovať oba účty (Google staff, discuss.ai.google.dev, 28. 9. 2026).
 
 # SPOTREX (Karchi, 2026-11-16)
 
