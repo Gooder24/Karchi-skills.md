@@ -40,7 +40,6 @@ The [Claude Code](#claude-code) section says what it does.
 | [`weft`](weft/SKILL.md) | The `weft` command on every machine: Karchi's chats, search, drafts, sending and calendar in Weft on asus |
 | [`stylizacia`](stylizacia/SKILL.md) | Slovak business texts the way his OBK teacher corrects them, for eSYST customers and school, and `pevne-medzery.ts`, which puts in the non-breaking spaces (Ctrl+Shift+Space) |
 | [`citacka`](citacka/SKILL.md) | The `citacka` command: a transcript of what the Orca screen reader says on a page, a README or a command's output, for screen reader checks |
-| [`anna-pdf`](anna-pdf/SKILL.md) | For the Hermes job on asus: translates Anna's new Experience Theory and Worksheet PDFs to Slovak and sends them back to her WhatsApp chat |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
 | [`disky`](disky/SKILL.md) | What is on each of his external disks and asus `~/zaloha`, kept current whenever a disk is connected; read before any copy, wipe or rescue |
 | [`vykaz`](vykaz/SKILL.md) | His paid-work log for eSYST: `~/Work/dual/1.plat/<mesiac>.xlsx` on x270 filled from his eSYST threads and focused Outlook/Teams windows, the `vykaz` command, and the month-end send |
@@ -77,7 +76,6 @@ Wiring:
 | [`limit-fallback`](limit-fallback/t3-claude-fallback) | Every 10 min: at 3 % of the weekly Claude limit left, switches T3's default model to Codex Infowork (Môj when limit-ping saw Infowork's week used up), and back after the reset |
 | [`limit-ping`](limit-ping/limit-ping) | asus only: one tiny request per 5-hour window keeps the Claude and Codex usage windows back to back at planned times |
 | [`t3-links`](t3-links/t3-links) | asus only, five times a day: links again each pair of T3 environments whose 30-day token has 7 days or less left or that is broken |
-| [`anna-pdf-watch`](anna-pdf/anna-pdf-watch.service) | asus only, every 10 min, without a model: tells Karchi in the Hermes room when a translation of Anna's PDF is still missing 30 minutes after it arrived |
 | [`codex-unlock`](codex-unlock/t3-codex-unlock) | Every 3 s: when a Codex turn fails (usually the usage limit), stops that account's idle app-server so the thread can switch to another Codex account without "open in another Codex client". `journalctl --user -u t3-codex-unlock` shows each stop; `t3-codex-unlock --dry-run` shows what it would stop |
 
 ## Commands and pages
@@ -151,11 +149,8 @@ Run these from the repository root:
 
 ```sh
 node --test avoid-ai-design/scripts/detect.test.mjs
-python3 anna-pdf/test_watch.py
 python3 .github/scripts/check-docs.py
 ```
-
-`anna-pdf/test_watch.py` runs its checks when the file is executed and ends with one `PASS:` line; `pytest` finds no tests in it.
 
 ## Accessibility
 
