@@ -15,7 +15,6 @@ This repository holds personal skills for Claude Code and Codex. Each folder is 
 
    ```sh
    node --test avoid-ai-design/scripts/detect.test.mjs
-   python3 anna-pdf/test_watch.py
    python3 .github/scripts/check-docs.py
    ```
 
