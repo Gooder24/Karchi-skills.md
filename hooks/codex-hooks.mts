@@ -96,12 +96,18 @@ async function trust(home: string) {
   }
 }
 
+// T3 has linked every entry of ~/.codex into this account home: before that, Codex started there for the trust would
+// make its own files (state_5.sqlite, installation_id) where T3 puts links.
+const OWN = ["auth.json", "auth.lock", "models_cache.json", "tmp"];
+const linked = (home: string) =>
+  readdirSync(`${HOME}/.codex`).every((n) => OWN.includes(n) || lstatSync(`${home}/${n}`, { throwIfNoEntry: false })?.isSymbolicLink());
+
 if (!Bun.which("codex")) process.exit(0);
 let failed = false;
 for (const home of process.argv.length > 2 ? process.argv.slice(2) : homes()) {
   // A T3 account home gets hooks.json only as T3's link to ~/.codex/hooks.json, which this loop wires first: a file of
-  // its own would stop the account. Until T3 has made the link, the account waits for the next run.
-  if (home !== `${HOME}/.codex` && !lstatSync(`${home}/hooks.json`, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+  // its own would stop the account. Until T3 has made its links, the account waits for the next run.
+  if (home !== `${HOME}/.codex` && !linked(home)) continue;
   try {
     wire(home);
   } catch (e) {
