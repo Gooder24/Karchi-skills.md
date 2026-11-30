@@ -85,7 +85,7 @@ Wiring:
 | Folder | What it does |
 |---------|---------|
 | [`stroj`](stroj/stroj.mts) | `stroj [x270\|asus\|dell\|e540]`: is a machine up, and if not, why; agents run it before calling a machine asleep |
-| [`antigravity`](antigravity/agy-guard.mts) | `agy-guard`: T3 runs Antigravity through it, so only the models in `ALLOWED` are offered and accepted |
+| [`antigravity`](antigravity/agy-guard.mts) | `agy-guard`: T3 runs Antigravity through it, so only the models in `ALLOWED` are offered and accepted; [`agy-usage`](antigravity/agy-usage.mts) on x270 gives T3 the limits of each Antigravity account |
 | [`inventory`](inventory/README.md) | Prehľad dvora on asus (`prehlad.service`): what runs on each machine, on which AI subscription, what waits for an update or for Karchi |
 
 ## Third-party skills

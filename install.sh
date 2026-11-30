@@ -179,6 +179,15 @@ if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
     systemctl --user daemon-reload && systemctl --user enable --now t3-claude-fallback.timer && echo "ok t3-claude-fallback.timer"
   fi
 fi
+# agy-usage: len na x270 dáva T3 limity Antigravity pre každý účet (zdroj „Antigravity“ v usageLimitSources T3).
+if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.config/systemd/user"
+  if ! cmp -s "$R/antigravity/agy-usage.service" "$HOME/.config/systemd/user/agy-usage.service" ||
+     ! systemctl --user is-enabled -q agy-usage.service 2>/dev/null; then
+    cp "$R/antigravity/agy-usage.service" "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now agy-usage.service && echo "ok agy-usage.service"
+  fi
+fi
 # limit-ping: len na asuse drží 5-hodinové okná Claude a Codex účtov za sebou v plánovaných časoch.
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
