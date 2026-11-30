@@ -6,7 +6,7 @@
 // See it: `codex` → /hooks lists the hook and whether it is trusted. Way out: disable it there (hooks.state enabled =
 // false, which this script leaves alone); deleting it from hooks.json does not stick, install.sh adds it back.
 // Failures go to stderr with a <4> prefix: the timer's journal keeps them as warnings; a normal run prints nothing there.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const HOME = process.env.HOME ?? "";
 const COMMAND = `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`;
@@ -37,7 +37,11 @@ function wire(home: string) {
 
 // The trust stamp holds the hooks.json it was given for: any change there (ours, a field someone added, a failed earlier
 // trust) or a trust entry gone from config.toml means the hook is trusted again; otherwise a run costs two reads.
-const stampOf = (home: string) => `${home}/.overenie-gate-trusted`;
+// It lives outside the Codex homes: T3 links every entry of ~/.codex into its account homes and refuses to start an
+// account whose home already holds a file of that name (30. 11. 2026, Codex Môj and Infowork down on every machine).
+const STAMPS = `${HOME}/.local/state/codex-hooks`;
+const stampOf = (home: string) => `${STAMPS}/${home.replaceAll("/", "_")}.trusted`;
+for (const home of homes()) rmSync(`${home}/.overenie-gate-trusted`, { force: true }); // stamps of the old place
 const digest = (home: string) => new Bun.CryptoHasher("sha256").update(readFileSync(`${home}/hooks.json`)).digest("hex");
 
 // Trusts the hook through Codex's own app-server, the way its /hooks screen does, so the hash is Codex's own.
@@ -105,7 +109,10 @@ for (const home of process.argv.length > 2 ? process.argv.slice(2) : homes()) {
   const sum = digest(home);
   const trusted = readFileSync(`${home}/config.toml`, "utf8").includes(`"${home}/hooks.json:stop:`);
   if (trusted && existsSync(stampOf(home)) && readFileSync(stampOf(home), "utf8") === sum) continue;
-  if (await trust(home)) writeFileSync(stampOf(home), sum);
+  if (await trust(home)) {
+    mkdirSync(STAMPS, { recursive: true });
+    writeFileSync(stampOf(home), sum);
+  }
   else failed = true;
 }
 process.exit(failed ? 1 : 0);
