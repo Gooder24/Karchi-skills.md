@@ -66,7 +66,9 @@ function usage(token: string) {
   mkdirSync(join(home, ".gemini/antigravity-cli"), { recursive: true, mode: 0o700 });
   copyFileSync(token, join(home, ".gemini/antigravity-cli/antigravity-oauth-token"));
   return new Promise<Window[]>((resolve) => {
-    const agy = spawn(AGY, ["-p", "/usage"], { cwd: home, env: { ...process.env, HOME: home } });
+    // File storage: on x270 agy would otherwise take the desktop keyring's sign-in (Môj) instead of this copy.
+    const env = { ...process.env, HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" };
+    const agy = spawn(AGY, ["-p", "/usage"], { cwd: home, env });
     let out = "";
     agy.stdout.on("data", (chunk) => (out += chunk));
     agy.stderr.resume();
