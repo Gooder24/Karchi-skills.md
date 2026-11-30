@@ -41,14 +41,15 @@ function instances() {
 }
 
 // agy's /usage lines: group <TAB> limit <TAB> remaining % <TAB> reset (ISO; 1970 when the window is not running).
+// Only the Gemini group: agy-guard allows no other models (Karchi, 2026-11-30: no Claude and GPT lines in T3).
 function windows(out: string): Window[] {
   return out
     .split("\n")
     .map((line) => line.split("\t"))
-    .filter((cells) => cells.length === 4 && /^\d+%$/.test(cells[2]))
+    .filter((cells) => cells.length === 4 && cells[0].startsWith("Gemini") && /^\d+%$/.test(cells[2]))
     .map(([group, limit, left, reset]): Window => {
       const weekly = limit.startsWith("Weekly");
-      const name = group.replace("Gemini Models", "Gemini").replace("Claude and GPT models", "Claude a GPT");
+      const name = group.replace("Gemini Models", "Gemini");
       const at = new Date(reset);
       return {
         id: `${name}-${weekly ? "week" : "5h"}`.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-"),
@@ -63,8 +64,13 @@ function windows(out: string): Window[] {
 // One `agy -p /usage` with this sign-in, in a private home deleted afterwards; [] when agy gives no limits.
 function usage(token: string) {
   const home = mkdtempSync(join(RUNTIME, "agy-usage-"));
-  mkdirSync(join(home, ".gemini/antigravity-cli"), { recursive: true, mode: 0o700 });
-  copyFileSync(token, join(home, ".gemini/antigravity-cli/antigravity-oauth-token"));
+  try {
+    mkdirSync(join(home, ".gemini/antigravity-cli"), { recursive: true, mode: 0o700 });
+    copyFileSync(token, join(home, ".gemini/antigravity-cli/antigravity-oauth-token"));
+  } catch {
+    rmSync(home, { recursive: true, force: true });
+    return Promise.resolve<Window[]>([]);
+  }
   return new Promise<Window[]>((resolve) => {
     // File storage: on x270 agy would otherwise take the desktop keyring's sign-in (Môj) instead of this copy.
     const env = { ...process.env, HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" };
@@ -86,11 +92,22 @@ function usage(token: string) {
 let reading: { at: number; accounts: Account[] } = { at: 0, accounts: [] };
 let running: Promise<void> | undefined;
 
+// T3's settings while they are being rewritten: keep the last reading.
+function readInstances() {
+  try {
+    return instances();
+  } catch {
+    return undefined;
+  }
+}
+
 // One account at a time: x270 has two cores. An account whose run failed keeps its last windows.
 function refresh() {
   running ??= (async () => {
+    const list = readInstances();
+    if (!list) return;
     const accounts: Account[] = [];
-    for (const instance of instances()) {
+    for (const instance of list) {
       const found = await usage(instance.token);
       const last = reading.accounts.find((account) => account.id === instance.id)?.windows ?? [];
       accounts.push({ id: instance.id, label: instance.label, providerInstanceId: instance.id, windows: found.length ? found : last });
