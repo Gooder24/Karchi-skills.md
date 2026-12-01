@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # weft: Karchi's Weft inbox (messages, drafts, calendar) for agents on any of his machines.
-# The tool lives on asus (~/matrix-spike/cli/weft.py, source: github.com/Gooder24/weft server/cli/weft.py);
+# The tool lives on asus (~/matrix-spike/cli/weft, which runs server/cli/weft.ts of github.com/Gooder24/weft in Bun);
 # elsewhere this runs it there over ssh. Standard input goes along, so `weft draft CHAT -` works everywhere, and
 # `--file PATH` files are copied to a temporary folder on asus first (removed afterwards).
-W="$HOME/matrix-spike/cli/weft.py"
-[ -f "$W" ] && exec env WEFT_BY="${WEFT_BY:-$(uname -n)}" python3 "$W" "$@"
+W="$HOME/matrix-spike/cli/weft"
+[ -x "$W" ] && exec env WEFT_BY="${WEFT_BY:-$(uname -n)}" "$W" "$@"
 SSH=(ssh -o BatchMode=yes asus)
 args=() dir=""
 while [ $# -gt 0 ]; do
@@ -24,4 +24,4 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-"${SSH[@]}" "WEFT_BY=$(uname -n) python3 ~/matrix-spike/cli/weft.py $(printf '%q ' "${args[@]}")"
+"${SSH[@]}" "WEFT_BY=$(uname -n) ~/matrix-spike/cli/weft $(printf '%q ' "${args[@]}")"
