@@ -8,9 +8,12 @@ The swatches below are starting values based on the visible colour relationships
 with brighter working values for some prints filmed in dim light. They give no exact specification of the original ink.
 
 At 700 CSS px wide, **700×990** and **700×1037** are convenient starting canvases. Use the actual print size or the
-proportions of the poster inside its frame, especially when working from an oblique photo. Pick one variant within a
-family. Carry through its image treatment, type hierarchy and relative proportions. The art below describes how the
-references work so a new subject can use those decisions with its own image and idea.
+proportions of the poster inside its frame, especially when working from an oblique photo. A family gives the
+language: palette logic, print surface, type character and how image and title relate. The composition is the new
+film's own. Do not rebuild one reference with new pictures. In a blind test on 2026-12-01, samples that kept a
+reference's layout (Amator's cheek-and-corner, Nine Hours to Rama's figure over a strip, Cuerda Manual's inset and
+two figures) came last in every family. Judges called them copies. The notes below describe why each
+reference works, not where to put things.
 
 ## 1. Polish School
 
@@ -91,8 +94,10 @@ two purposeful edges. An even outline around the whole photograph makes it look 
   controlled, directional tearing and flatten a photograph into the palette if it contributes real detail.
   Start with warm ivory stock `#e5ddc8`, dark espresso `#211715`, brick `#7a3d2c` and petrol `#34756d`.
 
-Draw the main masses by hand or with SVG polygons or paths. Build the readable irregularities into the
-silhouette, use paper holes where shapes meet, and add texture to the printed plane at a smaller scale. A
+SVG polygons drawn by an agent hold up only for simple geometry such as blocks, windows, beams of light and
+candles. People and organic silhouettes drawn point by point came out lumpy and unreadable in the blind test.
+For those, generate a flat cut-paper image and posterize it into the inks, or keep the figure tiny. Build the
+readable irregularities into the silhouette, use paper holes where shapes meet, and add texture to the printed plane at a smaller scale. A
 photo silhouette or randomized type alone does not supply the cut-paper gesture. Start with one chromatic
 ink, near-black and a paper tone. For custom lettering, shape it to its space before adding small variations
 with `jitter()`. Keep the background clear where a larger symbol needs room.
@@ -185,6 +190,14 @@ colour work choose up to three inks with one paper. Keep linework and edges clea
 
 ## Photo preparation in ImageMagick
 
+- **Generated source art.** When no photo or drawing carries the idea, have the Antigravity image model make
+  one image without text: `cd <dir> && ~/.work/karchi-skills/antigravity/bin/agy --model gemini-4-neon --effort
+  medium -p "<prompt>"`. In the prompt, tell it to use the `image-generator` subagent and save `<name>.png`
+  here. Describe the idea as one shape, such as "the flame is a man in a hat walking away". Name the medium
+  (cut paper, coarse photomontage, grainy film still) and the plain background. Ask for no text, letters,
+  frames or logos. Generate several variants and choose one. A raw generated image looks like a glossy AI
+  still: blind judges marked it down every time. Reduce it with the separations below to paper and the
+  family's inks, then set all type yourself in HTML.
 - **Cut-out.** Use a clean alpha mask, hand cut or from `rembg i -m u2net_human_seg in.jpg out.png` (people;
   `-m u2net` for objects; the default model is 1 GB). rembg is not installed by default: `python3 -m venv
   ~/.local/share/rembg && ~/.local/share/rembg/bin/pip install "rembg[cli]" onnxruntime`, then call
