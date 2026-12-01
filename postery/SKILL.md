@@ -72,8 +72,9 @@ three colours, rough shapes, the feeling of something handmade, the desire to ma
   even if the viewer initially misses the second reading.
 - Swapping the title for a generic film makes the image lose an important connection to the story.
 - The second-look detail is one quiet thing, still visible at 140 px, and keeps the film's genre. In the
-  blind test, flames too small to see were missed, and large flames in both pupils read as horror. One
-  small reflection in one eye with the face in shadow passed.
+  blind test, flames too small to see were missed, and large bright flames in both pupils read as horror.
+  What passed was one small flame in one pupil, a fainter natural reflection in the other and the face in
+  deeper shadow.
 - The printed area uses a paper tone and up to three inks. Grain, tonal mixes and antialiasing can create
   intermediate pixels. Check the source palette as well as the render.
 - Lettering has the family's character: the face, weight and how the title meets the image. Its position
