@@ -19,12 +19,12 @@ reference works, not where to put things.
 
 - **03 · Amator.** The lens replaces the face and projects toward the viewer. The cyan-green and near-black
   face, jacket and lens occupy almost the full sheet and are cut into a few high-contrast shapes with visible
-  breakup in the midtones. Keep the corner around the small, bold, uppercase title and left-aligned lines clear.
+  breakup in the midtones. Its title is small, bold and uppercase, with the credits in left-aligned lines.
   Start with pale green stock `#d3ded0`, charcoal `#10191b` and sea-green `#85aaa8`. Use a neutral grotesk
   like Jost 700 or Nimbus Sans Bold.
 - **07 · Weekend u Berniego.** One monumental pale hand carries the two eyeballs on the fingertips, with wire
   between them. The background falls to black. The drawing has black stipple around joints and white field
-  around it. The script word, stout title and narrow stacked credits sit **inside the palm**. Use
+  around it. The script word, stout title and narrow stacked credits are printed inside the palm, so type and picture are one object. Use
   `#e6e4d5` paper, `#0d0e11` ink and a deep-red keyline only if it belongs to the design.
 - **11 · Roman Cieślewicz, foto-grafika.** A near-symmetric portrait fills a narrow mustard frame and the
   ambiguous mouth/glasses detail rewards a second look. Keep real, visible halftone dots. Heavy wide
@@ -47,7 +47,7 @@ reference works, not where to put things.
 Start by pairing one substantive object with what it replaces or transforms. Make the two share a contour,
 opening or texture so the eye can read the connection. For Amator-style photomontage, pick a close crop whose
 highlights and shadows survive reduction before integrating the replacement. For drawn work, put the stipple where
-the drawing turns into shadow. The reference directs the placement of type, including type printed inside the artwork.
+the drawing turns into shadow. Type can be printed inside the artwork when the composition gives it a place there.
 
 ## 2. Czechoslovak 60s
 
@@ -56,16 +56,16 @@ the drawing turns into shadow. The reference directs the placement of type, incl
   pass. Use a portrait with visible features and a crown or brim with a strong light pattern. Separate regions
   with masks first and set cuts per region. Sampled red field `#aa4836`, carbon `#201c21`, ochre around
   `#d3c360`, blue around `#466c9b`. To stay at three inks on cream stock, use cream for the brim or drop the
-  red field for a paper field. Draw the thin paper keyline **inside** the printed area. Set a very condensed,
-  heavy title flush left in a compact block in the **bottom right**, with smaller supporting lines directly
-  above and the actor's name in a larger, tracked line above them. Oswald 700 with a modest horizontal
-  compression is a starting point for the title; use the natural width for the small lines.
+  red field for a paper field. A thin paper keyline runs inside the printed area. The title is very condensed and
+  heavy, in a compact flush-left block with the supporting lines and a larger, tracked actor's name over it.
+  Oswald 700 with a modest horizontal compression gives that character; use the natural width for the small
+  lines.
 - **10 · Čtyři pravdy.** A cat fills the cream sheet in irregular black pieces with large paper gaps and a
   curling tail. Lace, rose and cards have photographic or stamped detail; green eyes and coral-orange
   objects punctuate the three-ink print. Start with warm stock `#e6d8bd`, black `#191719`, coral
-  `#d46a45` and leaf green `#3e7954`. Let the torn-paper shape govern the silhouette and gaps. Place a short
-  block of sturdy, moderately condensed cream sans in the black mass at right, around mid-height, and the small
-  director lines in the same mass beneath it. A few lines can live in separate black pockets higher up.
+  `#d46a45` and leaf green `#3e7954`. Let the torn-paper shape govern the silhouette and gaps. Its type is a short
+  block of sturdy, moderately condensed cream sans reversed out of the black mass, with the small director
+  lines in the same mass: the picture carries the type.
 
 Use one large picture with enough contrast for its materials to read. A regional ink offset belongs on one or
 two purposeful edges. An even outline around the whole photograph makes it look like a sticker.
@@ -114,8 +114,8 @@ with `jitter()`. Keep the background clear where a larger symbol needs room.
 - **13 · Cuerda Manual 手巻き.** A dark keyline encloses warm paper. Bold Latin caps nearly span it, with
   a thin row of credits right beneath. A blue **inset** panel sits at the upper left and carries dark
   vertical Japanese display text and condensed secondary copy. A tall figure at right and a bent figure
-  over the giant clock at bottom left build a diagonally balanced composition. Ground the giant object at
-  the bottom edge and keep the paper clear between the figures. Start with `#e8ddbe` paper,
+  over the giant clock at bottom left build a diagonally balanced composition. The giant object is grounded on the
+  bottom edge and the paper stays clear between the figures. Start with `#e8ddbe` paper,
   `#211b19` dark, `#c7883f` ochre and `#52779c` blue. Use Noto Sans JP 900 for the title and
   Noto Serif JP 500–900 or Noto Sans JP for compact copy. Set vertical runs with `.vertical`; pick one
   translation and check local reading order and punctuation.
@@ -124,9 +124,9 @@ with `jitter()`. Keep the background clear where a larger symbol needs room.
   Use warm light stock `#ded2b7`, carbon `#1c1e1d`, yellow `#d4aa32` and either one warm red or a desaturated
   blue for the photo strips. Compare the balance of the bands in the wall photograph.
 
-The obi reference is a functional panel. In the 13 variant, use the panel once inside the keyline; give it
-film information that has a reason to be there. Full-bleed photographic references set their own title
-hierarchy. Use clean separations and preserve the relative scale of photo shapes and title.
+The obi in 13 is a functional panel: when a design uses one, it carries film information that has a reason to
+be there. What the family shares is a monumental Japanese title in heavy gothic, photographs reduced to two or
+three inks and very tight secondary copy. Where the title and photo sit is the new poster's decision.
 
 ## 5. Korean layered composition
 
@@ -136,13 +136,12 @@ edge. A face emerges in patches of blue from the lower-right dark mass. Raised c
 left side, with a second, smaller blue vertical run below it. The title and subtitle read as one continuous
 left-edge axis on top of the composition.
 
-- Sketch all three planes with overlaps first: red ground, an oblique raised surface tied to the lower mass,
-  and the figure attached to it. Give one direction to the thickness and cast edges of the lettering and person.
+- The family's language is layered planes with overlaps, a raised surface seen at an angle and a small figure
+  attached to it. Give one direction to the thickness and cast edges of the lettering and person.
   Keep blue detail buried low. Check at thumbnail size that the figure's feet actually touch the plane.
 - Start with warm sand stock or highlights `#d3aa69`, red `#a63e39`, charcoal `#15191e` and navy
   `#195282`. Reduce the photo to those tones. Reserve contrast for the small figure and the raised edges.
-- Stack bold Hangul with Noto Sans KR 900 or Black Han Sans. Set the second run tightly in blue, smaller and
-  directly below. Use local, directional shadows or an offset duplicate of the shape, preferably only under
+- Stack bold Hangul with Noto Sans KR 900 or Black Han Sans; a second, smaller run sits tightly with it. Use local, directional shadows or an offset duplicate of the shape, preferably only under
   surfaces that stand up from the composition.
 
 ## 6. Iranian illustration
@@ -169,7 +168,7 @@ one right-to-left shaping run. Keep the title clear of busy contours, with credi
 - **05 · CAMERAMAN:** a single photographic world runs behind a close grid of pale rules. A wide red
   band interrupts that grid and carries a spaced, modestly sized title on the same axis. Image, rules
   and title band share their outside edges.
-- **05 · City names:** dense rows of uppercase let letters supply the modules. Their forms touch, with
+- **05 · City names:** dense rows of uppercase letters supply the modules. Their forms touch, with
   enough variation in hue or letter width to make a rhythm. The sightline moves through the names.
 - **05 · “mi amigo, el arquitecto”:** directional bird-like shapes repeat in interlocking diagonals in several
   colours; a small caption stays out of that field.

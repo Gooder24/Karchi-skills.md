@@ -24,7 +24,7 @@ three colours, rough shapes, the feeling of something handmade, the desire to ma
 ## Decide the idea, then the composition
 
 1. Write down what the film feels like and which gesture or object carries that feeling.
-2. **Throw away the first idea.** Write the obvious picture, such as a candle in a window for a film about a
+2. **Throw away the first idea.** Write the obvious picture, such as one candle in a window for a film about a
    candle in a window, and reject it: every other designer draws it too. Write two more ideas from a
    different angle, such as what the object costs the hero or who it is for. Keep the one where the object and
    its meaning become **one shape** the eye reads twice: the hero's head is the candle and the wax runs like
@@ -73,8 +73,8 @@ three colours, rough shapes, the feeling of something handmade, the desire to ma
 - Swapping the title for a generic film makes the image lose an important connection to the story.
 - The printed area uses a paper tone and up to three inks. Grain, tonal mixes and antialiasing can create
   intermediate pixels. Check the source palette as well as the render.
-- Layout and lettering follow the selected variant. Compare the title position, its weight relative to
-  the image, and how the small lines group. Check fonts, character shapes and reading order in the render.
+- Lettering has the family's character: the face, weight and how the title meets the image. Its position
+  is the composition's own. Check fonts, character shapes and reading order in the render.
 - Lay the poster next to the closest reference: if its masses and title sit where the reference's do, it
   is a copy; redo the composition. Every name and fact on it comes from the brief.
 - The surface reads as print: no soft gradients, glows, cloud noise or glossy photo realism left from a
