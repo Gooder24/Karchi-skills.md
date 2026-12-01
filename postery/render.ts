@@ -4,6 +4,8 @@
 // the PNG is 2x that. Fonts from Google Fonts need the network; the page gets 15 s to load them.
 import { $ } from "bun";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { rmSync } from "node:fs";
 
 const [src, outArg] = Bun.argv.slice(2);
 if (!src) {
@@ -16,5 +18,10 @@ const size = html.match(/name="poster-size"\s+content="(\d+)x(\d+)"/);
 const [w, h] = size ? [Number(size[1]), Number(size[2])] : [700, 990];
 const out = resolve(outArg ?? abs.replace(/\.html?$/, ".png"));
 
-await $`chromium --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --window-size=${w},${h} --virtual-time-budget=15000 --screenshot=${out} file://${abs}`.quiet();
+rmSync(out, { force: true });
+await $`chromium --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --window-size=${w},${h} --virtual-time-budget=15000 --screenshot=${out} ${pathToFileURL(abs).href}`.quiet();
+if (!(await Bun.file(out).exists())) {
+  console.error(`chromium nezapísal ${out}`);
+  process.exit(1);
+}
 console.log(out);

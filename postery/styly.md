@@ -185,7 +185,10 @@ colour work choose up to three inks with one paper. Keep linework and edges clea
 
 ## Photo preparation in ImageMagick
 
-- **Cut-out.** Use a clean alpha mask, hand cut or from `rembg i -m u2net_human_seg in.jpg out.png`.
+- **Cut-out.** Use a clean alpha mask, hand cut or from `rembg i -m u2net_human_seg in.jpg out.png` (people;
+  `-m u2net` for objects; the default model is 1 GB). rembg is not installed by default: `python3 -m venv
+  ~/.local/share/rembg && ~/.local/share/rembg/bin/pip install "rembg[cli]" onnxruntime`, then call
+  `~/.local/share/rembg/bin/rembg`.
   Inspect hair, fingers and the contour against the intended background. Trim excess transparent canvas
   with `magick out.png -trim +repage cut.png` if coordinates are easier from the visible bounds.
 - **Tonal separations.** Preview the crop in grayscale first. For two flat colours use
