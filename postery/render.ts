@@ -16,7 +16,11 @@ const abs = resolve(src);
 const html = await Bun.file(abs).text();
 const size = html.match(/name="poster-size"\s+content="(\d+)x(\d+)"/);
 const [w, h] = size ? [Number(size[1]), Number(size[2])] : [700, 990];
-const out = resolve(outArg ?? abs.replace(/\.html?$/, ".png"));
+const out = resolve(outArg ?? `${abs.replace(/\.[^./]*$/, "")}.png`);
+if (out === abs) {
+  console.error("výstup by prepísal vstupný súbor; daj iný názov PNG");
+  process.exit(1);
+}
 
 rmSync(out, { force: true });
 await $`chromium --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=2 --window-size=${w},${h} --virtual-time-budget=15000 --screenshot=${out} ${pathToFileURL(abs).href}`.quiet();
