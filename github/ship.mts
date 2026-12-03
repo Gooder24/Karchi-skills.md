@@ -9,7 +9,7 @@
 // --yes-work: an eSYST work repo, after Karchi said yes in the thread.
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { die, repoOf, sh, waitForCi, WORK_REPOS } from "./flow.mts";
+import { die, isWork, repoOf, sh, waitForCi } from "./flow.mts";
 
 const args = process.argv.slice(2);
 const messages: string[] = [];
@@ -30,7 +30,7 @@ if (!files.length) die("vymenuj súbory tejto zmeny; ship nepridáva nič iné")
 
 const top = sh("git", ["rev-parse", "--show-toplevel"]).out;
 const repo = repoOf(top);
-if (WORK_REPOS.has(repo.name.toLowerCase()) && !yesWork) die(`${repo.full} je pracovné repo eSYST: najprv sa spýtaj Karchiho, potom ship --yes-work`);
+if (isWork(repo.full) && !yesWork) die(`${repo.full} je pracovné repo eSYST: najprv sa spýtaj Karchiho, potom ship --yes-work`);
 const branch = sh("git", ["branch", "--show-current"]).out;
 const main = sh("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { allowFail: true }).out.replace(/^origin\//, "") || "main";
 if (branch !== main) die(`si na vetve ${branch || "(detached)"}, ship ide len do ${main}; PR dokonči cez land`);

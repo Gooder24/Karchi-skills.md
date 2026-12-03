@@ -2,7 +2,13 @@
 import { spawnSync } from "node:child_process";
 
 // eSYST work repos: no commit, push or merge without Karchi's yes in the thread (skill github).
-export const WORK_REPOS = new Set(["spotrex", "esystak", "partsheet", "enex-crz-email-mvp"]);
+// eSYST work repos (AGENTS.md, GitHub): every repo of the organization e-SYST, and these under Karchi's own account.
+// Partsheet is his own since 2026-11-23, not eSYST.
+const WORK_REPOS = new Set(["spotrex", "esystak", "enex-crz-email-mvp"]);
+export const isWork = (full: string) => {
+  const [owner, name] = full.toLowerCase().split("/");
+  return owner === "e-syst" || WORK_REPOS.has(name);
+};
 
 export function sh(cmd: string, args: string[], opts: { cwd?: string; allowFail?: boolean } = {}) {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 << 20, cwd: opts.cwd });
