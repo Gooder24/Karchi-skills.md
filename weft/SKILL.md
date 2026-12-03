@@ -54,6 +54,10 @@ or `search`; to show one, he switches it on there himself.
   that chat's stash in Weft (the row says „odložené N“; Ctrl+S in an empty box takes it) and he sends it. Use `weft send --yes`
   only when he said to send it in this conversation (pošli, odošli) and the text and the chat are settled.
   Run it once without `--yes` first and check the chat it names.
+- **„Pošli mu X“ sends X alone.** When he names a thing to send (a key, a file, a link, a number, an address),
+  send exactly that thing: no sentence around it, no command, no signature line, no text from
+  `interna-komunikacia`. A file goes as `weft send --file` without text (Karchi, 2026-12-03: an SSH key went
+  out wrapped in a request and a signature).
 - **Mail is a draft too.** An answer to a mail: find the thread (`weft chats SUBJECT --net gmail --all`, mail threads
   are `archive:gmail:…`/`archive:outlook:…`) and `weft draft THREAD -`. Weft shows that thread in his inbox with
   „odložené 1“; „Do mailu“ opens the answer (In-Reply-To the thread's newest mail, so it stays in the thread) and he
