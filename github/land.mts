@@ -9,7 +9,7 @@
 // 1: not merged because CI failed, the branch conflicts or the wait ran out. 2: refused or bad arguments.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { die, repoOf, sh, waitForPrChecks, WORK_REPOS } from "./flow.mts";
+import { die, isWork, repoOf, sh, waitForPrChecks } from "./flow.mts";
 
 const args = process.argv.slice(2);
 let pr = "", repo = "", method = "", yesWork = false, wait = 30;
@@ -28,7 +28,7 @@ if (fromUrl) [repo, pr] = [fromUrl[1], fromUrl[2]];
 if (!/^\d+$/.test(pr)) die("land PR: číslo alebo URL pull requestu");
 const inside = sh("git", ["rev-parse", "--show-toplevel"], { allowFail: true });
 repo ||= inside.ok ? repoOf(inside.out).full : die("mimo checkoutu daj -R owner/repo");
-if (WORK_REPOS.has(repo.split("/")[1].toLowerCase()) && !yesWork) die(`${repo} je pracovné repo eSYST: najprv sa spýtaj Karchiho, potom land --yes-work`);
+if (isWork(repo) && !yesWork) die(`${repo} je pracovné repo eSYST: najprv sa spýtaj Karchiho, potom land --yes-work`);
 if (inside.ok && repoOf(inside.out).full === repo && existsSync(join(inside.out, "scripts/land.sh"))) {
   const r = sh(join(inside.out, "scripts/land.sh"), [pr], { cwd: inside.out, allowFail: true });
   console.log(r.out || r.err);
