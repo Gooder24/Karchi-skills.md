@@ -4,7 +4,7 @@ Personal skills for Claude, Codex and Antigravity. Each folder with a `SKILL.md`
 hooks, services and commands listed below.
 
 [`AGENTS.md`](AGENTS.md) holds Karchi's rules for every agent on every machine; `install.sh` links it as
-`~/.claude/CLAUDE.md`, `~/.claude/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`.
+`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`.
 
 ## Requirements
 

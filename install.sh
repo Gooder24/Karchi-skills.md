@@ -80,7 +80,9 @@ ln -sfn "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
-for f in "$HOME/.claude/CLAUDE.md" "$HOME/.claude/AGENTS.md" "$HOME/.codex/AGENTS.md" "$HOME/.gemini/AGENTS.md"; do
+# No ~/.claude/AGENTS.md: Claude Code reads that one too, so every session carried the rules twice (2026-12-03).
+[ "$(readlink "$HOME/.claude/AGENTS.md")" = "$R/AGENTS.md" ] && rm "$HOME/.claude/AGENTS.md" && echo "removed ~/.claude/AGENTS.md"
+for f in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.gemini/AGENTS.md"; do
   [ -d "$(dirname "$f")" ] || continue
   [ "$(readlink "$f")" = "$R/AGENTS.md" ] && continue
   [ -e "$f" ] && [ ! -L "$f" ] && mv "$f" "$f.bak-$(date +%F)"
