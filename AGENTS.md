@@ -1,7 +1,7 @@
 # Karchiho pravidlá pre agentov
 
 Jeden súbor pre všetkých agentov (Claude Code, Codex a ďalších) na všetkých Karchiho strojoch. Zdroj je
-`~/.work/karchi-skills/AGENTS.md`; `install.sh` naň linkuje `~/.claude/CLAUDE.md`, `~/.claude/AGENTS.md`,
+`~/.work/karchi-skills/AGENTS.md`; `install.sh` naň linkuje `~/.claude/CLAUDE.md`,
 `~/.codex/AGENTS.md` a `~/.gemini/AGENTS.md` (Antigravity). Meň len tento súbor, commitni a pushni ho (skill `github`); ostatné stroje si ho stiahnu do 3
 minút (`karchi-skills-update.timer`).
 
