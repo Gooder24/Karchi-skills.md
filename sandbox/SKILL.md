@@ -19,8 +19,9 @@ sandbox shell [same options]               interactive, /bin/sh
 - No network unless asked. `--net` opens the internet but closes the LAN, the tailnet and the host. `--allow HOST`
   opens only that host. `smolvm --net` on its own would reach asus and every Tailscale port, so never call
   `smolvm` directly for untrusted code.
-- `--rw` works in the folder itself and keeps its `.git` read-only, so git hooks cannot be planted. In a git worktree
-  (`.git` is a file there) it is refused. Use it only for our own code; afterwards, `git diff` shows what changed.
+- `--rw` works in the folder itself and keeps its `.git` read-only, so git hooks cannot be planted. Where a `.git`
+  is a file or symlink (a worktree, a submodule) or a nested repo sits deeper, it is refused. Use it only for our
+  own code; afterwards, `git diff` shows what changed.
 - Outside a git repo the whole folder is copied except `.env*` files, sockets and pipes. The home folder and
   anything above it are refused.
 - The default image is `debian:trixie-slim`. Others: `oven/bun:1`, `node:24`, `python:3.13`, `rust:1`.
@@ -44,7 +45,8 @@ The Smolfile is in the repo root (TOML, [reference](https://github.com/smol-mach
 registries the check downloads from. `sandbox check` accepts only `image`, `entrypoint`, `cmd`, `env`, `workdir`,
 `user`, `cpus`, `memory`, `net`, `storage`, `overlay`, `init` and `[network]` with `allow_hosts`,
 `allow_host_patterns` or `allow_cidrs`; anything that could open the host (`volumes`, `[dev]`, `[auth]`,
-`[secrets]`, `allow_private`, sockets) is refused. With network on, private ranges and the tailnet stay closed.
+`[secrets]`, `allow_private`, sockets) is refused, and `image` must be a registry name (smolvm would take `/…` or
+`./…` as a host folder). With network on, private ranges and the tailnet stay closed.
 
 ```toml
 image = "oven/bun:1"
