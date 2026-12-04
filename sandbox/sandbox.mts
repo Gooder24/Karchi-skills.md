@@ -14,11 +14,11 @@
 //   --rw                work in the folder itself instead of a copy; its .git stays read-only
 //
 // The copy lives in ~/.cache/sandbox and is deleted afterwards, so nothing the code writes reaches the host
-// unless --rw. Exit status: the command's. smolvm is installed on first use (pinned version, checksum verified).
+// unless --rw. Exit status: the command's. smolvm is installed on first use (pinned version, archive checksum verified).
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, totalmem } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 const SMOLVM_VERSION = "1.38.3";
 const SMOLVM = join(homedir(), ".local/bin/smolvm");
@@ -35,8 +35,8 @@ const ensureSmolvm = () => {
   if (existsSync(SMOLVM)) return;
   if (!existsSync("/dev/kvm")) die("this machine has no /dev/kvm, so it cannot run microVMs");
   console.error(`sandbox: installing smolvm ${SMOLVM_VERSION} into ~/.smolvm (once)`);
-  // Their installer (the release tag has none); with --version it fetches that release and checks its sha256 against
-  // the release's checksums.sha256, then installs into ~/.smolvm and ~/.local/bin only, without sudo.
+  // Their installer, fetched live (the release tag has none); with --version it fetches that release and checks the
+  // archive's sha256 against the release's checksums.sha256, then installs into ~/.smolvm and ~/.local/bin, no sudo.
   const url = "https://smolmachines.com/install.sh";
   const r = sh("bash", ["-c", `curl -fsSL '${url}' | bash -s -- --version ${SMOLVM_VERSION} --no-modify-path`]);
   if (r.status !== 0 || !existsSync(SMOLVM)) die("smolvm install failed");
@@ -67,14 +67,24 @@ const copyTree = (src: string) => {
   const cache = join(home, ".cache/sandbox");
   mkdirSync(cache, { recursive: true });
   const dst = mkdtempSync(join(cache, "copy-"));
+  // Outside git nothing says what is secret: .env files stay out, as gitignore keeps them out of a repo's copy.
   const plain = (p: string) => {
     const st = lstatSync(p);
+    if (basename(p).startsWith(".env")) return false;
     return st.isFile() || st.isDirectory() || st.isSymbolicLink();
+  };
+  const present = (p: string) => {
+    try {
+      lstatSync(p); // a dangling symlink git tracks is still copied
+      return true;
+    } catch {
+      return false; // deleted but not yet committed
+    }
   };
   try {
     if (ls.status === 0) {
       for (const f of ls.stdout.split("\0").filter(Boolean)) {
-        if (existsSync(join(src, f))) cpSync(join(src, f), join(dst, f), { recursive: true, verbatimSymlinks: true });
+        if (present(join(src, f))) cpSync(join(src, f), join(dst, f), { recursive: true, verbatimSymlinks: true });
       }
     } else {
       cpSync(src, dst, { recursive: true, verbatimSymlinks: true, filter: plain });
@@ -89,11 +99,12 @@ const copyTree = (src: string) => {
 type Smolfile = {
   net?: boolean;
   memory?: number;
-  volumes?: unknown;
-  auth?: unknown;
-  secrets?: unknown;
-  network?: { allow_hosts?: string[]; allow_host_patterns?: string[]; allow_cidrs?: string[]; credentials?: unknown };
+  network?: { allow_hosts?: string[]; allow_host_patterns?: string[]; allow_cidrs?: string[] };
 };
+
+// Only keys that cannot open the host: no volumes, [dev], [auth], [secrets], sockets, ports or private ranges.
+const SAFE_KEYS = ["image", "entrypoint", "cmd", "env", "workdir", "user", "cpus", "memory", "net", "storage", "overlay", "init", "network"];
+const SAFE_NETWORK_KEYS = ["allow_hosts", "allow_host_patterns", "allow_cidrs"];
 
 const runVm = (args: string[], tree: string, cleanup: boolean) => {
   const r = spawnSync(SMOLVM, args, { stdio: "inherit" });
@@ -106,11 +117,14 @@ const check = (dirArg?: string) => {
   const root = top.status === 0 ? top.stdout.trim() : resolve(dirArg ?? ".");
   const file = join(root, "Smolfile");
   if (!existsSync(file)) die(`${root} has no Smolfile; see ~/.work/karchi-skills/sandbox/SKILL.md for one`);
-  const sf = Bun.TOML.parse(readFileSync(file, "utf8")) as Smolfile;
-  // A project's check gets no host folders, keys or agent: everything it needs is in the clean copy or the image.
-  if (sf.volumes || sf.auth || sf.secrets || sf.network?.credentials) {
-    die("a Smolfile for `sandbox check` must not have volumes, [auth], [secrets] or credentials");
-  }
+  const raw = Bun.TOML.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  // A project's check gets no host folders, keys, agent or private network: all it needs is in the copy or the image.
+  const bad = [
+    ...Object.keys(raw).filter((k) => !SAFE_KEYS.includes(k)),
+    ...Object.keys((raw.network ?? {}) as object).filter((k) => !SAFE_NETWORK_KEYS.includes(k)).map((k) => `network.${k}`),
+  ];
+  if (bad.length) die(`a Smolfile for \`sandbox check\` may only use ${SAFE_KEYS.join(", ")}; not: ${bad.join(", ")}`);
+  const sf = raw as Smolfile;
   const mem = sf.memory ?? defaultMem();
   checkMemory(mem);
   ensureSmolvm();
@@ -145,10 +159,13 @@ const runOrShell = (argv: string[], interactive: boolean) => {
   ensureSmolvm();
   const cwd = process.cwd();
   if (rw) refuseHome(cwd);
+  // In a git worktree .git is a file naming the real git folder; the VM could point it at planted hooks.
+  if (rw && existsSync(join(cwd, ".git")) && !statSync(join(cwd, ".git")).isDirectory()) {
+    die("--rw in a git worktree is refused (its .git file could be rewritten); run without --rw");
+  }
   const tree = rw ? cwd : copyTree(cwd);
   const args = ["machine", "run", "--image", image, "--mem", String(mem), "-v", `${tree}:/work`, "-w", "/work"];
-  // A worktree's .git is a file pointing elsewhere; only a real .git folder can be mounted read-only.
-  if (rw && existsSync(join(cwd, ".git")) && statSync(join(cwd, ".git")).isDirectory()) args.push("-v", `${join(cwd, ".git")}:/work/.git:ro`);
+  if (rw && existsSync(join(cwd, ".git"))) args.push("-v", `${join(cwd, ".git")}:/work/.git:ro`);
   for (const h of allow) args.push("--allow-host", h);
   if (net || allow.length) args.push("--block-private");
   if (interactive) args.push("-it", "--", ...(cmd.length ? cmd : ["/bin/sh"]));
