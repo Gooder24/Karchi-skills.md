@@ -39,6 +39,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, the learn harness, Anki import and export; points to the e540 thread that built it |
 | [`weft`](weft/SKILL.md) | The `weft` command on every machine: Karchi's chats, search, drafts, sending and calendar in Weft on asus |
 | [`stylizacia`](stylizacia/SKILL.md) | Slovak business texts the way his OBK teacher corrects them, for eSYST customers and school, and `pevne-medzery.ts`, which puts in the non-breaking spaces (Ctrl+Shift+Space) |
+| [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |
 | [`citacka`](citacka/SKILL.md) | The `citacka` command: a transcript of what the Orca screen reader says on a page, a README or a command's output, for screen reader checks |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
 | [`disky`](disky/SKILL.md) | What is on each of his external disks and asus `~/zaloha`, kept current whenever a disk is connected; read before any copy, wipe or rescue |
