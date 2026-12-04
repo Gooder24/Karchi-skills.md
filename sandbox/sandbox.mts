@@ -16,7 +16,7 @@
 // The copy lives in ~/.cache/sandbox and is deleted afterwards, so nothing the code writes reaches the host
 // unless --rw. Exit status: the command's. smolvm is installed on first use (pinned version, checksum verified).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -50,19 +50,38 @@ const checkMemory = (mem: number) => {
 
 const defaultMem = () => (totalmem() < 6 * 1024 ** 3 ? 1536 : 4096);
 
-// A clean copy: what `git ls-files` lists (tracked, plus new files .gitignore does not exclude). Outside git: everything.
+// A clean copy: what `git ls-files` lists (tracked, plus new files .gitignore does not exclude). Outside git: the
+// folder's regular files, folders and symlinks, but never the home folder or one above it (keys, T3, tokens).
+const refuseHome = (src: string) => {
+  const home = homedir();
+  if (home === src || home.startsWith(`${src}/`) || src === "/") {
+    die(`${src} is the home folder or above it; run sandbox in the folder of the code (a git repo or a small folder)`);
+  }
+};
+
 const copyTree = (src: string) => {
+  const home = homedir();
+  const ls = sh("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: src, capture: true });
+  if (ls.status !== 0) refuseHome(src);
   // Not /tmp: on Debian 13 that is RAM, and node_modules or target/ built inside would sit there.
-  const cache = join(homedir(), ".cache/sandbox");
+  const cache = join(home, ".cache/sandbox");
   mkdirSync(cache, { recursive: true });
   const dst = mkdtempSync(join(cache, "copy-"));
-  const ls = sh("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: src, capture: true });
-  if (ls.status === 0) {
-    for (const f of ls.stdout.split("\0").filter(Boolean)) {
-      if (existsSync(join(src, f))) cpSync(join(src, f), join(dst, f), { recursive: true, verbatimSymlinks: true });
+  const plain = (p: string) => {
+    const st = lstatSync(p);
+    return st.isFile() || st.isDirectory() || st.isSymbolicLink();
+  };
+  try {
+    if (ls.status === 0) {
+      for (const f of ls.stdout.split("\0").filter(Boolean)) {
+        if (existsSync(join(src, f))) cpSync(join(src, f), join(dst, f), { recursive: true, verbatimSymlinks: true });
+      }
+    } else {
+      cpSync(src, dst, { recursive: true, verbatimSymlinks: true, filter: plain });
     }
-  } else {
-    cpSync(src, dst, { recursive: true, verbatimSymlinks: true });
+  } catch (e) {
+    rmSync(dst, { recursive: true, force: true });
+    die(`copying ${src} failed: ${e instanceof Error ? e.message : String(e)}`);
   }
   return dst;
 };
@@ -125,6 +144,7 @@ const runOrShell = (argv: string[], interactive: boolean) => {
   checkMemory(mem);
   ensureSmolvm();
   const cwd = process.cwd();
+  if (rw) refuseHome(cwd);
   const tree = rw ? cwd : copyTree(cwd);
   const args = ["machine", "run", "--image", image, "--mem", String(mem), "-v", `${tree}:/work`, "-w", "/work"];
   // A worktree's .git is a file pointing elsewhere; only a real .git folder can be mounted read-only.
