@@ -108,10 +108,10 @@ const SAFE_NETWORK_KEYS = ["allow_hosts", "allow_host_patterns", "allow_cidrs"];
 const REGISTRY_REF =
   /^(?:[a-z0-9][a-z0-9.-]*(?::\d+)?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::\w[\w.-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
 
-const runVm = (args: string[], tree: string, cleanup: boolean) => {
+// cleanup: the paths this run created (the copy, the checked Smolfile); never the folder of --rw.
+const runVm = (args: string[], cleanup: string[]) => {
   const r = spawnSync(SMOLVM, args, { stdio: "inherit" });
-  if (cleanup) rmSync(tree, { recursive: true, force: true });
-  rmSync(`${tree}.Smolfile`, { force: true });
+  for (const p of cleanup) rmSync(p, { recursive: true, force: true });
   process.exit(r.status ?? 1);
 };
 
@@ -146,7 +146,7 @@ const check = (dirArg?: string) => {
   const net = sf.net || sf.network?.allow_hosts?.length || sf.network?.allow_host_patterns?.length || sf.network?.allow_cidrs?.length;
   if (net) args.push("--block-private");
   console.error(`sandbox: ${root} (clean copy) in a microVM by its Smolfile`);
-  runVm(args, tree, true);
+  runVm(args, [tree, checked]);
 };
 
 const runOrShell = (argv: string[], interactive: boolean) => {
@@ -174,18 +174,19 @@ const runOrShell = (argv: string[], interactive: boolean) => {
   // could be pointed at a config the VM planted, which host git would then run: --rw refuses all of those.
   if (rw) {
     const top = join(cwd, ".git");
-    if (existsSync(top) && !lstatSync(top).isDirectory()) die("--rw where .git is a file or symlink (worktree, submodule) is refused; run without --rw");
-    const nested = sh("find", [cwd, "-mindepth", "2", "-name", "node_modules", "-prune", "-o", "-name", ".git", "-print", "-quit"], { capture: true });
+    const st = lstatSync(top, { throwIfNoEntry: false }); // lstat: a dangling symlink counts too
+    if (st && !st.isDirectory()) die("--rw where .git is a file or symlink (worktree, submodule) is refused; run without --rw");
+    const nested = sh("find", [cwd, "-mindepth", "2", "-name", ".git", "-print", "-quit"], { capture: true });
     if (nested.stdout.trim()) die(`--rw with a nested repo or submodule (${nested.stdout.trim()}) is refused; run without --rw`);
   }
   const tree = rw ? cwd : copyTree(cwd);
   const args = ["machine", "run", "--image", image, "--mem", String(mem), "-v", `${tree}:/work`, "-w", "/work"];
-  if (rw && existsSync(join(cwd, ".git"))) args.push("-v", `${join(cwd, ".git")}:/work/.git:ro`);
+  if (rw && lstatSync(join(cwd, ".git"), { throwIfNoEntry: false })) args.push("-v", `${join(cwd, ".git")}:/work/.git:ro`);
   for (const h of allow) args.push("--allow-host", h);
   if (net || allow.length) args.push("--block-private");
   if (interactive) args.push("-it", "--", ...(cmd.length ? cmd : ["/bin/sh"]));
   else args.push("--", ...cmd);
-  runVm(args, tree, !rw);
+  runVm(args, rw ? [] : [tree]);
 };
 
 const [sub, ...rest] = process.argv.slice(2);
