@@ -16,7 +16,7 @@
 // The copy lives in ~/.cache/sandbox and is deleted afterwards, so nothing the code writes reaches the host
 // unless --rw. Exit status: the command's. smolvm is installed on first use (pinned version, archive checksum verified).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, totalmem } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -105,10 +105,13 @@ type Smolfile = {
 // Only keys that cannot open the host: no volumes, [dev], [auth], [secrets], sockets, ports or private ranges.
 const SAFE_KEYS = ["image", "entrypoint", "cmd", "env", "workdir", "user", "cpus", "memory", "net", "storage", "overlay", "init", "network"];
 const SAFE_NETWORK_KEYS = ["allow_hosts", "allow_host_patterns", "allow_cidrs"];
+const REGISTRY_REF =
+  /^(?:[a-z0-9][a-z0-9.-]*(?::\d+)?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::\w[\w.-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
 
 const runVm = (args: string[], tree: string, cleanup: boolean) => {
   const r = spawnSync(SMOLVM, args, { stdio: "inherit" });
   if (cleanup) rmSync(tree, { recursive: true, force: true });
+  rmSync(`${tree}.Smolfile`, { force: true });
   process.exit(r.status ?? 1);
 };
 
@@ -117,19 +120,27 @@ const check = (dirArg?: string) => {
   const root = top.status === 0 ? top.stdout.trim() : resolve(dirArg ?? ".");
   const file = join(root, "Smolfile");
   if (!existsSync(file)) die(`${root} has no Smolfile; see ~/.work/karchi-skills/sandbox/SKILL.md for one`);
-  const raw = Bun.TOML.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  const text = readFileSync(file, "utf8");
+  const raw = Bun.TOML.parse(text) as Record<string, unknown>;
   // A project's check gets no host folders, keys, agent or private network: all it needs is in the copy or the image.
   const bad = [
     ...Object.keys(raw).filter((k) => !SAFE_KEYS.includes(k)),
     ...Object.keys((raw.network ?? {}) as object).filter((k) => !SAFE_NETWORK_KEYS.includes(k)).map((k) => `network.${k}`),
   ];
   if (bad.length) die(`a Smolfile for \`sandbox check\` may only use ${SAFE_KEYS.join(", ")}; not: ${bad.join(", ")}`);
+  // smolvm takes an image starting with / or . as a host folder (or archive) for the VM's root: registry names only.
+  if (raw.image !== undefined && (typeof raw.image !== "string" || !REGISTRY_REF.test(raw.image))) {
+    die(`Smolfile image must be a registry image such as oven/bun:1, not ${JSON.stringify(raw.image)}`);
+  }
   const sf = raw as Smolfile;
   const mem = sf.memory ?? defaultMem();
   checkMemory(mem);
   ensureSmolvm();
   const tree = copyTree(root);
-  const args = ["machine", "run", "-s", file, "-v", `${tree}:/work`, "-w", "/work"];
+  // smolvm reads the exact text checked above, from a file the VM never sees, not the project's file again.
+  const checked = `${tree}.Smolfile`;
+  writeFileSync(checked, text);
+  const args = ["machine", "run", "-s", checked, "-v", `${tree}:/work`, "-w", "/work"];
   if (!sf.memory) args.push("--mem", String(mem));
   // Plain network in smolvm reaches the tailnet and this machine's Tailscale ports; this closes them.
   const net = sf.net || sf.network?.allow_hosts?.length || sf.network?.allow_host_patterns?.length || sf.network?.allow_cidrs?.length;
@@ -159,9 +170,13 @@ const runOrShell = (argv: string[], interactive: boolean) => {
   ensureSmolvm();
   const cwd = process.cwd();
   if (rw) refuseHome(cwd);
-  // In a git worktree .git is a file naming the real git folder; the VM could point it at planted hooks.
-  if (rw && existsSync(join(cwd, ".git")) && !statSync(join(cwd, ".git")).isDirectory()) {
-    die("--rw in a git worktree is refused (its .git file could be rewritten); run without --rw");
+  // Only the top .git folder is mounted read-only. A .git file (worktree, submodule) or symlink, here or deeper,
+  // could be pointed at a config the VM planted, which host git would then run: --rw refuses all of those.
+  if (rw) {
+    const top = join(cwd, ".git");
+    if (existsSync(top) && !lstatSync(top).isDirectory()) die("--rw where .git is a file or symlink (worktree, submodule) is refused; run without --rw");
+    const nested = sh("find", [cwd, "-mindepth", "2", "-name", "node_modules", "-prune", "-o", "-name", ".git", "-print", "-quit"], { capture: true });
+    if (nested.stdout.trim()) die(`--rw with a nested repo or submodule (${nested.stdout.trim()}) is refused; run without --rw`);
   }
   const tree = rw ? cwd : copyTree(cwd);
   const args = ["machine", "run", "--image", image, "--mem", String(mem), "-v", `${tree}:/work`, "-w", "/work"];
