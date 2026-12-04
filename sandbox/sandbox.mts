@@ -70,7 +70,7 @@ const copyTree = (src: string) => {
   // Outside git nothing says what is secret: .env files stay out, as gitignore keeps them out of a repo's copy.
   const plain = (p: string) => {
     const st = lstatSync(p);
-    if (basename(p).startsWith(".env")) return false;
+    if (basename(p).toLowerCase().startsWith(".env")) return false;
     return st.isFile() || st.isDirectory() || st.isSymbolicLink();
   };
   const present = (p: string) => {
