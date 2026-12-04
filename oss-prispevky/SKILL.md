@@ -92,6 +92,9 @@ template links the ban in `pop-os/pop`). Known as of 2026-11-18 (recheck before 
 
 ### 3. Reproduce the bug in a desktop VM
 
+The project's install, build and tests outside a desktop run in `sandbox run` (skill `sandbox`), never on the host:
+it is someone else's code, and its install scripts would see our keys and the tailnet.
+
 Never on Karchi's live screen. The harness in `desktop-vm/` (from Atlas) boots QEMU/KVM VMs with a real Wayland
 desktop that nobody watches, driven by ssh and QMP input:
 

@@ -166,6 +166,8 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
   svojho portu z `ss -H -ltnp` po kontrole, že `/proc/<pid>/cwd` je tvoj.
 - `~/.t3/userdata` je Karchiho živá databáza T3. Čítať a kopírovať z nej smieš; nikdy do nej nezapisuj, nespúšťaj
   proti nej server a neupratuj ju.
+- Cudzí kód (naklonované cudzie repo, skript či nástroj z webu, balík na vyskúšanie) inštaluj a spúšťaj len cez
+  `sandbox run` (skill `sandbox`), nikdy priamo na stroji: jeho VM nevidí kľúče, T3, porty stroja ani tailnet.
 
 ## Testy
 
@@ -173,6 +175,7 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
   požiadanie.
 - Testuj skutočné správanie, nie zapojenie, ktoré len zrkadlí implementáciu. Test, ktorý potrebuje sleep alebo
   timeout, je zlý.
+- Projekt so `Smolfile` (Weft, Partsheet): pred pushom `sandbox check`, jeho úplná kontrola na tom, čo git pushne.
 
 ## Kód
 

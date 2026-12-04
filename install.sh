@@ -69,6 +69,8 @@ mkdir -p "$HOME/.local/bin" && ln -sfn "$R/weft/weft" "$HOME/.local/bin/weft"
 ln -sfn "$R/ucenie/ucenie" "$HOME/.local/bin/ucenie"
 # citacka: what the Orca screen reader says on a page or in a terminal (runs on e540 when Orca is not here).
 ln -sfn "$R/citacka/citacka" "$HOME/.local/bin/citacka"
+# sandbox: foreign code and a project's clean check in a throwaway microVM (see sandbox/SKILL.md).
+ln -sfn "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
 # stroj: is x270/asus/dell/e540 up, and if not, why (agents run it before saying a machine is asleep).
 ln -sfn "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
 # agy-limit: how much of the Antigravity limits is left (T3 no longer shows them).
