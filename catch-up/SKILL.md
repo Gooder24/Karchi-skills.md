@@ -11,7 +11,7 @@ the one shape of AGENTS.md „Koniec odpovede“, a repo without a remote or PR 
 ask before any push.
 
 A "catch up" request authorizes, in his own repos, closing this thread's own PRs/issues and rebasing and pushing
-this thread's work; anywhere, cleaning up task-started resources and settling on Drop. It does not authorize a
+this thread's work; anywhere, cleaning up and restarting resources this thread itself started (also on another machine, where he once sent it; nothing else there) and settling on Drop. It does not authorize a
 comment to someone else (a message to a real person) nor anything pushed or closed in an eSYST repo: those go to
 Karchi as a Nehotové row with the exact text or command („Áno od overovateľa“ in AGENTS.md). Never merge or close
 someone else's PR. Use `leaving-pr-comments` for every GitHub comment.
@@ -60,13 +60,14 @@ is a borderline call.
      uncommitted edits) and run focused checks for the touched area:
      - an open PR in his own repo is itself a fault there (AGENTS.md „GitHub“): land what is still wanted per
        skill `github` (onto `main`, or merged after green checks in a repo his machines use) and close the PR
-       with one sentence;
+       with one sentence and the commit that landed it;
      - a PR on his fork for someone else's project (not eSYST): rebase, verify intent with `git range-diff`;
        the push (`--force-with-lease` against the pre-rebase head SHA) follows skill `oss-prispevky`, which says
        when it needs Karchi's yes;
      - his own repo without a PR (the usual case): the thread's commits on `main`, `git pull --rebase`, plain push
        (skill `github`); never a force push to `main`;
-     - an eSYST repo: rebase locally, the push goes to Karchi as a Nehotové row;
+     - an eSYST repo: rebase locally, verify intent with `git range-diff`; the push goes to Karchi as a
+       Nehotové row;
      - no remote: leave the branch and dirty edits as they are.
    - A run the thread left going (service, timer, long job): check it still progresses and writes where it
      should; fix and restart it when it does not.
