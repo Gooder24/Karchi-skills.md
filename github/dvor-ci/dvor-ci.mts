@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 // dvor-ci: CI jobs of Karchi's repos run on whichever of e540, dell and asus has room, not always on asus.
 //
-//   dvor-ci          the dispatcher (user service dvor-ci on dell): every 15 s it looks for queued jobs with
+//   dvor-ci sluzba   the dispatcher (user service dvor-ci on dell): every 15 s it looks for queued jobs with
 //                    `runs-on: dvor` in REPOS and starts a one-job (JIT) runner for each on the least loaded machine
-//   dvor-ci stav     each machine's load, free memory, running jobs, and where the next job would go
+//   dvor-ci [stav]   each machine's load, free memory, running jobs, and where the next job would go
 //
 // A machine takes jobs once `github/dvor-ci/dvor-runner.sh <stroj>` has set it up. A job no machine has room for
 // waits in GitHub's queue until one does. A job from a fork's pull request never comes here: the workflows send it to
@@ -82,12 +82,32 @@ const queuedJobs = async (repo: string) => {
 const log = (msg: string) => console.log(msg);
 const started = new Map<number, { repo: string; runner: number; name: string; stroj: string; at: number }>(); // by job id
 
-// Takes a runner away on GitHub and stops its unit on the machine. False when GitHub refused, so it is tried again.
-const zrus = async (repo: string, runner: number, name: string, stroj: string) => {
-  const r = await gh(`${repo}/actions/runners/${runner}`, { method: "DELETE" });
-  if (r.status !== 204 && r.status !== 404) return log(`${repo}: runner ${name} sa nedal odstrániť (${r.status})`), false;
-  sh(stroj, `sudo systemctl stop dvor-ci-${name}.service 2>/dev/null; true`);
-  return true;
+// Takes a runner away on GitHub and stops its unit on the machine. What fails (GitHub refuses, the machine does not
+// answer) waits in `zrusit` and is tried again every tick.
+type Zrus = { repo: string; runner: number; name: string; stroj: string };
+const zrusit = new Map<string, Zrus>(); // by runner name
+const zrus = async (x: Zrus) => {
+  const r = await gh(`${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" });
+  const unit = `dvor-ci-${x.name}.service`;
+  const ok = (r.status === 204 || r.status === 404) && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
+  if (ok) zrusit.delete(x.name);
+  else if (!zrusit.has(x.name)) zrusit.set(x.name, x), log(`${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${r.status}), skúsim znova`);
+  return ok;
+};
+
+// Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new
+// ones. Per repo until GitHub lists its runners once.
+const zostatky = new Set<string>(REPOS);
+const zrusZostatky = async () => {
+  for (const repo of zostatky) {
+    const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`${repo}/actions/runners?per_page=100`, { fresh: true });
+    if (r.status !== 200) continue;
+    zostatky.delete(repo);
+    for (const x of r.body.runners) {
+      const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
+      if (stroj && !x.busy && (await zrus({ repo, runner: x.id, name: x.name, stroj }))) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
+    }
+  }
 };
 
 const start = async (repo: string, job: Job, s: Stav) => {
@@ -99,7 +119,7 @@ const start = async (repo: string, job: Job, s: Stav) => {
   if (jit.status !== 201) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
   const r = sh(s.stroj, `sudo ${JOB} ${name}`, jit.body.encoded_jit_config);
   if (!r.ok) {
-    await zrus(repo, jit.body.runner.id, name, s.stroj);
+    await zrus({ repo, runner: jit.body.runner.id, name, stroj: s.stroj });
     s.pripraveny = false;
     return log(`${repo} „${job.name}“: ${s.stroj} runner nespustil: ${r.err || r.out}`);
   }
@@ -115,7 +135,7 @@ const uprac = async () => {
     if (Date.now() - x.at < 60_000) continue;
     const r = await gh<{ busy: boolean }>(`${x.repo}/actions/runners/${x.runner}`, { fresh: true });
     if (r.status === 404) started.delete(id);
-    else if (r.status === 200 && !r.body.busy && Date.now() - x.at > IDLE_MS && (await zrus(x.repo, x.runner, x.name, x.stroj))) {
+    else if (r.status === 200 && !r.body.busy && Date.now() - x.at > IDLE_MS && (await zrus(x))) {
       started.delete(id);
       log(`${x.repo}: runner na ${x.stroj} za 10 min nevzal úlohu, odstránený`);
     }
@@ -124,6 +144,8 @@ const uprac = async () => {
 
 let waiting = "";
 const tick = async () => {
+  await zrusZostatky();
+  for (const x of [...zrusit.values()]) await zrus(x);
   let s: Stav[] | undefined;
   for (const repo of REPOS) {
     for (const job of await queuedJobs(repo)) {
@@ -138,24 +160,16 @@ const tick = async () => {
   await uprac();
 };
 
-if (process.argv[2] === "stav") {
+if (!process.argv[2] || process.argv[2] === "stav") {
   const s = stavy();
   for (const x of s) console.log(`${x.stroj}: load ${x.load}/${x.vlakna}, ${x.volneMB} MB voľných, úlohy ${x.joby}/${x.max} – ${preco(x)}`);
   console.log(`ďalšia úloha pôjde na: ${vyber(s) ?? "nikam, počká vo fronte GitHubu"}`);
-} else if (process.argv[2]) {
-  console.error("použitie: dvor-ci [stav]");
+} else if (process.argv[2] !== "sluzba") {
+  console.error("použitie: dvor-ci [stav] | dvor-ci sluzba (dispečer, beží ako dvor-ci.service na delli)");
   process.exit(2);
 } else {
   if (!token) throw new Error("gh nie je prihlásený (gh auth token)");
   log(`dvor-ci: ${REPOS.join(", ")} → ${STROJE.map((x) => x.stroj).join(", ")}`);
-  // Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new ones.
-  for (const repo of REPOS) {
-    const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`${repo}/actions/runners?per_page=100`, { fresh: true });
-    for (const x of r.status === 200 ? r.body.runners : []) {
-      const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
-      if (stroj && !x.busy && (await zrus(repo, x.id, x.name, stroj))) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
-    }
-  }
   for (;;) {
     await tick().catch((e: unknown) => log(`chyba: ${e instanceof Error ? e.message : String(e)}`));
     await Bun.sleep(15_000);
