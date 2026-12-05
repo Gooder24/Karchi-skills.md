@@ -71,7 +71,7 @@ ln -sfn "$R/ucenie/ucenie" "$HOME/.local/bin/ucenie"
 ln -sfn "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 # sandbox: foreign code and a project's clean check in a throwaway microVM (see sandbox/SKILL.md).
 ln -sfn "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
-# stroj: is x270/asus/dell/e540 up, and if not, why (agents run it before saying a machine is asleep).
+# stroj: is x270/asus/dell/e540/hp up, and if not, why (agents run it before saying a machine is asleep).
 ln -sfn "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
 # agy-limit: how much of the Antigravity limits is left (T3 no longer shows them).
 ln -sfn "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"

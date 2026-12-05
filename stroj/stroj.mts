@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // stroj: is a machine of Karchi's up, and if not, why. Agents ask this before calling a machine asleep or offline.
 //
-//   stroj [x270|asus|dell|e540]...     (no argument: all four)
+//   stroj [x270|asus|dell|e540|hp]...  (no argument: all five)
 //
 // One line per machine. A single ssh timeout is not proof: a Tailscale path that sat idle can take tens of
 // seconds to come back, so stroj first wakes it with `tailscale ping`, then tries ssh twice.
@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
 
-const MACHINES = { x270: "100.96.23.116", asus: "100.110.180.15", dell: "100.75.99.86", e540: "100.86.221.66" } as const;
+const MACHINES = { x270: "100.96.23.116", asus: "100.110.180.15", dell: "100.75.99.86", e540: "100.86.221.66", hp: "100.76.154.64" } as const;
 type Alias = keyof typeof MACHINES;
 const isAlias = (a: string): a is Alias => a in MACHINES;
 
@@ -33,7 +33,7 @@ const ago = (iso: string) => {
 };
 
 const check = (alias: Alias, all: Peer[]) => {
-  if (hostname().startsWith({ x270: "karchi", asus: "asus", dell: "dell", e540: "thinkpad-e540" }[alias])) return `${alias}: online (toto je on)`;
+  if (hostname().startsWith({ x270: "karchi", asus: "asus", dell: "dell", e540: "thinkpad-e540", hp: "hp-620" }[alias])) return `${alias}: online (toto je on)`;
   const ip = MACHINES[alias];
   const peer = all.find((p) => p.TailscaleIPs?.includes(ip));
   const ping = run("tailscale", ["ping", "-c", "3", "--timeout", "5s", ip], 25_000);

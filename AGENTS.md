@@ -15,12 +15,13 @@ Karchi ti píše cez T3 Code. Každý stroj nižšie je samostatný T3 environme
 | `asus` | ASUS Vivobook X1504V, 10 jadier / 12 vlákien, 15 GB | `asus-vivobook-x1504v@100.110.180.15` | headless Debian 13, ťažké buildy |
 | `dell` | Dell Latitude E5440, 2 jadrá / 4 vlákna, 3,7 GB | `dell-latitude-e5440@100.75.99.86` | headless Debian 13, repo KarchiOS |
 | `e540` | ThinkPad E540, 2 jadrá / 4 vlákna, 3,7 GB | `thinkpad-e540@100.86.221.66` | headless Debian 13 |
+| `hp` | HP 620, 2 jadrá, 1,9 GB, bez batérie | `hp-620@100.76.154.64` | headless Debian 13 bez T3: hosting webov (sekcia Hosting) |
 | `rodinnypcl` | rodinný PC, Windows 10 | `lupta@100.89.80.45` | len SSH ako `vps` (Karchi, 2026-11-30): bez T3 (úloha „T3 Code server“ v Plánovači úloh je vypnutá), SSH len kľúčom z asusu a x270; firewall pravidlo „Karchi: z Tailscale len SSH“ blokuje z tailnetu všetky ostatné porty Windowsu (otvorený ostáva len Taildrop samotného Tailscale) |
 | `vps` | VPS „Hermes“, 4 vCPU, 7,8 GB | `root@81.2.239.39` | Ubuntu 24.04, ostrý SPOTREX a služby eSYST; agent len pri probléme so stránkou (sekcia SPOTREX) |
 
-Prvé štyri a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` (`rodinnypcl` cez OpenSSH len z asusu a x270, Tailscale SSH na Windowse nie je). `vps` dosiahneš z `x270` a z `asus` (kľúč `~/.ssh/id_ed25519_vps`). Na inom stroji konaj iba na Karchiho pokyn; keď neodpovedá, povedz to. Či je stroj hore, zisti príkazom `stroj <alias>` (bez aliasu všetky štyri): jeden timeout `ssh` nie je dôkaz, že spí (23. 11. bol x270 hore, len sa cesta Tailscale prebúdzala). „Spí“, „offline“ či „nedostupný“ píš len podľa jeho výstupu.
+Prvé štyri, `hp` a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` (`rodinnypcl` cez OpenSSH len z asusu a x270, Tailscale SSH na Windowse nie je). `vps` dosiahneš z `x270` a z `asus` (kľúč `~/.ssh/id_ed25519_vps`). Na inom stroji konaj iba na Karchiho pokyn; keď neodpovedá, povedz to. Či je stroj hore, zisti príkazom `stroj <alias>` (bez aliasu všetkých päť): jeden timeout `ssh` nie je dôkaz, že spí (23. 11. bol x270 hore, len sa cesta Tailscale prebúdzala). „Spí“, „offline“ či „nedostupný“ píš len podľa jeho výstupu.
 
-„Na všetky stroje“ (nástroj, prihlásenie, nastavenie) znamená `asus`, `x270`, `dell` a `e540` (Karchi, 2026-11-23). `rodinnypcl` ostáva bokom, Karchi ho potrebuje len keď nastane problém; `vps` je ostrá stránka. Na tieto dva len na jeho výslovný pokyn. Budúci `hp` bude ako ony: bez T3, len SSH kľúčom z asusu a x270.
+„Na všetky stroje“ (nástroj, prihlásenie, nastavenie) znamená `asus`, `x270`, `dell` a `e540` (Karchi, 2026-11-23). `rodinnypcl` ostáva bokom, Karchi ho potrebuje len keď nastane problém; `vps` je ostrá stránka. Na tieto dva len na jeho výslovný pokyn. `hp` je bez T3 a nepatrí medzi „všetky stroje“; agent naň ide len kvôli webom, ktoré hostí.
 
 Antigravity (Karchi, 2026-11-23): len modely Gemini 4 Neon, Gemini 4 Hydrogen a Orchestrator (Neon). T3 ho na
 každom stroji spúšťa cez `~/.work/karchi-skills/antigravity/bin/agy` (agy-guard), ktorý iné modely skryje aj odmietne;
@@ -35,6 +36,16 @@ podmienok, za ktoré hrozí trvalé zablokovanie; ručné prepínanie medzi vlas
 # SPOTREX (Karchi, 2026-11-16)
 
 SPOTREX (eSYST, `e-SYST/spotrex`) sa vyvíja na asuse: T3 projekt „SPOTREX“ v `~/projects/spotrex`. Nové SPOTREX vlákno zakladaj tam (`environmentId` asusu). Na `vps` beží len ostrá stránka: agent tam ide (`ssh vps` z x270 alebo asusu) iba keď stránka nefunguje alebo na Karchiho výslovný pokyn (napr. nasadenie), a len do `/srv/spotrex`. Odpočty zo staníc CRS 40 sťahuje raz denne priamo cez VPN kontajner `spotrex-zber` na VPS (`compose.zber.yaml`, `rozhodnutia/0024`); časovač `spotrex-posta.timer` na asuse, ktorý ich nosil z Outlooku, je od 24. 11. vypnutý.
+
+# Hosting (Karchi, 2026-12-05)
+
+Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Cloudflare `dell-spevnik` (systémová
+`cloudflared`, smerovanie v Cloudflare, token na úpravu v `~/.config/cloudflare/api-token` na delli) a za ním
+spevník `dvoriste.xyz`, `beta`, `import` (Apache + MariaDB, `/srv/spevnik*`), `partsheet` a `parodie` (Node,
+`~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a `esyst-social` (Docker,
+`~/projects/esyst-social-brightbean`). `rerun` ostáva na asuse s Weftom. Vývoj ostáva tam, kde bol (spevník a
+Partsheet na delli, SPOTREX demo na asuse); nasadenie je `rsync` na `hp` a reštart služby tam. Ťažké výpočty
+(demucs, Whisper, modely) na `hp` nedávaj, má 1,9 GB; `spevnik-audio` pre import ostáva na asuse.
 
 # Weft (Karchi, 2026-11-20 a 2026-11-25)
 
