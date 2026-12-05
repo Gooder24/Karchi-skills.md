@@ -41,7 +41,8 @@ is a borderline call.
 3. **Clean up:** Stop task-started processes and resources (dev servers, watchers, tunnels, `systemd-run` units,
    temp databases/branches) strictly by recorded handle (unit name, task ID, PID after checking its command line,
    DB/branch name), never by port, process name or pattern (`pkill -f` is forbidden). Leave shared data, unhandled
-   items and his dirty worktree files untouched and note them. In T3 Code, call `unwatch_pull_request` if watching.
+   items and his dirty worktree files untouched and note them. Deleting data that is not a throwaway the thread
+   made for itself (a scratch copy, a test database) is irreversible and goes to Karchi as a Nehotové row. In T3 Code, call `unwatch_pull_request` if watching.
 4. **Settle:** In T3 Code, if every close succeeded and nothing waits for Karchi, call `t3_thread_organize` with
    `settle` as the last tool call, then a brief receipt in the AGENTS.md „Koniec odpovede“ shape. Not a thread
    another thread launched for him to go through himself (AGENTS.md „Nové vlákno“): leave that one unsettled and
@@ -57,8 +58,11 @@ is a borderline call.
      credible rewrite into Nehotové.
    - Otherwise bring the work onto the freshly fetched base (a disposable worktree if the active one has his
      uncommitted edits) and run focused checks for the touched area:
-     - a PR branch: rebase, verify intent with `git range-diff`, push with `--force-with-lease` against the
-       pre-rebase head SHA;
+     - an open PR in his own repo is itself a fault there (AGENTS.md „GitHub“): land what is still wanted per
+       skill `github` (onto `main`, or merged after green checks in a repo his machines use) and close the PR
+       with one sentence;
+     - a PR branch elsewhere (his fork for someone else's project, skill `oss-prispevky`): rebase, verify intent
+       with `git range-diff`, push with `--force-with-lease` against the pre-rebase head SHA;
      - his own repo without a PR (the usual case): the thread's commits on `main`, `git pull --rebase`, plain push
        (skill `github`); never a force push to `main`;
      - an eSYST repo: rebase locally, the push goes to Karchi as a Nehotové row;
@@ -68,5 +72,5 @@ is a borderline call.
 2. **Answer:** leave the thread unsettled and answer in the AGENTS.md „Koniec odpovede“ shape, readable in
    15 seconds, no commit log or diff play-by-play: the first sentence says what this is, why it still matters and
    where it is; Hotové with evidence (PR link, live CI and review state, numbers, verdict); Nehotové as the
-   AGENTS.md table with every thing someone still does, the recommended next step first; Od teba only for his
-   decisions; `Overenie:` last (`netreba` when the catch up changed nothing).
+   AGENTS.md table with every thing someone still does, the recommended next step first; Od teba for every
+   step or decision only he can make (a login, a password, his eye, his yes); `Overenie:` last (`netreba` when the catch up changed nothing).
