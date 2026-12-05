@@ -213,6 +213,16 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now t3-links.timer && echo "ok t3-links.timer"
   fi
 fi
+# dvor-ci: len na delli rozdeľuje CI úlohy (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
+if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
+  ln -sfn "$R/github/dvor-ci/dvor-ci.mts" "$HOME/.local/bin/dvor-ci"
+  if ! cmp -s "$R/github/dvor-ci/dvor-ci.service" "$HOME/.config/systemd/user/dvor-ci.service" ||
+     ! systemctl --user is-enabled -q dvor-ci.service 2>/dev/null; then
+    cp "$R/github/dvor-ci/dvor-ci.service" "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now dvor-ci.service && echo "ok dvor-ci.service"
+  fi
+fi
 # vykaz: výkaz práce pre eSYST z T3 vlákien a okien Outlook/Teams; súbory a okná sú na x270, inde len príkaz cez ssh.
 ln -sfn "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
 if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then

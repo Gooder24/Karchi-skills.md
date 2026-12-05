@@ -40,17 +40,24 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   exists. Exit 0 merged, 1 not merged (CI red, conflict, timeout), 2 refused.
 - Both refuse the eSYST work repos until Karchi says yes in the thread; then add `--yes-work`.
 
-## CI runs on asus (Karchi, 2026-11-20)
+## CI runs on Karchi's machines (Karchi, 2026-11-20 and 2026-12-05)
 
-- Every job of Karchi's personal repos runs on asus, not on GitHub's minutes: `runs-on` is
-  `${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'asus' }}`,
-  so only a pull request from a fork (someone else's code) goes to GitHub's machines. A new workflow
-  gets this line; a step that needs `sudo` gets `if: runner.environment == 'github-hosted'` and its
-  packages are installed on asus once by hand.
-- A repo with CI gets its runner with `github/asus-runner.sh <repo>` (from any machine; `--remove`
-  takes it away). It runs as the user `github-ci`, which has no Docker and so no way to root: a job on
-  asus cannot use `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The
-  runner's hook `reject-forks.sh` fails a fork's job even when its workflow asks for asus.
+- Every job of Karchi's personal repos runs on his machines, not on GitHub's minutes, and only a pull
+  request from a fork (someone else's code) goes to GitHub's machines. A step that needs `sudo` gets
+  `if: runner.environment == 'github-hosted'` and its packages are installed on the machines once by hand.
+- `runs-on: dvor` sends a job to the least loaded of e540, dell and asus:
+  `${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'dvor' }}`.
+  The service `dvor-ci` on dell (`github/dvor-ci/dvor-ci.mts`) starts a one-job runner for each queued job on the
+  machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two); with no room the job
+  waits in GitHub's queue. A repo moves to it by this `runs-on` and its name in `REPOS` in `dvor-ci.mts`; Karchi-skills.md
+  and weft are there. `dvor-ci stav` shows each machine and where the next job goes, `journalctl --user -u dvor-ci`
+  on dell where each one went. A machine takes jobs after `github/dvor-ci/dvor-runner.sh <stroj>` (`--remove` takes it
+  away; run it again when GitHub asks for a newer runner).
+- Other repos still use `'asus'` in that line and a runner of their own from `github/asus-runner.sh <repo>` (from any
+  machine; `--remove` takes it away).
+- Both kinds run as the user `github-ci`, which has no Docker and so no way to root: such a job cannot use
+  `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The runner's hook
+  `reject-forks.sh` fails a fork's job even when its workflow asks for these machines.
 - Jobs that need another OS (kalendarix `release.yml`: Windows, macOS) stay on GitHub. The eSYST repos
   spotrex and eSYSTAK have their own runners on asus from before, as `github-runner`, which is in the
   docker group because their tests run in Docker.
