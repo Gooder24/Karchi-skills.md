@@ -45,7 +45,8 @@ spevník `dvoriste.xyz`, `beta`, `import` (Apache + MariaDB, `/srv/spevnik*`), `
 `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a `esyst-social` (Docker,
 `~/projects/esyst-social-brightbean`). `rerun` ostáva na asuse s Weftom. Vývoj ostáva tam, kde bol (spevník a
 Partsheet na delli, SPOTREX demo na asuse); nasadenie je `rsync` na `hp` a reštart služby tam. Ťažké výpočty
-(demucs, Whisper, modely) na `hp` nedávaj, má 1,9 GB; `spevnik-audio` pre import ostáva na asuse.
+(demucs, Whisper, modely) na `hp` nedávaj, má 1,9 GB; `spevnik-audio` pre import ostáva na asuse. Živé dáta webov
+zálohuje každú noc `zaloha-weby` na hp do asus `~/zaloha/hp-weby/<dátum>/` (14 dní, postup obnovy v `README.txt`).
 
 # Weft (Karchi, 2026-11-20 a 2026-11-25)
 

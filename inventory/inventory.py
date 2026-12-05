@@ -92,6 +92,7 @@ KNOWN = {
     ("hp", "partsheet-demo"): ("nie", "", "", "partsheet.dvoriste.xyz"),
     ("hp", "partsheet-sync"): ("nie", "", "", "Partsheet: piesne zo spevnik.mustangy.sk"),
     ("hp", "dvoriste-parodie"): ("nie", "", "", "parodie.dvoriste.xyz"),
+    ("hp", "zaloha-weby"): ("nie", "", "", "nočná záloha dát webov na asus ~/zaloha/hp-weby"),
     ("hp", "spotrex-demo"): ("nie", "", "", "SPOTREX: rozúčtovanie nanečisto, spotrex.dvoriste.xyz"),
     ("x270", "t3-limit-watcher"): ("spúšťa", CLAUDE, "", "po resete 5h limitu pošle prerušeným vláknam „Continue“"),
     ("x270", "t3-limit-report"): ("nie", "", "", "jednorazová správa zo 14. 10."),
