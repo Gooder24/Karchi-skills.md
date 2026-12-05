@@ -71,6 +71,8 @@ name=\$1
 case \$name in dvor-*) ;; *) echo "dvor-job: bad name" >&2; exit 2 ;; esac
 case \$name in *[!a-z0-9-]*) echo "dvor-job: bad name" >&2; exit 2 ;; esac
 dir=$base/jobs/\$name
+# A runner of that name still running (or its folder) is left alone: only a fresh launch cleans up after itself.
+if [ -e "\$dir" ] || systemctl is-active -q "dvor-ci-\$name"; then echo "dvor-job: \$name already exists" >&2; exit 1; fi
 trap 'rm -rf "\$dir"' EXIT
 runuser -u $user -- cp -a $base/runner "\$dir"
 runuser -u $user -- sh -c 'umask 077; cat > "\$1/.jit"' sh "\$dir"

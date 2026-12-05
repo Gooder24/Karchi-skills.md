@@ -3,7 +3,7 @@ Description=dvor-ci: CI úlohy (runs-on: dvor) na najvoľnejší z e540, dell, a
 After=network-online.target
 
 [Service]
-ExecStart=%h/.work/karchi-skills/github/dvor-ci/dvor-ci.mts
+ExecStart=%h/.work/karchi-skills/github/dvor-ci/dvor-ci.mts sluzba
 Environment=PATH=%h/.local/bin:%h/.bun/bin:%h/.local/share/vite-plus/bin:%h/.local/share/vite-plus/fallback-bin:/usr/local/bin:/usr/bin:/bin
 Restart=always
 RestartSec=30
