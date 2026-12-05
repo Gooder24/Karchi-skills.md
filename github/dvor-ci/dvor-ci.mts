@@ -85,18 +85,18 @@ const started = new Map<number, { repo: string; runner: number; name: string; st
 // Takes a runner away on GitHub and stops its unit on the machine. What fails (GitHub refuses, the machine does not
 // answer) waits in `zrusit` and is tried again every tick.
 type Zrus = { repo: string; runner: number; name: string; stroj: string };
-const zrusit = new Map<string, Zrus>(); // by runner name
+const zrusit = new Map<number, Zrus>(); // by runner id
 const zrus = async (x: Zrus) => {
-  const r = await gh(`${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" });
+  const status = await gh(`${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" }).then((r) => r.status, () => 0);
   const unit = `dvor-ci-${x.name}.service`;
-  const ok = (r.status === 204 || r.status === 404) && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
-  if (ok) zrusit.delete(x.name);
-  else if (!zrusit.has(x.name)) zrusit.set(x.name, x), log(`${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${r.status}), skúsim znova`);
+  const ok = (status === 204 || status === 404) && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
+  if (ok) zrusit.delete(x.runner);
+  else if (!zrusit.has(x.runner)) zrusit.set(x.runner, x), log(`${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${status}), skúsim znova`);
   return ok;
 };
 
 // Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new
-// ones. Per repo until GitHub lists its runners once.
+// ones. Per repo until GitHub lists its runners once; no runner is started before that, so the sweep never meets its own.
 const zostatky = new Set<string>(REPOS);
 const zrusZostatky = async () => {
   for (const repo of zostatky) {
@@ -111,7 +111,8 @@ const zrusZostatky = async () => {
 };
 
 const start = async (repo: string, job: Job, s: Stav) => {
-  const name = `dvor-${s.stroj}-${job.id}`;
+  // Unique per launch, so a relaunch of the same job never shares a unit or folder with a runner still being cleaned up.
+  const name = `dvor-${s.stroj}-${job.id}-${Date.now().toString(36)}`;
   const jit = await gh<Jit>(`${repo}/actions/runners/generate-jitconfig`, {
     method: "POST",
     body: { name, runner_group_id: 1, labels: [LABEL, `dvor-${s.stroj}`], work_folder: "_work" },
@@ -145,6 +146,7 @@ const uprac = async () => {
 let waiting = "";
 const tick = async () => {
   await zrusZostatky();
+  if (zostatky.size) return;
   for (const x of [...zrusit.values()]) await zrus(x);
   let s: Stav[] | undefined;
   for (const repo of REPOS) {
