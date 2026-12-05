@@ -46,7 +46,7 @@ is a borderline call.
    items and his dirty worktree files untouched and note them. Deleting data that is not a throwaway the thread
    made for itself (a scratch copy, a test database) is irreversible and goes to Karchi as a Nehotové row. In T3 Code, call `unwatch_pull_request` if watching.
 4. **Settle:** In T3 Code, if every close succeeded and nothing waits for Karchi, call `t3_thread_organize` with
-   `settle` as the last tool call, then a brief receipt in the AGENTS.md „Koniec odpovede“ shape. Not a thread
+   `settle` as the last tool call, after `overenie/verify.sh` gave its verdict on what the drop changed, then a brief receipt in the AGENTS.md „Koniec odpovede“ shape. Not a thread
    another thread launched for him to go through himself (AGENTS.md „Nové vlákno“): leave that one unsettled and
    say so. On any failure, report the blocker and leave the thread unsettled.
 
@@ -63,8 +63,9 @@ is a borderline call.
      - an open PR in his own repo is itself a fault there (AGENTS.md „GitHub“): land what is still wanted per
        skill `github` (onto `main`, or merged after green checks in a repo his machines use) and close the PR
        with one sentence and the commit that landed it;
-     - a PR on his fork for someone else's project (not eSYST): rebase, verify intent with `git range-diff`;
-       the push (`--force-with-lease` against the pre-rebase head SHA) follows skill `oss-prispevky`, which says
+     - a PR on his fork for someone else's project (not eSYST): rebase only when that project's rules and skills
+       `github` and `oss-prispevky` allow it (T3 Code: only with `needs-rebase`, never on `takeover:in-progress`),
+       verify intent with `git range-diff`; the push (`--force-with-lease` against the pre-rebase head SHA) follows skill `oss-prispevky`, which says
        when it needs Karchi's yes;
      - his own repo without a PR (the usual case): the thread's commits on `main`, `git pull --rebase`, verify
        intent with `git range-diff` against the pre-rebase head, plain push (skill `github`); never a force push
