@@ -54,6 +54,7 @@ const gh = async <T,>(path: string, init: { method?: string; body?: unknown; fre
     method: init.method ?? "GET",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(hit ? { "If-None-Match": hit.etag } : {}) },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: AbortSignal.timeout(30_000), // a request that hangs would stop every repo's round
   }).catch(() => undefined);
   if (!res) return { status: 0, body: undefined as T };
   if (res.status === 304 && hit) return { status: 200, body: hit.body as T };
