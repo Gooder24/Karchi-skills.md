@@ -42,7 +42,8 @@ const stav = (stroj: string, max: number): Stav => {
 };
 const stavy = () => STROJE.map(({ stroj, max }) => stav(stroj, max));
 
-// GitHub REST with ETags: an unchanged list answers 304, which does not count against the hourly limit.
+// GitHub REST with ETags: an unchanged list answers 304, which does not count against the hourly limit. A request
+// that fails on the way (no network, cut body) is status 0 or no body, so one repo's outage holds back only its own work.
 const token = spawnSync("gh", ["auth", "token"], { encoding: "utf8" }).stdout.trim();
 const cache = new Map<string, { etag: string; body: unknown }>();
 const gh = async <T,>(path: string, init: { method?: string; body?: unknown; fresh?: boolean } = {}): Promise<{ status: number; body: T }> => {
@@ -53,11 +54,12 @@ const gh = async <T,>(path: string, init: { method?: string; body?: unknown; fre
     method: init.method ?? "GET",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(hit ? { "If-None-Match": hit.etag } : {}) },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  }).catch(() => undefined);
+  if (!res) return { status: 0, body: undefined as T };
   if (res.status === 304 && hit) return { status: 200, body: hit.body as T };
   const body = (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as T;
   const etag = res.headers.get("etag");
-  if (cached && etag && res.ok) cache.set(url, { etag, body });
+  if (cached && etag && res.ok && body !== undefined) cache.set(url, { etag, body });
   return { status: res.status, body };
 };
 
@@ -69,12 +71,12 @@ const queuedJobs = async (repo: string) => {
   const runs: Run[] = [];
   for (const status of ["queued", "in_progress"]) {
     const r = await gh<{ workflow_runs: Run[] }>(`${repo}/actions/runs?status=${status}&per_page=50`);
-    if (r.status === 200) runs.push(...r.body.workflow_runs);
+    if (r.status === 200) runs.push(...(r.body?.workflow_runs ?? []));
   }
   const jobs: Job[] = [];
   for (const run of runs.filter((r) => r.head_repository?.full_name === `${OWNER}/${repo}`)) {
     const r = await gh<{ jobs: Job[] }>(`${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-    if (r.status === 200) jobs.push(...r.body.jobs.filter((j) => j.status === "queued" && j.labels.includes(LABEL)));
+    if (r.status === 200) jobs.push(...(r.body?.jobs ?? []).filter((j) => j.status === "queued" && j.labels.includes(LABEL)));
   }
   return jobs;
 };
@@ -117,7 +119,7 @@ const start = async (repo: string, job: Job, s: Stav) => {
     method: "POST",
     body: { name, runner_group_id: 1, labels: [LABEL, `dvor-${s.stroj}`], work_folder: "_work" },
   });
-  if (jit.status !== 201) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
+  if (jit.status !== 201 || !jit.body?.encoded_jit_config) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
   const r = sh(s.stroj, `sudo ${JOB} ${name}`, jit.body.encoded_jit_config);
   if (!r.ok) {
     await zrus({ repo, runner: jit.body.runner.id, name, stroj: s.stroj });
@@ -136,7 +138,7 @@ const uprac = async () => {
     if (Date.now() - x.at < 60_000) continue;
     const r = await gh<{ busy: boolean }>(`${x.repo}/actions/runners/${x.runner}`, { fresh: true });
     if (r.status === 404) started.delete(id);
-    else if (r.status === 200 && !r.body.busy && Date.now() - x.at > IDLE_MS && (await zrus(x))) {
+    else if (r.status === 200 && r.body?.busy === false && Date.now() - x.at > IDLE_MS && (await zrus(x))) {
       started.delete(id);
       log(`${x.repo}: runner na ${x.stroj} za 10 min nevzal úlohu, odstránený`);
     }
