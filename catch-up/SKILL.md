@@ -61,8 +61,9 @@ is a borderline call.
      - an open PR in his own repo is itself a fault there (AGENTS.md „GitHub“): land what is still wanted per
        skill `github` (onto `main`, or merged after green checks in a repo his machines use) and close the PR
        with one sentence;
-     - a PR branch elsewhere (his fork for someone else's project, skill `oss-prispevky`): rebase, verify intent
-       with `git range-diff`, push with `--force-with-lease` against the pre-rebase head SHA;
+     - a PR on his fork for someone else's project (not eSYST): rebase, verify intent with `git range-diff`;
+       the push (`--force-with-lease` against the pre-rebase head SHA) follows skill `oss-prispevky`, which says
+       when it needs Karchi's yes;
      - his own repo without a PR (the usual case): the thread's commits on `main`, `git pull --rebase`, plain push
        (skill `github`); never a force push to `main`;
      - an eSYST repo: rebase locally, the push goes to Karchi as a Nehotové row;
