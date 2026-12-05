@@ -10,10 +10,11 @@ From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapte
 the one shape of AGENTS.md „Koniec odpovede“, a repo without a remote or PR skips the GitHub steps, eSYST repos
 ask before any push.
 
-A "catch up" request authorizes closing this thread's own PRs/issues, posting the teammate handoff comment,
-rebasing this thread's own branch with `--force-with-lease` (not in eSYST repos: ask first), cleaning up
-task-started resources, and settling on Drop. Never merge or close someone else's PR. Use `leaving-pr-comments`
-for every GitHub comment.
+A "catch up" request authorizes, in his own repos, closing this thread's own PRs/issues and rebasing and pushing
+this thread's work; anywhere, cleaning up task-started resources and settling on Drop. It does not authorize a
+comment to someone else (a message to a real person) nor anything pushed or closed in an eSYST repo: those go to
+Karchi as a Nehotové row with the exact text or command („Áno od overovateľa“ in AGENTS.md). Never merge or close
+someone else's PR. Use `leaving-pr-comments` for every GitHub comment.
 
 ## 1. Check if the work is still needed
 
@@ -32,16 +33,19 @@ is a borderline call.
 
 ## 2A. DROP — close, notify, clean up, settle
 
-1. **Close:** Close this thread's open PR(s) and obsolete issues we opened, with a one-line reason. If closing in
-   favor of someone's *open* PR, leave the shared issue open for their PR to close.
-2. **Notify:** If closed in favor of someone's open PR, comment on their PR saying ours (link it) was closed in
-   favor of theirs and asking them to tell Karchi directly if theirs won't merge.
+1. **Close:** Close this thread's open PR(s) and obsolete issues we opened in his own repos, with a one-line
+   reason. If closing in favor of someone's *open* PR, leave the shared issue open for their PR to close.
+2. **Notify:** If closed in favor of someone's open PR, write the comment for their PR saying ours (link it) was
+   closed in favor of theirs and asking them to tell Karchi directly if theirs won't merge; it goes to Karchi as a
+   Nehotové row with its text, not posted.
 3. **Clean up:** Stop task-started processes and resources (dev servers, watchers, tunnels, `systemd-run` units,
    temp databases/branches) strictly by recorded handle (unit name, task ID, PID after checking its command line,
    DB/branch name), never by port, process name or pattern (`pkill -f` is forbidden). Leave shared data, unhandled
    items and his dirty worktree files untouched and note them. In T3 Code, call `unwatch_pull_request` if watching.
-4. **Settle:** If every close and comment succeeded, call `t3_thread_organize` with `settle` as the last tool call,
-   then a brief receipt. On any failure, report the blocker and leave the thread unsettled.
+4. **Settle:** In T3 Code, if every close succeeded and nothing waits for Karchi, call `t3_thread_organize` with
+   `settle` as the last tool call, then a brief receipt in the AGENTS.md „Koniec odpovede“ shape. Not a thread
+   another thread launched for him to go through himself (AGENTS.md „Nové vlákno“): leave that one unsettled and
+   say so. On any failure, report the blocker and leave the thread unsettled.
 
 ## 2B. CONTINUE — modernize and say where it is
 
@@ -51,14 +55,18 @@ is a borderline call.
      not prove the implementation still fits.
    - If the goal still holds but the implementation no longer fits, stop before pushing and put the smallest
      credible rewrite into Nehotové.
-   - Otherwise rebase onto the freshly fetched base (a disposable worktree if the active one has his uncommitted
-     edits), verify intent with `git range-diff`, run focused checks for the touched area, and push with
-     `--force-with-lease` against the pre-rebase head SHA. His own repos push to `main` (skill `github`).
-   - With no PR or remote, leave the branch and dirty edits as they are.
+   - Otherwise bring the work onto the freshly fetched base (a disposable worktree if the active one has his
+     uncommitted edits) and run focused checks for the touched area:
+     - a PR branch: rebase, verify intent with `git range-diff`, push with `--force-with-lease` against the
+       pre-rebase head SHA;
+     - his own repo without a PR (the usual case): the thread's commits on `main`, `git pull --rebase`, plain push
+       (skill `github`); never a force push to `main`;
+     - an eSYST repo: rebase locally, the push goes to Karchi as a Nehotové row;
+     - no remote: leave the branch and dirty edits as they are.
    - A run the thread left going (service, timer, long job): check it still progresses and writes where it
      should; fix and restart it when it does not.
 2. **Answer:** leave the thread unsettled and answer in the AGENTS.md „Koniec odpovede“ shape, readable in
-   15 seconds, no commit log or diff play-by-play: the first sentence says what this is and why it still matters
-   and where it is; Hotové with evidence (PR link, numbers, verdict); Nehotové with 1–3 real blockers or remaining
-   work, the recommended next step first; Od teba only for his decision; `Overenie:` last (`netreba` when the
-   catch up changed nothing).
+   15 seconds, no commit log or diff play-by-play: the first sentence says what this is, why it still matters and
+   where it is; Hotové with evidence (PR link, live CI and review state, numbers, verdict); Nehotové as the
+   AGENTS.md table with every thing someone still does, the recommended next step first; Od teba only for his
+   decisions; `Overenie:` last (`netreba` when the catch up changed nothing).
