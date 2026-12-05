@@ -42,7 +42,7 @@ SPOTREX (eSYST, `e-SYST/spotrex`) sa vyvíja na asuse: T3 projekt „SPOTREX“ 
 Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Cloudflare `dell-spevnik` (systémová
 `cloudflared`, smerovanie v Cloudflare; smerovanie a Access mení token v `~/.config/rozvrh/cloudflare.env` na asuse,
 DNS záznamy nie, tie len Karchi v Cloudflare) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
-Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie strojov z Prehľadu dvora; heslo mení `node src/heslo.ts <meno>` na hp) a na
+Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie strojov z Prehľadu dvora; heslo nastaví Karchi z tailnetu na `http://100.76.154.64:8088/stroje/heslo`) a na
 ostatných cestách spevník (začína `/index.php`), `beta`, `import` (Apache + MariaDB, `/srv/spevnik*`), `partsheet` a
 `parodie` (Node, `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
 `esyst-social` (Docker, `~/projects/esyst-social-brightbean`). `rerun` ostáva na asuse s Weftom. Nový web pridaj aj
