@@ -71,12 +71,16 @@ name=\$1
 case \$name in dvor-*) ;; *) echo "dvor-job: bad name" >&2; exit 2 ;; esac
 case \$name in *[!a-z0-9-]*) echo "dvor-job: bad name" >&2; exit 2 ;; esac
 dir=$base/jobs/\$name
+trap 'rm -rf "\$dir"' EXIT
 runuser -u $user -- cp -a $base/runner "\$dir"
 runuser -u $user -- sh -c 'umask 077; cat > "\$1/.jit"' sh "\$dir"
+# The config goes to the runner in its environment, not its arguments: /proc/<pid>/cmdline is readable by every
+# user, the environment only by github-ci. The file is gone before the runner starts.
 systemd-run --quiet --collect --unit "dvor-ci-\$name" --uid $user --gid $user \\
   -p WorkingDirectory="\$dir" -p RuntimeMaxSec=3h -p Nice=10 -p ExecStopPost="/bin/rm -rf \$dir" \\
   -E LANG=C.UTF-8 -E ACTIONS_RUNNER_HOOK_JOB_STARTED=$hook \\
-  /bin/sh -c 'exec ./run.sh --jitconfig "\$(cat .jit)"'
+  /bin/sh -c 'ACTIONS_RUNNER_INPUT_JITCONFIG=\$(cat .jit); rm .jit; export ACTIONS_RUNNER_INPUT_JITCONFIG; exec ./run.sh'
+trap - EXIT
 EOF
 sudo chmod 755 "$job"
 echo "$stroj takes dvor-ci jobs (runner $(basename "$url"))"

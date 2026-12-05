@@ -50,8 +50,9 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   The service `dvor-ci` on dell (`github/dvor-ci/dvor-ci.mts`) starts a one-job runner for each queued job on the
   machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two); with no room the job
   waits in GitHub's queue. A repo moves to it by this `runs-on` and its name in `REPOS` in `dvor-ci.mts`; Karchi-skills.md
-  and weft are there. `dvor-ci stav` shows each machine and where the next job goes, `journalctl --user -u dvor-ci`
-  on dell where each one went. A machine takes jobs after `github/dvor-ci/dvor-runner.sh <stroj>` (`--remove` takes it
+  and weft are there. `dvor-ci stav` on dell (from elsewhere `ssh dell bash -lc 'dvor-ci stav'`) shows each machine and where
+  the next job goes; `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the
+  job's page on GitHub names the runner (`dvor-<stroj>-<id>`) that ran it. A machine takes jobs after `github/dvor-ci/dvor-runner.sh <stroj>` (`--remove` takes it
   away; run it again when GitHub asks for a newer runner).
 - Other repos still use `'asus'` in that line and a runner of their own from `github/asus-runner.sh <repo>` (from any
   machine; `--remove` takes it away).

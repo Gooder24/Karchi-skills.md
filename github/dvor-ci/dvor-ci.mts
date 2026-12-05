@@ -10,7 +10,7 @@
 // GitHub's machines, the dispatcher skips it, and the runner's hook reject-forks.sh would fail it.
 import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
-import { preco, type Stav, vyber } from "./vyber";
+import { MIN_MB, preco, type Stav, vyber } from "./vyber";
 
 const OWNER = "Gooder24";
 // A repo moves here by changing its jobs' runs-on to the dvor line in github/SKILL.md and adding it to this list.
@@ -80,7 +80,15 @@ const queuedJobs = async (repo: string) => {
 };
 
 const log = (msg: string) => console.log(msg);
-const started = new Map<number, { repo: string; runner: number; stroj: string; at: number }>(); // by job id
+const started = new Map<number, { repo: string; runner: number; name: string; stroj: string; at: number }>(); // by job id
+
+// Takes a runner away on GitHub and stops its unit on the machine. False when GitHub refused, so it is tried again.
+const zrus = async (repo: string, runner: number, name: string, stroj: string) => {
+  const r = await gh(`${repo}/actions/runners/${runner}`, { method: "DELETE" });
+  if (r.status !== 204 && r.status !== 404) return log(`${repo}: runner ${name} sa nedal odstrániť (${r.status})`), false;
+  sh(stroj, `sudo systemctl stop dvor-ci-${name}.service 2>/dev/null; true`);
+  return true;
+};
 
 const start = async (repo: string, job: Job, s: Stav) => {
   const name = `dvor-${s.stroj}-${job.id}`;
@@ -91,13 +99,14 @@ const start = async (repo: string, job: Job, s: Stav) => {
   if (jit.status !== 201) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
   const r = sh(s.stroj, `sudo ${JOB} ${name}`, jit.body.encoded_jit_config);
   if (!r.ok) {
-    await gh(`${repo}/actions/runners/${jit.body.runner.id}`, { method: "DELETE" });
+    await zrus(repo, jit.body.runner.id, name, s.stroj);
     s.pripraveny = false;
     return log(`${repo} „${job.name}“: ${s.stroj} runner nespustil: ${r.err || r.out}`);
   }
-  s.joby++;
-  started.set(job.id, { repo, runner: jit.body.runner.id, stroj: s.stroj, at: Date.now() });
   log(`${repo} „${job.name}“ → ${s.stroj} (load ${s.load}/${s.vlakna}, ${s.volneMB} MB voľných)`);
+  s.joby++;
+  s.volneMB -= MIN_MB; // the job's memory is not in the snapshot yet
+  started.set(job.id, { repo, runner: jit.body.runner.id, name, stroj: s.stroj, at: Date.now() });
 };
 
 // A runner GitHub no longer knows ran its job and is gone; one still idle after IDLE_MS is removed.
@@ -106,8 +115,7 @@ const uprac = async () => {
     if (Date.now() - x.at < 60_000) continue;
     const r = await gh<{ busy: boolean }>(`${x.repo}/actions/runners/${x.runner}`, { fresh: true });
     if (r.status === 404) started.delete(id);
-    else if (r.status === 200 && !r.body.busy && Date.now() - x.at > IDLE_MS) {
-      await gh(`${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" });
+    else if (r.status === 200 && !r.body.busy && Date.now() - x.at > IDLE_MS && (await zrus(x.repo, x.runner, x.name, x.stroj))) {
       started.delete(id);
       log(`${x.repo}: runner na ${x.stroj} za 10 min nevzal úlohu, odstránený`);
     }
@@ -140,6 +148,14 @@ if (process.argv[2] === "stav") {
 } else {
   if (!token) throw new Error("gh nie je prihlásený (gh auth token)");
   log(`dvor-ci: ${REPOS.join(", ")} → ${STROJE.map((x) => x.stroj).join(", ")}`);
+  // Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new ones.
+  for (const repo of REPOS) {
+    const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`${repo}/actions/runners?per_page=100`, { fresh: true });
+    for (const x of r.status === 200 ? r.body.runners : []) {
+      const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
+      if (stroj && !x.busy && (await zrus(repo, x.id, x.name, stroj))) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
+    }
+  }
   for (;;) {
     await tick().catch((e: unknown) => log(`chyba: ${e instanceof Error ? e.message : String(e)}`));
     await Bun.sleep(15_000);
