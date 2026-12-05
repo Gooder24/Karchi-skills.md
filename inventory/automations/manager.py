@@ -17,7 +17,7 @@ import time
 HERE=Path(__file__).parent
 CACHE=Path.home()/'.cache/prehlad/automations.json'
 MASTERS=Path.home()/'.cache/prehlad/ssh'
-HOSTS=['asus','dell','e540','x270','vps']
+HOSTS=['asus','dell','e540','hp','x270','vps']
 lock=threading.RLock()
 refresh_lock=threading.Lock()
 state={'hosts':{},'refreshing':False}
