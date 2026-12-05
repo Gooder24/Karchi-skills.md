@@ -96,12 +96,12 @@ const zrus = async (x: Zrus) => {
 };
 
 // Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new
-// ones. Per repo until GitHub lists its runners once; no runner is started before that, so the sweep never meets its own.
+// ones. Per repo until GitHub lists its runners once; that repo starts no runner before, so the sweep never meets its own.
 const zostatky = new Set<string>(REPOS);
 const zrusZostatky = async () => {
   for (const repo of zostatky) {
     const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`${repo}/actions/runners?per_page=100`, { fresh: true });
-    if (r.status !== 200) continue;
+    if (r.status !== 200 || !Array.isArray(r.body?.runners)) { log(`${repo}: zoznam runnerov sa nenačítal (${r.status}), jeho úlohy počkajú`); continue; }
     zostatky.delete(repo);
     for (const x of r.body.runners) {
       const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
@@ -146,10 +146,9 @@ const uprac = async () => {
 let waiting = "";
 const tick = async () => {
   await zrusZostatky();
-  if (zostatky.size) return;
   for (const x of [...zrusit.values()]) await zrus(x);
   let s: Stav[] | undefined;
-  for (const repo of REPOS) {
+  for (const repo of REPOS.filter((r) => !zostatky.has(r))) {
     for (const job of await queuedJobs(repo)) {
       if (started.has(job.id)) continue;
       s ??= stavy();
