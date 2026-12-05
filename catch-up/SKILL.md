@@ -13,7 +13,7 @@ ask before any push.
 A "catch up" request authorizes, in his own repos, closing this thread's own PRs/issues and rebasing and pushing
 this thread's work; cleaning up and restarting resources this thread itself started (also on another of his machines where he once
 sent it, nothing else there), and settling on Drop. It does not authorize a comment to someone else (a message to
-a real person), anything on `vps` or `rodinnypcl`, a commit, push or close in an eSYST repo, nor closing our PR on
+a real person), anything on `vps` or `rodinnypcl`, a commit, push or close in an eSYST repo, nor closing our PR or issue on
 someone else's project (skill `oss-prispevky`): those go to Karchi as a Nehotové row with the exact text or command („Áno od overovateľa“ in AGENTS.md). Never merge or close
 someone else's PR. Use `leaving-pr-comments` for every GitHub comment.
 
@@ -35,7 +35,7 @@ is a borderline call.
 ## 2A. DROP — close, notify, clean up, settle
 
 1. **Close:** Close this thread's open PR(s) and obsolete issues we opened in his own repos, with a one-line
-   reason; our PR on someone else's project or in an eSYST repo goes to Karchi as a Nehotové row (the thread
+   reason; our PR or issue on someone else's project or in an eSYST repo goes to Karchi as a Nehotové row (the thread
    stays unsettled). If closing in favor of someone's *open* PR, leave the shared issue open for their PR to close.
 2. **Notify:** If closed in favor of someone's open PR, write the comment for their PR saying ours (link it) was
    closed in favor of theirs and asking them to tell Karchi directly if theirs won't merge; it goes to Karchi as a
