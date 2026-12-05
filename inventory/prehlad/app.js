@@ -8,9 +8,10 @@ const ICONS = {
   asus: ['           ', ' ######### ', ' #...#...# ', ' #..##...# ', ' #.#####.# ', ' #...##..# ', ' ####x#### ', '###########', '#.........#', '###########', '           '],
   dell: ['           ', ' ######### ', ' #..###..# ', ' #.#.#.#.# ', ' #.#####.# ', ' #..###..# ', ' ######### ', '###########', '#.........#', '###########', '           '],
   e540: ['           ', ' ######### ', ' #.......# ', ' #.#####.# ', ' #.#...#.# ', ' #.#####.# ', ' ######### ', '###########', '#.........#', '###########', '           '],
+  hp: ['           ', ' ######### ', ' #.......# ', ' #.#...#.# ', ' #.#####.# ', ' #.#...#.# ', ' ######### ', '###########', '#.........#', '###########', '           '],
   vps: ['           ', '           ', '    ###    ', '  ##...##  ', ' #.......# ', '##.......##', '#.........#', '#.........#', ' ######### ', '           ', '           '],
 }
-const DEVICE_NAMES = { x270: 'x270', asus: 'asus', dell: 'dell', e540: 'e540', vps: 'vps' }
+const DEVICE_NAMES = { x270: 'x270', asus: 'asus', dell: 'dell', e540: 'e540', hp: 'hp', vps: 'vps' }
 
 function icon(device) {
   const g = ICONS[device]
@@ -171,7 +172,7 @@ function renderSucty() {
     [count(r => r.ai === 'spúšťa'), 'spúšťa AI inde'],
     [count(r => r.dalsi), 's plánom'],
     [d.procesy.filter(r => r.chaos).length, 'na upratanie'],
-    ...['asus', 'dell', 'e540', 'x270', 'vps'].map(dev => [count(r => r.zariadenie === dev), `na ${dev}`]),
+    ...['asus', 'dell', 'e540', 'hp', 'x270', 'vps'].map(dev => [count(r => r.zariadenie === dev), `na ${dev}`]),
   ]
   $('#sucty').innerHTML = sums.map(([n, l]) => `<div class="sum"><strong>${n}</strong><span>${esc(l)}</span></div>`).join('')
 }
