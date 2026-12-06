@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Monitor for the Hermes job „Settled kroky“ (skill priority, Karchi 2026-11-19).
+"""Monitor for the Hermes job „Settled kroky“ (skill priority, Karchi 2026-11-19). Hermes and this job are off
+since 2026-12-06; the job is backed up in ~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec.
 
-Karchi's rule: a thread that is not settled is one he still means to finish, so it has no inbox line;
-a settled thread that left him a step he did not do belongs in the inbox. This script prints, stably,
+Karchi's rule (2026-11-19, while Hermes ran): a thread that is not settled is one he still means to finish, so it
+has no inbox line; a settled thread that left him a step he did not do went into the inbox. This script prints, stably,
   - every top-level T3 thread on asus, dell, e540 and x270 settled after SINCE and not judged yet
     (not in ~/.hermes/settled-steps.judged as `<thread id> <settledAt>`) and with no open inbox line
     carrying its `#<last 8 chars>`, with Karchi's last message and the last reply;
   - every open inbox line whose thread is unsettled again: found by `#id`, or for an older line by
     `<machine> vlákno „<title>“` when exactly one thread there has that title.
-It only reads (T3 databases read-only, the inbox). The job's agent writes the inbox and the judged file.
+It only reads (T3 databases read-only, the inbox). The job's agent wrote the inbox and the judged file.
 A machine that does not answer keeps its last answer from ~/.cache/settled-steps/, so a sleeping x270
 does not change the output. Threads settled before SINCE (the job's start) were sorted by hand.
 
 Installed on asus as ~/.hermes/scripts/settled-steps.py, a three-line runpy wrapper of this file
-(Hermes refuses a symlink there), with the job „Settled kroky“ (`hermes cron list`, stop it with
-`hermes cron pause <id>`).
+(Hermes refuses a symlink there), with the job „Settled kroky“ (removed 2026-12-06 with the rest of Hermes).
 """
 import json, os, re, subprocess, sys
 from pathlib import Path

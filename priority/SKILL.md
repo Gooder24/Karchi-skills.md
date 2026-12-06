@@ -1,6 +1,6 @@
 ---
 name: priority
-description: Karchi's inbox on asus, which only Hermes reads. Use whenever he says inbox, zapíš si, zapíš do inboxu, nápad, úloha, hotové or done about an inbox item, when a Hermes job or a scheduled task without a thread leaves him a step, and before writing anything to the inbox from a T3 thread (steps of an unsettled thread stay in the thread).
+description: Karchi's inbox on asus (Hermes, which read it, is off since 2026-12-06). Use whenever he says inbox, zapíš si, zapíš do inboxu, nápad, úloha, hotové or done about an inbox item, when a scheduled task without a thread leaves him a step, and before writing anything to the inbox from a T3 thread (steps of an unsettled thread stay in the thread).
 ---
 
 # Inbox
@@ -10,19 +10,19 @@ item, `- [ ] YYYY-MM-DD · what · why or by when`, under `## P1 teraz` (importa
 deadline, blocks something, people or money waiting), `## P2 ďalej` (important, no deadline),
 `## P3 niekedy` (ideas) and `## Hotové` (done, `- [x]`).
 
-**Only Hermes reads it** (Hermes Agent on asus, Weft room „Hermes“, `~/.hermes/SOUL.md`; Karchi,
-2026-11-07). It keeps the inbox current and builds his day plan from it. Every other chat writes to it
+**Nobody reads it automatically now.** Hermes (Hermes Agent on asus) kept it current and built his day plan from
+it until Karchi turned Hermes off on 2026-12-06 (its jobs are backed up in
+`~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`). Every chat writes to it
 only as „Writing to it“ below allows, and never reads it: no inbox in the session context, no priority check against the task he gave
 you, no „V inboxe čaká“. When he asks you what is in the inbox („ukáž inbox“, „čo čaká“), show it
-only because he asked in this thread, and mention that Hermes keeps it.
+only because he asked in this thread.
 
 ## Writing to it
 
 Karchi's rule (2026-11-19): a T3 thread that is not settled is one he still means to finish, so its
 steps and decisions stay in the thread and never go to the inbox. A thread he settled that left him a
-step he did not do is a problem, and that step gets one inbox line. The Hermes job „Settled kroky“
-(`settled-steps.py` here, every 30 min, all four machines) writes those lines after he settles a
-thread, and removes a line when its thread is unsettled again. You do not.
+step he did not do was written to the inbox by the Hermes job „Settled kroky“ (`settled-steps.py` here).
+Hermes is off since 2026-12-06, so nobody writes those lines now; you do not write them either.
 
 - „zapíš do inboxu“, „zapíš si“, or an idea or task he does not want now: append one line with
   today's date under P1, P2 or P3 (P1 only with a deadline or a real blocker; when unsure, P2).
@@ -30,8 +30,8 @@ thread, and removes a line when its thread is unsettled again. You do not.
 - A step or decision of his from this thread (a choice, a login, a command, a test, a reply to
   someone): say it plainly at the end of the reply, one line per step, and leave it in the thread.
   No inbox line, also when it waits on a date or on someone else, and also in a `zadanie` or night run.
-- Outside T3 (a Hermes job, a scheduled task without a thread) the run's step goes to the inbox: one
-  line `- [ ] <date> · <his step> · Hermes úloha „<name>“`, at most 300 characters, found again by its
+- Outside T3 (a scheduled task without a thread) the run's step goes to the inbox: one
+  line `- [ ] <date> · <his step> · úloha „<name>“`, at most 300 characters, found again by its
   job name and never written twice.
 - Never a line for a test or check of something built (Karchi, 2026-11-19: „keď to nebude fungovať, ja sa
   posťažujem“), nor for what is not his to do: your own work still running or scheduled, what you did,

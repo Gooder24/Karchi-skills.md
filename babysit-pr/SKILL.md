@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: Monitor a pull request through review and CI, when another skill (full-send) needs it. When Karchi himself says babysit, follow AGENTS.md (Hermes list on asus) instead.
+description: Monitor a pull request through review and CI, when another skill (full-send) needs it. When Karchi himself says babysit, follow AGENTS.md (Hermes is off since 2026-12-06, nobody watches it).
 ---
 
 # Babysit PR
