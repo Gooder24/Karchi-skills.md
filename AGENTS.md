@@ -202,10 +202,10 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
 - Poznámky z výskumu a odkladné súbory necommituj, drž ich mimo repa. Výnimka: súbor zadania `GOAL-*.md` (skill
   `zadanie`) patrí do projektu.
 
-# Babysitting (Karchi, 2026-11-08, Hermes off since 2026-12-06)
+# Babysitting (Karchi, 2026-11-08 and 2026-12-06)
 
 Hermes on asus used to watch the PRs in `~/.hermes/pr-babysit.list` (kept as it was, with
-`pr-babysit.list.bak-2026-12-06`). Karchi turned Hermes off on 2026-12-06, so nobody watches them now. When he
-says babysit, babysituj, babysittuj or babysitting about a pull request: finish any push the PR needs, do not
-add it to that list, do not call `watch_pull_request` or make a scheduled task of your own, and tell him in one
-sentence that nobody watches the PR until he decides what replaces Hermes.
+`pr-babysit.list.bak-2026-12-06`). Karchi turned Hermes off on 2026-12-06 and decided that nothing replaces it:
+nobody watches his PRs. When he says babysit, babysituj, babysittuj or babysitting about a pull request: finish
+any push the PR needs, do not add it to that list, do not call `watch_pull_request` or make a scheduled task of
+your own, and tell him in one sentence that nobody watches the PR.
