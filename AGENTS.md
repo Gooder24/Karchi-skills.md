@@ -95,7 +95,7 @@ Odpoveď po ťahu, ktorý robil prácu, končí prehľadom celej úlohy vlákna 
 4. **Od teba:** len keď niečo musí spraviť alebo rozhodnúť Karchi: každý krok alebo otázka je odrážka s číslom svojho riadku z Nehotové (`- **2:** …`; číslovaný zoznam `2.`, `4.` Markdown prečísluje na 2, 3), nie vlastné číslovanie, lebo každá vec, na ktorej je Karchi na ťahu, je v tabuľke (vkus v skille `taste`).
 5. Riadok `Overenie:` ako posledný.
 
-Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v tabuľke). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí.
+Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v tabuľke). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí. Jediná výnimka je catch up (Karchi, 2026-12-06): Karchi sa vracia do vlákna, ktoré si nepamätá, a tabuľka mu zopakovala posledný stav v žargóne vlákna, preto odpovedá v tvare skillu `catch-up`.
 
 Farebné stĺpce (Karchi, 2026-11-24): v každej tabuľke pre Karchiho začína hlavička každého stĺpca iným farebným
 krúžkom, aby stĺpce rozoznal: `| ⚪ # | 🔵 Čo | 🟣 Na čom to stojí | 🟤 Ďalší krok | 🟡 Kto |`, ďalšie stĺpce ⚫. Bunka
