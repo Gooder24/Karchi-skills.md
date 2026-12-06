@@ -159,7 +159,7 @@ const uprac = async () => {
   }
 };
 
-let waiting = "";
+const caka = new Map<number, string>(); // by job id: why it waits, logged once per change
 const tick = async () => {
   const vsetky = await repos();
   for (const repo of vsetky) if (!znamy.has(repo)) znamy.add(repo), zostatky.add(repo);
@@ -173,7 +173,8 @@ const tick = async () => {
       const pin = kam(job) || undefined;
       const ciel = vyber(s, pin);
       const msg = `${repo} „${job.name}“ čaká: ${s.filter((x) => !pin || x.stroj === pin).map((x) => `${x.stroj} ${preco(x)}`).join(", ")}`;
-      if (!ciel) { if (msg !== waiting) log((waiting = msg)); continue; }
+      if (!ciel) { if (caka.get(job.id) !== msg) log(msg), caka.set(job.id, msg); continue; }
+      caka.delete(job.id);
       await start(repo, job, s.find((x) => x.stroj === ciel)!);
     }
   }
