@@ -40,17 +40,35 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   exists. Exit 0 merged, 1 not merged (CI red, conflict, timeout), 2 refused.
 - Both refuse the eSYST work repos until Karchi says yes in the thread; then add `--yes-work`.
 
-## CI runs on asus (Karchi, 2026-11-20)
+## CI runs on Karchi's machines (Karchi, 2026-11-20 and 2026-12-05)
 
-- Every job of Karchi's personal repos runs on asus, not on GitHub's minutes: `runs-on` is
-  `${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'asus' }}`,
-  so only a pull request from a fork (someone else's code) goes to GitHub's machines. A new workflow
-  gets this line; a step that needs `sudo` gets `if: runner.environment == 'github-hosted'` and its
-  packages are installed on asus once by hand.
-- A repo with CI gets its runner with `github/asus-runner.sh <repo>` (from any machine; `--remove`
-  takes it away). It runs as the user `github-ci`, which has no Docker and so no way to root: a job on
-  asus cannot use `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The
-  runner's hook `reject-forks.sh` fails a fork's job even when its workflow asks for asus.
+- Every job of Karchi's personal repos runs on his machines, not on GitHub's minutes, and only a pull
+  request from a fork (someone else's code) goes to GitHub's machines. A step that needs `sudo` gets
+  `if: runner.environment == 'github-hosted'` and its packages are installed on the machines once by hand.
+- `runs-on: dvor` sends a job to the least loaded of e540, dell and asus:
+  `${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'dvor' }}`.
+  `'dvor-asus'` (or `dvor-dell`, `dvor-e540`) instead pins a job to that machine, for what only it can do: kalendarix's
+  `ci.yml` needs asus's webkit2gtk libraries and a Rust build too heavy for the 3.7 GB machines. The service `dvor-ci` on
+  dell (`github/dvor-ci/dvor-ci.mts`) watches every repo of Gooder24 except forks, archived ones and
+  enex-crz-email-mvp, so a new repo takes part by that `runs-on` alone. For each queued job it starts a one-job runner
+  on the machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two, and one job of a repo per
+  machine, since a repo's jobs may serve on the same port; a pinned job waits only for a free slot); with no room the job waits in GitHub's queue, and so does every job while dell is down.
+  `dvor-ci` on dell (from elsewhere `ssh dell "bash -lc dvor-ci"`) shows each machine and where the next job goes;
+  `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the job's page on GitHub
+  names the runner `dvor-<stroj>-…` and so the machine that ran it (GitHub gives a waiting job any free runner
+  with its label, so the job number in that name can be another job's). A machine takes jobs after `github/dvor-ci/dvor-runner.sh
+  <stroj>` (`--remove` takes it away; run it again when GitHub asks for a newer runner). Tools that `setup-*` actions
+  download stay in `/var/lib/github-ci/dvor/tool` on each machine for the next job.
+- `github/asus-runner.sh <repo>` was the older way, a runner of the repo's own on asus for `runs-on: asus`. The personal
+  repos leave it on 2026-12-06: once a repo's `runs-on: dvor` is on `main` and no job of it waits on the old runner,
+  `asus-runner.sh --remove <repo>` takes that runner away. The eSYST runners below are separate.
+- Both run as the user `github-ci`, which has no Docker and no sudo: such a job cannot use
+  `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The runner's hook
+  `reject-forks.sh` fails a fork's job even when its workflow asks for these machines. A dvor-ci job also cannot reach the
+  tailnet, neither its addresses nor tailscaled's socket, and cannot start anything outside its unit (no setuid helpers
+  such as crontab, no system D-Bus): Tailscale SSH trusts the machine, not the user, so from there a job could log in to
+  the other machines as Karchi and use his sudo. Services on 127.0.0.1 stay reachable, since jobs test against their own
+  servers there: an agent's browser with a DevTools port is open to a job while it runs. The older asus runners have no such block, one more reason they go.
 - Jobs that need another OS (kalendarix `release.yml`: Windows, macOS) stay on GitHub. The eSYST repos
   spotrex and eSYSTAK have their own runners on asus from before, as `github-runner`, which is in the
   docker group because their tests run in Docker.
