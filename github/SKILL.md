@@ -55,7 +55,8 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   only for a free slot); with no room the job waits in GitHub's queue, and so does every job while dell is down.
   `dvor-ci` on dell (from elsewhere `ssh dell "bash -lc dvor-ci"`) shows each machine and where the next job goes;
   `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the job's page on GitHub
-  names the runner (`dvor-<stroj>-<job>-…`) that ran it. A machine takes jobs after `github/dvor-ci/dvor-runner.sh
+  names the runner `dvor-<stroj>-…` and so the machine that ran it (GitHub gives a waiting job any free runner
+  with its label, so the job number in that name can be another job's). A machine takes jobs after `github/dvor-ci/dvor-runner.sh
   <stroj>` (`--remove` takes it away; run it again when GitHub asks for a newer runner). Tools that `setup-*` actions
   download stay in `/var/lib/github-ci/dvor/tool` on each machine for the next job.
 - `github/asus-runner.sh <repo>` was the older way, a runner of the repo's own on asus for `runs-on: asus`; no repo
