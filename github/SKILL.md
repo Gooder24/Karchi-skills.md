@@ -59,8 +59,9 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   with its label, so the job number in that name can be another job's). A machine takes jobs after `github/dvor-ci/dvor-runner.sh
   <stroj>` (`--remove` takes it away; run it again when GitHub asks for a newer runner). Tools that `setup-*` actions
   download stay in `/var/lib/github-ci/dvor/tool` on each machine for the next job.
-- `github/asus-runner.sh <repo>` was the older way, a runner of the repo's own on asus for `runs-on: asus`; no repo
-  uses it since 2026-12-06 (the eSYST runners below are separate). `asus-runner.sh --remove <repo>` takes one away.
+- `github/asus-runner.sh <repo>` was the older way, a runner of the repo's own on asus for `runs-on: asus`. The personal
+  repos leave it on 2026-12-06: once a repo's `runs-on: dvor` is on `main` and no job of it waits on the old runner,
+  `asus-runner.sh --remove <repo>` takes that runner away. The eSYST runners below are separate.
 - Both run as the user `github-ci`, which has no Docker and so no way to root: such a job cannot use
   `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The runner's hook
   `reject-forks.sh` fails a fork's job even when its workflow asks for these machines.
