@@ -67,18 +67,25 @@ const gh = async <T,>(path: string, init: { method?: string; body?: unknown; fre
 };
 
 type Repo = { name: string; fork: boolean; archived: boolean };
+let poslednyZoznam: string[] = [];
 const repos = async () => {
-  const r = await gh<Repo[]>("user/repos?affiliation=owner&per_page=100");
-  return Array.isArray(r.body) ? r.body.filter((x) => !x.fork && !x.archived && !VYNECHAT.includes(x.name)).map((x) => x.name) : [];
+  const mena: string[] = [];
+  for (let page = 1; ; page++) {
+    const r = await gh<Repo[]>(`user/repos?affiliation=owner&per_page=100&page=${page}`);
+    if (r.status !== 200 || !Array.isArray(r.body)) return poslednyZoznam; // GitHub did not answer: the last list stands
+    mena.push(...r.body.filter((x) => !x.fork && !x.archived && !VYNECHAT.includes(x.name)).map((x) => x.name));
+    if (r.body.length < 100) return (poslednyZoznam = mena);
+  }
 };
 
 type Run = { id: number; head_repository: { full_name: string } | null };
 type Job = { id: number; status: string; labels: string[]; name: string };
 type Jit = { runner: { id: number }; encoded_jit_config: string };
 
-// Where a job may run: "" anywhere (runs-on: dvor), a machine's name when pinned (dvor-asus), undefined not ours.
+// Where a job may run: a machine's name when pinned (dvor-asus, also next to dvor), "" anywhere (runs-on: dvor),
+// undefined when it is not ours.
 const kam = (j: Job) =>
-  j.labels.includes(LABEL) ? "" : STROJE.find((m) => j.labels.includes(`${LABEL}-${m.stroj}`))?.stroj;
+  STROJE.find((m) => j.labels.includes(`${LABEL}-${m.stroj}`))?.stroj ?? (j.labels.includes(LABEL) ? "" : undefined);
 
 const queuedJobs = async (repo: string) => {
   const runs: Run[] = [];
@@ -98,31 +105,36 @@ const log = (msg: string) => console.log(msg);
 const started = new Map<number, { repo: string; runner: number; name: string; stroj: string; at: number }>(); // by job id
 
 // Takes a runner away on GitHub and stops its unit on the machine. What fails (GitHub refuses, the machine does not
-// answer) waits in `zrusit` and is tried again every tick.
+// answer) waits in `zrusit` and is tried again every tick. `prec`: GitHub no longer has it, so it can take no job.
 type Zrus = { repo: string; runner: number; name: string; stroj: string };
 const zrusit = new Map<number, Zrus>(); // by runner id
 const zrus = async (x: Zrus) => {
   const status = await gh(`repos/${OWNER}/${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" }).then((r) => r.status, () => 0);
   const unit = `dvor-ci-${x.name}.service`;
-  const ok = (status === 204 || status === 404) && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
+  const prec = status === 204 || status === 404;
+  const ok = prec && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
   if (ok) zrusit.delete(x.runner);
   else if (!zrusit.has(x.runner)) zrusit.set(x.runner, x), log(`${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${status}), skúsim znova`);
-  return ok;
+  return { ok, prec };
 };
 
 // Runners an earlier run started and that still wait are unknown to this one: take them away, so their jobs get new
-// ones. Per repo until GitHub lists its runners once; that repo starts no runner before, so the sweep never meets its own.
+// ones. A repo starts no runner until GitHub lists its runners and has none of those left, so the sweep never meets
+// one of this run's own and a leftover never takes a job of it.
 const zostatky = new Set<string>();
 const znamy = new Set<string>(); // repos seen so far; a new one is swept before its first job
 const zrusZostatky = async () => {
   for (const repo of zostatky) {
     const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`repos/${OWNER}/${repo}/actions/runners?per_page=100`, { fresh: true });
     if (r.status !== 200 || !Array.isArray(r.body?.runners)) { log(`${repo}: zoznam runnerov sa nenačítal (${r.status}), jeho úlohy počkajú`); continue; }
-    zostatky.delete(repo);
+    let cisto = true;
     for (const x of r.body.runners) {
       const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
-      if (stroj && !x.busy && (await zrus({ repo, runner: x.id, name: x.name, stroj }))) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
+      if (!stroj || x.busy) continue;
+      if ((await zrus({ repo, runner: x.id, name: x.name, stroj })).prec) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
+      else cisto = false;
     }
+    if (cisto) zostatky.delete(repo);
   }
 };
 
@@ -152,32 +164,35 @@ const uprac = async () => {
     if (Date.now() - x.at < 60_000) continue;
     const r = await gh<{ busy: boolean }>(`repos/${OWNER}/${x.repo}/actions/runners/${x.runner}`, { fresh: true });
     if (r.status === 404) started.delete(id);
-    else if (r.status === 200 && r.body?.busy === false && Date.now() - x.at > IDLE_MS && (await zrus(x))) {
+    else if (r.status === 200 && r.body?.busy === false && Date.now() - x.at > IDLE_MS && (await zrus(x)).ok) {
       started.delete(id);
       log(`${x.repo}: runner na ${x.stroj} za 10 min nevzal úlohu, odstránený`);
     }
   }
 };
 
-const caka = new Map<number, string>(); // by job id: why it waits, logged once per change
+const caka = new Set<number>(); // jobs whose wait is logged: once, `dvor-ci stav` shows the reasons now
 const tick = async () => {
   const vsetky = await repos();
   for (const repo of vsetky) if (!znamy.has(repo)) znamy.add(repo), zostatky.add(repo);
   await zrusZostatky();
   for (const x of [...zrusit.values()]) await zrus(x);
   let s: Stav[] | undefined;
+  const videne = new Set<number>();
   for (const repo of vsetky.filter((r) => !zostatky.has(r))) {
     for (const job of await queuedJobs(repo)) {
+      videne.add(job.id);
       if (started.has(job.id)) continue;
       s ??= stavy();
       const pin = kam(job) || undefined;
       const ciel = vyber(s, pin);
       const msg = `${repo} „${job.name}“ čaká: ${s.filter((x) => !pin || x.stroj === pin).map((x) => `${x.stroj} ${preco(x)}`).join(", ")}`;
-      if (!ciel) { if (caka.get(job.id) !== msg) log(msg), caka.set(job.id, msg); continue; }
+      if (!ciel) { if (!caka.has(job.id)) log(msg), caka.add(job.id); continue; }
       caka.delete(job.id);
       await start(repo, job, s.find((x) => x.stroj === ciel)!);
     }
   }
+  for (const id of caka) if (!videne.has(id)) caka.delete(id); // started elsewhere or cancelled
   await uprac();
 };
 
