@@ -158,12 +158,13 @@ const zrusZostatky = async () => {
   }
 };
 
-const start = async (repo: string, job: Job, s: Stav) => {
+const start = async (repo: string, job: Job, s: Stav, pin?: string) => {
   // Unique per launch, so a relaunch of the same job never shares a unit or folder with a runner still being cleaned up.
   const name = `dvor-${s.stroj}-${job.id}-${Date.now().toString(36)}`;
   const jit = await gh<Jit>(`repos/${OWNER}/${repo}/actions/runners/generate-jitconfig`, {
     method: "POST",
-    body: { name, runner_group_id: 1, labels: [LABEL, `dvor-${s.stroj}`], work_folder: "_work" },
+    // A pinned job's runner has only the pin, so a job that could go anywhere does not take it from under it.
+    body: { name, runner_group_id: 1, labels: pin ? [`dvor-${pin}`] : [LABEL, `dvor-${s.stroj}`], work_folder: "_work" },
   });
   if (jit.status !== 201 || !jit.body?.encoded_jit_config) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
   const r = sh(s.stroj, `sudo ${JOB} ${name}`, jit.body.encoded_jit_config);
@@ -205,16 +206,21 @@ const tick = async () => {
   for (const repo of vsetky.filter((r) => !zostatky.has(r))) {
     const { jobs, uplne } = await queuedJobs(repo);
     if (uplne) precitane.add(repo);
-    for (const job of jobs) {
+    // Pinned jobs first: they have one machine, the others can take whichever is left.
+    for (const job of [...jobs].sort((a, b) => Number(!kam(a)) - Number(!kam(b)))) {
       videne.add(job.id);
       if (started.has(job.id)) continue;
       s ??= stavy();
       const pin = kam(job) || undefined;
-      const ciel = vyber(s, pin);
-      const msg = `${repo} „${job.name}“ čaká: ${s.filter((x) => !pin || x.stroj === pin).map((x) => `${x.stroj} ${preco(x)}`).join(", ")}`;
+      // One runner of a repo per machine: GitHub gives it any job of that repo, and two of them side by side can want the
+      // same fixed port on 127.0.0.1 (kalendarix's Interface and axe-core jobs, both on 1420, 6 Dec).
+      const repoTu = new Set([...started.values()].filter((x) => x.repo === repo).map((x) => x.stroj));
+      const ciel = vyber(s.filter((x) => !repoTu.has(x.stroj)), pin);
+      const dovod = (x: Stav) => (repoTu.has(x.stroj) ? `už robí úlohu z ${repo}` : preco(x));
+      const msg = `${repo} „${job.name}“ čaká: ${s.filter((x) => !pin || x.stroj === pin).map((x) => `${x.stroj} ${dovod(x)}`).join(", ")}`;
       if (!ciel) { if (!caka.has(job.id)) log(msg), caka.set(job.id, repo); continue; }
       caka.delete(job.id);
-      await start(repo, job, s.find((x) => x.stroj === ciel)!);
+      await start(repo, job, s.find((x) => x.stroj === ciel)!, pin);
     }
   }
   for (const [id, repo] of caka) if (precitane.has(repo) && !videne.has(id)) caka.delete(id); // started or cancelled
