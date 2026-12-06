@@ -1,0 +1,9 @@
+[Unit]
+Description=Settled kroky: steps from Karchi's settled T3 threads into his inbox
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.bun/bin:%h/.local/share/vite-plus/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/vite-plus/bin/bun %h/.work/karchi-skills/priority/settled-kroky.ts
+TimeoutStartSec=45min

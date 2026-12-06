@@ -10,7 +10,7 @@ item, `- [ ] YYYY-MM-DD · what · why or by when`, under `## P1 teraz` (importa
 deadline, blocks something, people or money waiting), `## P2 ďalej` (important, no deadline),
 `## P3 niekedy` (ideas) and `## Hotové` (done, `- [x]`).
 
-**Nobody reads it automatically now.** Hermes (Hermes Agent on asus) kept it current and built his day plan from
+**Nobody reads it automatically now** (only „Settled kroky“ below writes to it). Hermes (Hermes Agent on asus) kept it current and built his day plan from
 it until Karchi turned Hermes off on 2026-12-06 (its jobs are backed up in
 `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`). Every chat writes to it
 only as „Writing to it“ below allows, and never reads it: no inbox in the session context, no priority check against the task he gave
@@ -21,8 +21,12 @@ only because he asked in this thread.
 
 Karchi's rule (2026-11-19): a T3 thread that is not settled is one he still means to finish, so its
 steps and decisions stay in the thread and never go to the inbox. A thread he settled that left him a
-step he did not do was written to the inbox by the Hermes job „Settled kroky“ (`settled-steps.py` here).
-Hermes is off since 2026-12-06, so nobody writes those lines now; you do not write them either.
+step he did not do gets one inbox line from „Settled kroky“: `settled-kroky.ts` here, run on asus by the
+user timer `settled-kroky.timer` every 30 minutes from 7:00 to 23:30 (Karchi, 2026-12-06: the same rule, without
+Hermes). It takes new settled threads from `settled-steps.py` (read-only), lets `claude -p` without tools judge
+whether one leaves him a step, writes `- [ ] <date> · <step> · <machine> vlákno „<title>“ #<id>` under P2 (P1 with a
+deadline within 7 days), and deletes that line when he unsettles the thread again. What it did:
+`~/.local/state/settled-kroky/log.jsonl`; what it judged: `judged` there. You do not write those lines yourself.
 
 - „zapíš do inboxu“, „zapíš si“, or an idea or task he does not want now: append one line with
   today's date under P1, P2 or P3 (P1 only with a deadline or a real blocker; when unsure, P2).
