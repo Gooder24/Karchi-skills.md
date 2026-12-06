@@ -21,8 +21,8 @@ only because he asked in this thread.
 
 Karchi's rule (2026-11-19): a T3 thread that is not settled is one he still means to finish, so its
 steps and decisions stay in the thread and never go to the inbox. A thread he settled that left him a
-step he did not do is a problem, and that step gets one inbox line. The Hermes job „Settled kroky“
-(`settled-steps.py` here) wrote those lines; it is gone with Hermes since 2026-12-06, and you do not write them either.
+step he did not do was written to the inbox by the Hermes job „Settled kroky“ (`settled-steps.py` here).
+Hermes is off since 2026-12-06, so nobody writes those lines now; you do not write them either.
 
 - „zapíš do inboxu“, „zapíš si“, or an idea or task he does not want now: append one line with
   today's date under P1, P2 or P3 (P1 only with a deadline or a real blocker; when unsure, P2).
