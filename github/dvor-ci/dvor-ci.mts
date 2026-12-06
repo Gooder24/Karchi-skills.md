@@ -111,7 +111,8 @@ const queuedJobs = async (repo: string) => {
 };
 
 const log = (msg: string) => console.log(msg);
-const started = new Map<number, { repo: string; runner: number; name: string; stroj: string; at: number }>(); // by job id
+// by job id; a runner found busy after a restart, by minus its runner id
+const started = new Map<number, { repo: string; runner: number; name: string; stroj: string; at: number }>();
 
 // Takes a runner away on GitHub and stops its unit on the machine. What fails (GitHub refuses, the machine does not
 // answer) waits in `zrusit` and is tried again every tick. `prec`: GitHub no longer has it, so it can take no job.
@@ -150,7 +151,9 @@ const zrusZostatky = async () => {
     let cisto = true;
     for (const x of runners) {
       const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
-      if (!stroj || x.busy) continue;
+      if (!stroj) continue;
+      // A job running since before a restart still counts for its repo's one runner per machine.
+      if (x.busy) { started.set(-x.id, { repo, runner: x.id, name: x.name, stroj, at: Date.now() }); continue; }
       if ((await zrus({ repo, runner: x.id, name: x.name, stroj })).prec) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
       else cisto = false;
     }
@@ -163,8 +166,9 @@ const start = async (repo: string, job: Job, s: Stav, pin?: string) => {
   const name = `dvor-${s.stroj}-${job.id}-${Date.now().toString(36)}`;
   const jit = await gh<Jit>(`repos/${OWNER}/${repo}/actions/runners/generate-jitconfig`, {
     method: "POST",
-    // A pinned job's runner has only the pin, so a job that could go anywhere does not take it from under it.
-    body: { name, runner_group_id: 1, labels: pin ? [`dvor-${pin}`] : [LABEL, `dvor-${s.stroj}`], work_folder: "_work" },
+    // A runner carries only what its job asks for (GitHub gives a job a runner with every label of its runs-on): a free
+    // job's runner just `dvor`, so it never takes a pinned job of its repo from under that job's own runner.
+    body: { name, runner_group_id: 1, labels: pin ? job.labels.filter((l) => l === LABEL || l === `${LABEL}-${pin}`) : [LABEL], work_folder: "_work" },
   });
   if (jit.status !== 201 || !jit.body?.encoded_jit_config) return log(`${repo} „${job.name}“: GitHub nedal runner (${jit.status} ${JSON.stringify(jit.body)})`);
   const r = sh(s.stroj, `sudo ${JOB} ${name}`, jit.body.encoded_jit_config);

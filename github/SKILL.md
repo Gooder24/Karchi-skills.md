@@ -51,8 +51,8 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   `ci.yml` needs asus's webkit2gtk libraries and a Rust build too heavy for the 3.7 GB machines. The service `dvor-ci` on
   dell (`github/dvor-ci/dvor-ci.mts`) watches every repo of Gooder24 except forks, archived ones and
   enex-crz-email-mvp, so a new repo takes part by that `runs-on` alone. For each queued job it starts a one-job runner
-  on the machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two; a pinned job waits
-  only for a free slot); with no room the job waits in GitHub's queue, and so does every job while dell is down.
+  on the machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two, and one job of a repo per
+  machine, since a repo's jobs may serve on the same port; a pinned job waits only for a free slot); with no room the job waits in GitHub's queue, and so does every job while dell is down.
   `dvor-ci` on dell (from elsewhere `ssh dell "bash -lc dvor-ci"`) shows each machine and where the next job goes;
   `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the job's page on GitHub
   names the runner `dvor-<stroj>-…` and so the machine that ran it (GitHub gives a waiting job any free runner
