@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Monitor for the Hermes job „Settled kroky“ (skill priority, Karchi 2026-11-19). Hermes and this job are off
-since 2026-12-06; the job is backed up in ~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec.
+"""Monitor for „Settled kroky“ (skill priority, Karchi 2026-11-19 and 2026-12-06): settled-kroky.ts runs it.
 
-Karchi's rule (2026-11-19, while Hermes ran): a thread that is not settled is one he still means to finish, so it
-has no inbox line; a settled thread that left him a step he did not do went into the inbox. This script prints, stably,
+Karchi's rule: a thread that is not settled is one he still means to finish, so it has no inbox line; a settled
+thread that left him a step he did not do gets one. This script prints, stably,
   - every top-level T3 thread on asus, dell, e540 and x270 settled after SINCE and not judged yet
-    (not in ~/.hermes/settled-steps.judged as `<thread id> <settledAt>`) and with no open inbox line
-    carrying its `#<last 8 chars>`, with Karchi's last message and the last reply;
+    (not in the judged file as `<thread id> <settledAt>`) and with no open inbox line
+    carrying its `#<last 8 chars>`, with Karchi's last message and the end of the last reply;
   - every open inbox line whose thread is unsettled again: found by `#id`, or for an older line by
     `<machine> vlákno „<title>“` when exactly one thread there has that title.
-It only reads (T3 databases read-only, the inbox). The job's agent wrote the inbox and the judged file.
+It only reads (T3 databases read-only, the inbox). settled-kroky.ts writes the inbox and the judged file.
 A machine that does not answer keeps its last answer from ~/.cache/settled-steps/, so a sleeping x270
-does not change the output. Threads settled before SINCE (the job's start) were sorted by hand.
-
-Installed on asus as ~/.hermes/scripts/settled-steps.py, a three-line runpy wrapper of this file
-(Hermes refuses a symlink there), with the job „Settled kroky“ (removed 2026-12-06 with the rest of Hermes).
+does not change the output. Threads settled before SINCE (the first job's start) were sorted by hand.
+Until 2026-11-28 the Hermes job „Settled kroky“ ran it (Hermes is off since 2026-12-06).
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
 
 HOME = Path.home()
-INBOX = HOME / "inbox/inbox.md"
-JUDGED = HOME / ".hermes/settled-steps.judged"
+INBOX = Path(os.environ.get("SETTLED_INBOX") or HOME / "inbox/inbox.md")
+JUDGED = Path(os.environ.get("SETTLED_JUDGED") or HOME / ".local/state/settled-kroky/judged")
 CACHE = HOME / ".cache/settled-steps"
 HOSTS = ["asus", "dell", "e540", "x270"]
 SINCE = "2026-11-19T16:45:00.000Z"  # same shape as T3 settledAt, so strings compare
@@ -68,6 +65,11 @@ def short(text, n):
     return text if len(text) <= n else text[:n] + " …"
 
 
+def tail(text, n):  # a reply ends with what is left for Karchi (Nehotové, Od teba), so its end counts
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return text if len(text) <= n else "… " + text[-n:]
+
+
 def main():
     all_threads = {h: threads(h) for h in HOSTS}
     judged = set(JUDGED.read_text().split("\n")) if JUDGED.exists() else set()
@@ -82,7 +84,7 @@ def main():
                 continue
             out.append(f'## settled {host} {t["id"]} {t["settledAt"]} „{t["title"]}“')
             out.append(f'Karchi naposledy: {short(t.get("user"), 400)}')
-            out.append(f'Posledná odpoveď: {short(t.get("assistant"), 1500)}')
+            out.append(f'Posledná odpoveď: {tail(t.get("assistant"), 3000)}')
     by_id = {t["id"][-8:]: (h, t) for h, ts in all_threads.items() for t in ts}
     for line in open_lines:
         m = re.search(r"#([0-9a-f]{8})\b", line)

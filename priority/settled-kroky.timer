@@ -1,0 +1,9 @@
+[Unit]
+Description=Settled kroky every 30 minutes in the day
+
+[Timer]
+# 7:00–23:30 like the Hermes job it replaces; nothing at night and a missed run is not caught up (no Persistent=).
+OnCalendar=*-*-* 07..23:00,30:00
+
+[Install]
+WantedBy=timers.target
