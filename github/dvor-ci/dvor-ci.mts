@@ -87,18 +87,22 @@ type Jit = { runner: { id: number }; encoded_jit_config: string };
 const kam = (j: Job) =>
   STROJE.find((m) => j.labels.includes(`${LABEL}-${m.stroj}`))?.stroj ?? (j.labels.includes(LABEL) ? "" : undefined);
 
+// The repo's queued jobs for us; `uplne` is false when a read failed, so a missing job may still be queued.
 const queuedJobs = async (repo: string) => {
   const runs: Run[] = [];
+  let uplne = true;
   for (const status of ["queued", "in_progress"]) {
     const r = await gh<{ workflow_runs: Run[] }>(`repos/${OWNER}/${repo}/actions/runs?status=${status}&per_page=50`);
-    if (r.status === 200) runs.push(...(r.body?.workflow_runs ?? []));
+    if (r.status === 200 && Array.isArray(r.body?.workflow_runs)) runs.push(...r.body.workflow_runs);
+    else uplne = false;
   }
   const jobs: Job[] = [];
   for (const run of runs.filter((r) => r.head_repository?.full_name === `${OWNER}/${repo}`)) {
     const r = await gh<{ jobs: Job[] }>(`repos/${OWNER}/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-    if (r.status === 200) jobs.push(...(r.body?.jobs ?? []).filter((j) => j.status === "queued" && kam(j) !== undefined));
+    if (r.status === 200 && Array.isArray(r.body?.jobs)) jobs.push(...r.body.jobs.filter((j) => j.status === "queued" && kam(j) !== undefined));
+    else uplne = false;
   }
-  return jobs;
+  return { jobs, uplne };
 };
 
 const log = (msg: string) => console.log(msg);
@@ -114,7 +118,11 @@ const zrus = async (x: Zrus) => {
   const prec = status === 204 || status === 404;
   const ok = prec && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
   if (ok) zrusit.delete(x.runner);
-  else if (!zrusit.has(x.runner)) zrusit.set(x.runner, x), log(`${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${status}), skúsim znova`);
+  else if (!zrusit.has(x.runner)) {
+    zrusit.set(x.runner, x);
+    log(prec ? `${x.repo}: runner ${x.name} je z GitHubu preč, ale ${x.stroj} ho zatiaľ nezastavil, skúsim znova`
+      : `${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${status}), skúsim znova`);
+  }
   return { ok, prec };
 };
 
@@ -125,10 +133,17 @@ const zostatky = new Set<string>();
 const znamy = new Set<string>(); // repos seen so far; a new one is swept before its first job
 const zrusZostatky = async () => {
   for (const repo of zostatky) {
-    const r = await gh<{ runners: { id: number; name: string; busy: boolean }[] }>(`repos/${OWNER}/${repo}/actions/runners?per_page=100`, { fresh: true });
-    if (r.status !== 200 || !Array.isArray(r.body?.runners)) { log(`${repo}: zoznam runnerov sa nenačítal (${r.status}), jeho úlohy počkajú`); continue; }
+    const runners: { id: number; name: string; busy: boolean }[] = [];
+    let chyba: number | undefined; // status of a page that did not read (200 with a cut body included)
+    for (let page = 1; ; page++) {
+      const r = await gh<{ runners: typeof runners }>(`repos/${OWNER}/${repo}/actions/runners?per_page=100&page=${page}`, { fresh: true });
+      if (r.status !== 200 || !Array.isArray(r.body?.runners)) { chyba = r.status; break; }
+      runners.push(...r.body.runners);
+      if (r.body.runners.length < 100) break;
+    }
+    if (chyba !== undefined) { log(`${repo}: zoznam runnerov sa nenačítal (${chyba}), jeho úlohy počkajú`); continue; }
     let cisto = true;
-    for (const x of r.body.runners) {
+    for (const x of runners) {
       const stroj = STROJE.find((m) => x.name.startsWith(`dvor-${m.stroj}-`))?.stroj;
       if (!stroj || x.busy) continue;
       if ((await zrus({ repo, runner: x.id, name: x.name, stroj })).prec) log(`${repo}: čakajúci runner ${x.name} z minulého behu odstránený`);
@@ -171,7 +186,7 @@ const uprac = async () => {
   }
 };
 
-const caka = new Set<number>(); // jobs whose wait is logged: once, `dvor-ci stav` shows the reasons now
+const caka = new Map<number, string>(); // job id → repo, for jobs whose wait is logged: once, `dvor-ci stav` shows why now
 const tick = async () => {
   const vsetky = await repos();
   for (const repo of vsetky) if (!znamy.has(repo)) znamy.add(repo), zostatky.add(repo);
@@ -179,20 +194,23 @@ const tick = async () => {
   for (const x of [...zrusit.values()]) await zrus(x);
   let s: Stav[] | undefined;
   const videne = new Set<number>();
+  const precitane = new Set<string>(); // repos whose queue read whole, so a job missing there is no longer queued
   for (const repo of vsetky.filter((r) => !zostatky.has(r))) {
-    for (const job of await queuedJobs(repo)) {
+    const { jobs, uplne } = await queuedJobs(repo);
+    if (uplne) precitane.add(repo);
+    for (const job of jobs) {
       videne.add(job.id);
       if (started.has(job.id)) continue;
       s ??= stavy();
       const pin = kam(job) || undefined;
       const ciel = vyber(s, pin);
       const msg = `${repo} „${job.name}“ čaká: ${s.filter((x) => !pin || x.stroj === pin).map((x) => `${x.stroj} ${preco(x)}`).join(", ")}`;
-      if (!ciel) { if (!caka.has(job.id)) log(msg), caka.add(job.id); continue; }
+      if (!ciel) { if (!caka.has(job.id)) log(msg), caka.set(job.id, repo); continue; }
       caka.delete(job.id);
       await start(repo, job, s.find((x) => x.stroj === ciel)!);
     }
   }
-  for (const id of caka) if (!videne.has(id)) caka.delete(id); // started elsewhere or cancelled
+  for (const [id, repo] of caka) if (precitane.has(repo) && !videne.has(id)) caka.delete(id); // started or cancelled
   await uprac();
 };
 
