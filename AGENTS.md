@@ -67,7 +67,7 @@ Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď h
 
 # Inbox (Karchi, 2026-11-07)
 
-Karchiho inbox (asus `~/inbox/inbox.md`) číta a udržiava len Hermes (Hermes Agent na asuse). Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Keď vlákno settlne s nevybaveným krokom, zapíše ho Hermes úloha „Settled kroky“. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (Hermes úloha, plánovaná úloha). Ako: skill `priority`.
+Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Agent na asuse); od 2026-12-06 je Hermes vypnutý (Karchi: služba `hermes-gateway` aj všetky jeho úlohy preč, záloha `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`), takže inbox ani „Settled kroky“ teraz nikto automaticky nespracúva. Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Keď vlákno settlne s nevybaveným krokom, zapíše ho Hermes úloha „Settled kroky“. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (Hermes úloha, plánovaná úloha). Ako: skill `priority`.
 
 # Systémy, nie odpovede (Karchi, 2026-10-29)
 
@@ -153,7 +153,7 @@ Karchi chce každého subagenta na Haiku 5.5 s effort xhigh, na všetkých stroj
 
 # GitHub
 
-Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder24 okrem forkov a pracovných eSYST (`enex-crz-email-mvp`; ostatné eSYST repá sú od 26. 11. v organizácii `e-SYST`: `spotrex`, `eSYSTAK`, `skills`, `dizajn`, vlastní ich firma a Karchi ich spravuje), teda `karchi-os`, `Karchi-skills.md`, `weft`, `ucenie`, `kalendarix`, `partsheet` (spevník zboru, Karchiho vlastný, nie eSYST; Karchi, 2026-11-23) a ďalšie. Zmena v nich ide hneď do `main` a pushne sa bez pýtania: pred pushom `git pull --rebase`, žiadne vetvy ani PR (v repách, ktoré jeho stroje používajú samé, je jediná iná cesta PR, ktorý agent sám zlúči až po zelených testoch; skill `github`), jedna zmena je jeden commit a `git add` len súbory tej zmeny. Otvorené PR v nich je chyba: keď na nejaké narazíš (aj z inboxu, kam ich raz denne zapisuje Hermes úloha „Visiace PR“, `~/.hermes/scripts/hanging-prs.py`), to, čo je stále žiadané, daj do `main` a PR zavri s jednou vetou a commitom; zastarané zavri s jednou vetou prečo. Pracovné projekty (eSYST): pred commitom alebo pushom sa spýtaj. Zvyšok je v skille `github`.
+Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder24 okrem forkov a pracovných eSYST (`enex-crz-email-mvp`; ostatné eSYST repá sú od 26. 11. v organizácii `e-SYST`: `spotrex`, `eSYSTAK`, `skills`, `dizajn`, vlastní ich firma a Karchi ich spravuje), teda `karchi-os`, `Karchi-skills.md`, `weft`, `ucenie`, `kalendarix`, `partsheet` (spevník zboru, Karchiho vlastný, nie eSYST; Karchi, 2026-11-23) a ďalšie. Zmena v nich ide hneď do `main` a pushne sa bez pýtania: pred pushom `git pull --rebase`, žiadne vetvy ani PR (v repách, ktoré jeho stroje používajú samé, je jediná iná cesta PR, ktorý agent sám zlúči až po zelených testoch; skill `github`), jedna zmena je jeden commit a `git add` len súbory tej zmeny. Otvorené PR v nich je chyba: keď na nejaké narazíš (skript `~/.hermes/scripts/hanging-prs.py` ich vypíše; Hermes úloha, ktorá ho spúšťala, je od 2026-12-06 preč), to, čo je stále žiadané, daj do `main` a PR zavri s jednou vetou a commitom; zastarané zavri s jednou vetou prečo. Pracovné projekty (eSYST): pred commitom alebo pushom sa spýtaj. Zvyšok je v skille `github`.
 
 # Na x270 a pri KarchiOS
 
@@ -203,6 +203,9 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
   `zadanie`) patrí do projektu.
 
 # Babysitting (Karchi, 2026-11-08)
+
+Hermes is off since 2026-12-06 (Karchi), so nothing below runs now: when he says babysit, finish the push and
+tell him in one sentence that nobody watches the PR until he decides what replaces Hermes.
 
 When Karchi says babysit, babysituj, babysittuj or babysitting about a pull request (his own, or one that
 fixes his issue), Hermes on asus takes care of it until it is merged or closed, outside T3 and Claude's limits.
