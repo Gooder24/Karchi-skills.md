@@ -1,4 +1,5 @@
-// Which machine takes the next CI job: the least loaded one that has room, in the order of STROJE on a tie.
+// Which machine takes the next CI job: the least loaded one that has room, in the order of STROJE on a tie. A job pinned
+// to one machine (runs-on: dvor-asus, for what only asus can build) goes only there.
 
 export type Stav = {
   stroj: string;
@@ -13,11 +14,15 @@ export type Stav = {
 // A CI job (bun install, a browser for tests) needs about this much; below it the machine would swap or earlyoom.
 export const MIN_MB = 1500;
 
-const volny = (s: Stav) => s.pripraveny && s.joby < s.max && s.volneMB >= MIN_MB && s.load < s.vlakna;
+const miesto = (s: Stav) => s.pripraveny && s.joby < s.max && s.volneMB >= MIN_MB;
+const volny = (s: Stav) => miesto(s) && s.load < s.vlakna;
 const zataz = (s: Stav) => (s.load + s.joby) / s.vlakna;
 
-export const vyber = (stavy: Stav[]) =>
-  stavy
+// A pinned job has nowhere else to go, so it waits only for a free slot there, not for the load to drop (as it did on
+// a runner of its own before).
+export const vyber = (stavy: Stav[], pin?: string) =>
+  pin ? stavy.find((s) => s.stroj === pin && miesto(s))?.stroj
+  : stavy
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => volny(s))
     .sort((a, b) => zataz(a.s) - zataz(b.s) || a.i - b.i)[0]?.s.stroj;

@@ -213,7 +213,7 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now t3-links.timer && echo "ok t3-links.timer"
   fi
 fi
-# dvor-ci: len na delli rozdeľuje CI úlohy (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
+# dvor-ci: len na delli rozdeľuje CI úlohy všetkých repozitárov (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
 if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
   ln -sfn "$R/github/dvor-ci/dvor-ci.mts" "$HOME/.local/bin/dvor-ci"

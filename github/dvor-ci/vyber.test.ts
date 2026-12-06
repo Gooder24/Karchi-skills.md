@@ -20,3 +20,10 @@ test("a running job counts, so two queued jobs land on two machines", () => {
 test("no machine with room: the job waits in GitHub's queue", () => {
   expect(vyber([s("e540", { volneMB: 900 }), s("dell", { joby: 1 }), s("asus", { pripraveny: false })])).toBeUndefined();
 });
+
+test("a job pinned to asus goes there even when it is busy, and never elsewhere", () => {
+  const asus = s("asus", { vlakna: 12, load: 25, max: 2 });
+  expect(vyber([s("e540"), asus], "asus")).toBe("asus");
+  expect(vyber([s("e540"), { ...asus, joby: 2 }], "asus")).toBeUndefined();
+  expect(vyber([s("e540"), { ...asus, pripraveny: false }], "asus")).toBeUndefined();
+});
