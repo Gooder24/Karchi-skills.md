@@ -47,16 +47,20 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
   `if: runner.environment == 'github-hosted'` and its packages are installed on the machines once by hand.
 - `runs-on: dvor` sends a job to the least loaded of e540, dell and asus:
   `${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || 'dvor' }}`.
-  The service `dvor-ci` on dell (`github/dvor-ci/dvor-ci.mts`) starts a one-job runner for each queued job on the
-  machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two); with no room the job
-  waits in GitHub's queue. A repo moves to it by this `runs-on` and its name in `REPOS` in `dvor-ci.mts`; Karchi-skills.md
-  and weft are there. `dvor-ci` on dell (from elsewhere `ssh dell "bash -lc dvor-ci"`) shows each machine and where
-  the next job goes; `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the
-  job's page on GitHub names the runner (`dvor-<stroj>-<job>-…`) that ran it. A machine takes jobs after `github/dvor-ci/dvor-runner.sh <stroj>` (`--remove` takes it
-  away; run it again when GitHub asks for a newer runner).
-- Other repos still use `'asus'` in that line and a runner of their own from `github/asus-runner.sh <repo>` (from any
-  machine; `--remove` takes it away).
-- Both kinds run as the user `github-ci`, which has no Docker and so no way to root: such a job cannot use
+  `'dvor-asus'` (or `dvor-dell`, `dvor-e540`) instead pins a job to that machine, for what only it can do: kalendarix's
+  `ci.yml` needs asus's webkit2gtk libraries and a Rust build too heavy for the 3.7 GB machines. The service `dvor-ci` on
+  dell (`github/dvor-ci/dvor-ci.mts`) watches every repo of Gooder24 except forks, archived ones and
+  enex-crz-email-mvp, so a new repo takes part by that `runs-on` alone. For each queued job it starts a one-job runner
+  on the machine with room (load under its threads, 1.5 GB free, e540 and dell one job each, asus two; a pinned job waits
+  only for a free slot); with no room the job waits in GitHub's queue, and so does every job while dell is down.
+  `dvor-ci` on dell (from elsewhere `ssh dell "bash -lc dvor-ci"`) shows each machine and where the next job goes;
+  `journalctl --user -u dvor-ci` on dell shows where it started a runner for each job, and the job's page on GitHub
+  names the runner (`dvor-<stroj>-<job>-…`) that ran it. A machine takes jobs after `github/dvor-ci/dvor-runner.sh
+  <stroj>` (`--remove` takes it away; run it again when GitHub asks for a newer runner). Tools that `setup-*` actions
+  download stay in `/var/lib/github-ci/dvor/tool` on each machine for the next job.
+- `github/asus-runner.sh <repo>` was the older way, a runner of the repo's own on asus for `runs-on: asus`; no repo
+  uses it since 2026-12-06 (the eSYST runners below are separate). `asus-runner.sh --remove <repo>` takes one away.
+- Both run as the user `github-ci`, which has no Docker and so no way to root: such a job cannot use
   `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The runner's hook
   `reject-forks.sh` fails a fork's job even when its workflow asks for these machines.
 - Jobs that need another OS (kalendarix `release.yml`: Windows, macOS) stay on GitHub. The eSYST repos
