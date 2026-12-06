@@ -213,6 +213,19 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now t3-links.timer && echo "ok t3-links.timer"
   fi
 fi
+# dvor-ci: len na delli rozdeľuje CI úlohy všetkých repozitárov (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
+if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
+  ln -sfn "$R/github/dvor-ci/dvor-ci.mts" "$HOME/.local/bin/dvor-ci"
+  # A new version of the dispatcher's code restarts it; a job already running keeps its runner.
+  v=$(cat "$R"/github/dvor-ci/{dvor-ci.mts,vyber.ts,dvor-ci.service} | sha256sum)
+  if [ "$v" != "$(cat "$HOME/.config/dvor-ci.verzia" 2>/dev/null)" ] ||
+     ! systemctl --user is-enabled -q dvor-ci.service 2>/dev/null; then
+    cp "$R/github/dvor-ci/dvor-ci.service" "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable dvor-ci.service && systemctl --user restart dvor-ci.service &&
+      echo "$v" > "$HOME/.config/dvor-ci.verzia" && echo "ok dvor-ci.service"
+  fi
+fi
 # vykaz: výkaz práce pre eSYST z T3 vlákien a okien Outlook/Teams; súbory a okná sú na x270, inde len príkaz cez ssh.
 ln -sfn "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
 if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
