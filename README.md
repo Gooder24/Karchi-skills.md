@@ -33,7 +33,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`github`](github/SKILL.md) | How to write commits, pull requests and comments on GitHub |
 | [`oss-prispevky`](oss-prispevky/SKILL.md) | Contributing to other people's open-source projects: project choice by measured merge rates, AI policies, bugs reproduced in desktop VMs (`desktop-vm/dvm.sh`), PRs with proof and a merge chance, a Slovak explanation he defends himself |
 | [`adopcia`](adopcia/SKILL.md) | An idea or side project he drops goes public in `Gooder24/napady` with its research, cleaned of personal data; it waits there until he names a place to send the ideas |
-| [`priority`](priority/SKILL.md) | Karchi's inbox on asus: only Hermes reads it, every chat only writes to it |
+| [`priority`](priority/SKILL.md) | Karchi's inbox on asus: every chat only writes to it (Hermes, which read it, is off since 2026-12-06) |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
 | [`overenie`](overenie/SKILL.md) | Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
 | [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, the learn harness, Anki import and export; points to the e540 thread that built it |
