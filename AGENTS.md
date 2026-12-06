@@ -42,7 +42,7 @@ SPOTREX (eSYST, `e-SYST/spotrex`) sa vyvíja na asuse: T3 projekt „SPOTREX“ 
 Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Cloudflare `dell-spevnik` (systémová
 `cloudflared`, smerovanie v Cloudflare; smerovanie a Access mení token v `~/.config/rozvrh/cloudflare.env` na asuse,
 DNS záznamy nie, tie len Karchi v Cloudflare) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
-Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie strojov z Prehľadu dvora; heslo nastaví Karchi z tailnetu na `http://100.76.154.64:8088/stroje/heslo`) a na
+Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora; heslo nastaví Karchi z tailnetu na `http://100.76.154.64:8088/stroje/heslo`) a na
 ostatných cestách spevník (začína `/index.php`), `beta`, `import` (Apache + MariaDB, `/srv/spevnik*`), `partsheet` a
 `parodie` (Node, `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
 `esyst-social` (Docker, `~/projects/esyst-social-brightbean`). `rerun` ostáva na asuse s Weftom. Nový web pridaj aj
@@ -67,7 +67,7 @@ Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď h
 
 # Inbox (Karchi, 2026-11-07)
 
-Karchiho inbox (asus `~/inbox/inbox.md`) číta a udržiava len Hermes (Hermes Agent na asuse). Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Keď vlákno settlne s nevybaveným krokom, zapíše ho Hermes úloha „Settled kroky“. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (Hermes úloha, plánovaná úloha). Ako: skill `priority`.
+Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Agent na asuse); od 2026-12-06 je Hermes vypnutý (Karchi: služba `hermes-gateway` aj všetky jeho úlohy preč, záloha `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`), takže inbox ani „Settled kroky“ teraz nikto automaticky nespracúva. Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (plánovaná úloha). Ako: skill `priority`.
 
 # Systémy, nie odpovede (Karchi, 2026-10-29)
 
@@ -95,7 +95,7 @@ Odpoveď po ťahu, ktorý robil prácu, končí prehľadom celej úlohy vlákna 
 4. **Od teba:** len keď niečo musí spraviť alebo rozhodnúť Karchi: každý krok alebo otázka je odrážka s číslom svojho riadku z Nehotové (`- **2:** …`; číslovaný zoznam `2.`, `4.` Markdown prečísluje na 2, 3), nie vlastné číslovanie, lebo každá vec, na ktorej je Karchi na ťahu, je v tabuľke (vkus v skille `taste`).
 5. Riadok `Overenie:` ako posledný.
 
-Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v tabuľke). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí.
+Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v tabuľke). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí. Jediná výnimka je catch up (Karchi, 2026-12-06): Karchi sa vracia do vlákna, ktoré si nepamätá, a tabuľka mu zopakovala posledný stav v žargóne vlákna, preto odpovedá v tvare skillu `catch-up`.
 
 Farebné stĺpce (Karchi, 2026-11-24): v každej tabuľke pre Karchiho začína hlavička každého stĺpca iným farebným
 krúžkom, aby stĺpce rozoznal: `| ⚪ # | 🔵 Čo | 🟣 Na čom to stojí | 🟤 Ďalší krok | 🟡 Kto |`, ďalšie stĺpce ⚫. Bunka
@@ -153,7 +153,7 @@ Karchi chce každého subagenta na Haiku 5.5 s effort xhigh, na všetkých stroj
 
 # GitHub
 
-Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder24 okrem forkov a pracovných eSYST (`enex-crz-email-mvp`; ostatné eSYST repá sú od 26. 11. v organizácii `e-SYST`: `spotrex`, `eSYSTAK`, `skills`, `dizajn`, vlastní ich firma a Karchi ich spravuje), teda `karchi-os`, `Karchi-skills.md`, `weft`, `ucenie`, `kalendarix`, `partsheet` (spevník zboru, Karchiho vlastný, nie eSYST; Karchi, 2026-11-23) a ďalšie. Zmena v nich ide hneď do `main` a pushne sa bez pýtania: pred pushom `git pull --rebase`, žiadne vetvy ani PR (v repách, ktoré jeho stroje používajú samé, je jediná iná cesta PR, ktorý agent sám zlúči až po zelených testoch; skill `github`), jedna zmena je jeden commit a `git add` len súbory tej zmeny. Otvorené PR v nich je chyba: keď na nejaké narazíš (aj z inboxu, kam ich raz denne zapisuje Hermes úloha „Visiace PR“, `~/.hermes/scripts/hanging-prs.py`), to, čo je stále žiadané, daj do `main` a PR zavri s jednou vetou a commitom; zastarané zavri s jednou vetou prečo. Pracovné projekty (eSYST): pred commitom alebo pushom sa spýtaj. Zvyšok je v skille `github`.
+Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder24 okrem forkov a pracovných eSYST (`enex-crz-email-mvp`; ostatné eSYST repá sú od 26. 11. v organizácii `e-SYST`: `spotrex`, `eSYSTAK`, `skills`, `dizajn`, vlastní ich firma a Karchi ich spravuje), teda `karchi-os`, `Karchi-skills.md`, `weft`, `ucenie`, `kalendarix`, `partsheet` (spevník zboru, Karchiho vlastný, nie eSYST; Karchi, 2026-11-23) a ďalšie. Zmena v nich ide hneď do `main` a pushne sa bez pýtania: pred pushom `git pull --rebase`, žiadne vetvy ani PR (v repách, ktoré jeho stroje používajú samé, je jediná iná cesta PR, ktorý agent sám zlúči až po zelených testoch; skill `github`), jedna zmena je jeden commit a `git add` len súbory tej zmeny. Otvorené PR v nich je chyba: keď na nejaké narazíš (skript `~/.hermes/scripts/hanging-prs.py` ich vypíše; Hermes úloha, ktorá ho spúšťala, je od 2026-12-06 preč), to, čo je stále žiadané, daj do `main` a PR zavri s jednou vetou a commitom; zastarané zavri s jednou vetou prečo. Pracovné projekty (eSYST): pred commitom alebo pushom sa spýtaj. Zvyšok je v skille `github`.
 
 # Na x270 a pri KarchiOS
 
@@ -202,19 +202,10 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
 - Poznámky z výskumu a odkladné súbory necommituj, drž ich mimo repa. Výnimka: súbor zadania `GOAL-*.md` (skill
   `zadanie`) patrí do projektu.
 
-# Babysitting (Karchi, 2026-11-08)
+# Babysitting (Karchi, 2026-11-08, Hermes off since 2026-12-06)
 
-When Karchi says babysit, babysituj, babysittuj or babysitting about a pull request (his own, or one that
-fixes his issue), Hermes on asus takes care of it until it is merged or closed, outside T3 and Claude's limits.
-Its job "PR babysitting" checks every PR in `~/.hermes/pr-babysit.list` every 20 minutes and does the routine
-work. Karchi hears from it in the Weft room only when the PR is merged or closed, needs his decision (that
-also goes into his inbox), or fails in a way Hermes cannot fix.
-
-When he says babysit:
-
-- Finish any push the PR needs.
-- Add one line to `~/.hermes/pr-babysit.list` on asus (from another machine through `ssh asus`):
-  `owner/repo#number`, then a checkout path only for his own PR checked out on asus on the PR's branch.
-  Hermes pushes that checkout to his fork. A line without a path is only watched.
-- Do not call `watch_pull_request` and do not make a scheduled task of your own.
-- Confirm in one sentence.
+Hermes on asus used to watch the PRs in `~/.hermes/pr-babysit.list` (kept as it was, with
+`pr-babysit.list.bak-2026-12-06`). Karchi turned Hermes off on 2026-12-06, so nobody watches them now. When he
+says babysit, babysituj, babysittuj or babysitting about a pull request: finish any push the PR needs, do not
+add it to that list, do not call `watch_pull_request` or make a scheduled task of your own, and tell him in one
+sentence that nobody watches the PR until he decides what replaces Hermes.
