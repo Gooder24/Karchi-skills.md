@@ -65,8 +65,10 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
 - Both run as the user `github-ci`, which has no Docker and no sudo: such a job cannot use
   `services:` or `container:` (a database comes from an embedded one, e.g. embedded-postgres). The runner's hook
   `reject-forks.sh` fails a fork's job even when its workflow asks for these machines. A dvor-ci job also cannot reach the
-  tailnet, neither its addresses nor tailscaled's socket, and cannot use setuid helpers such as crontab: Tailscale SSH
-  trusts the machine, not the user, so from there a job could log in to the other machines as Karchi and use his sudo. The older asus runners have no such block, one more reason they go.
+  tailnet, neither its addresses nor tailscaled's socket, and cannot start anything outside its unit (no setuid helpers
+  such as crontab, no system D-Bus): Tailscale SSH trusts the machine, not the user, so from there a job could log in to
+  the other machines as Karchi and use his sudo. Services on 127.0.0.1 stay reachable, since jobs test against their own
+  servers there: an agent's browser with a DevTools port is open to a job while it runs. The older asus runners have no such block, one more reason they go.
 - Jobs that need another OS (kalendarix `release.yml`: Windows, macOS) stay on GitHub. The eSYST repos
   spotrex and eSYSTAK have their own runners on asus from before, as `github-runner`, which is in the
   docker group because their tests run in Docker.

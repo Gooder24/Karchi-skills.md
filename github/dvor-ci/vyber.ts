@@ -15,7 +15,7 @@ export type Stav = {
 // A CI job (bun install, a browser for tests) needs about this much; below it the machine would swap or earlyoom.
 export const MIN_MB = 1500;
 
-const miesto = (s: Stav) => s.pripraveny && s.joby < s.max && s.volneMB >= MIN_MB;
+const miesto = (s: Stav) => s.pripraveny && !s.pauza && s.joby < s.max && s.volneMB >= MIN_MB;
 const volny = (s: Stav) => miesto(s) && s.load < s.vlakna;
 const zataz = (s: Stav) => (s.load + s.joby) / s.vlakna;
 
