@@ -46,7 +46,7 @@ const stav = (stroj: string, max: number): Stav => {
 const PAUZA_MS = 5 * 60_000;
 const pauza = new Map<string, number>(); // machine → until when
 const stavy = () =>
-  STROJE.map(({ stroj, max }) => ({ ...stav(stroj, max), ...((pauza.get(stroj) ?? 0) > Date.now() ? { pripraveny: false } : {}) }));
+  STROJE.map(({ stroj, max }) => ({ ...stav(stroj, max), ...((pauza.get(stroj) ?? 0) > Date.now() ? { pripraveny: false, pauza: true } : {}) }));
 
 // GitHub REST with ETags: an unchanged list answers 304, which does not count against the hourly limit. A request
 // that fails on the way (no network, cut body) is status 0 or no body, so one repo's outage holds back only its own work.
@@ -170,6 +170,7 @@ const start = async (repo: string, job: Job, s: Stav) => {
   if (!r.ok) {
     await zrus({ repo, runner: jit.body.runner.id, name, stroj: s.stroj });
     s.pripraveny = false;
+    s.pauza = true;
     pauza.set(s.stroj, Date.now() + PAUZA_MS);
     return log(`${repo} „${job.name}“: ${s.stroj} runner nespustil, 5 min mu úlohy nedám: ${r.err || r.out}`);
   }

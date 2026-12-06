@@ -9,6 +9,7 @@ export type Stav = {
   joby: number; // dvor-ci jobs running there now
   max: number; // most jobs at once on that machine
   pripraveny: boolean; // answered and has the runner from dvor-runner.sh
+  pauza?: boolean; // its launcher failed a moment ago, so it rests (dvor-ci)
 };
 
 // A CI job (bun install, a browser for tests) needs about this much; below it the machine would swap or earlyoom.
@@ -29,7 +30,8 @@ export const vyber = (stavy: Stav[], pin?: string) =>
 
 // Why a machine is not taking jobs, for `dvor-ci stav`.
 export const preco = (s: Stav) =>
-  !s.pripraveny ? "neodpovedá alebo nemá runner (dvor-runner.sh)"
+  s.pauza ? "runner sa tam nespustil, 5 min bez úloh"
+  : !s.pripraveny ? "neodpovedá alebo nemá runner (dvor-runner.sh)"
   : s.joby >= s.max ? `už má ${s.joby}/${s.max} úloh`
   : s.volneMB < MIN_MB ? `málo pamäte (${s.volneMB} MB < ${MIN_MB})`
   : s.load >= s.vlakna ? `preťažený (load ${s.load} ≥ ${s.vlakna} vlákien)`
