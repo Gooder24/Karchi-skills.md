@@ -42,7 +42,11 @@ const stav = (stroj: string, max: number): Stav => {
   const [vlakna, load, volneMB, joby, ok] = r.out.split("\n");
   return { stroj, max, vlakna: Number(vlakna), load: Number(load), volneMB: Number(volneMB), joby: Number(joby), pripraveny: r.ok && ok === "ok" };
 };
-const stavy = () => STROJE.map(({ stroj, max }) => stav(stroj, max));
+// A machine whose launcher failed (full disk, broken runner) gets no job for a while, so the job goes to another one.
+const PAUZA_MS = 5 * 60_000;
+const pauza = new Map<string, number>(); // machine → until when
+const stavy = () =>
+  STROJE.map(({ stroj, max }) => ({ ...stav(stroj, max), ...((pauza.get(stroj) ?? 0) > Date.now() ? { pripraveny: false } : {}) }));
 
 // GitHub REST with ETags: an unchanged list answers 304, which does not count against the hourly limit. A request
 // that fails on the way (no network, cut body) is status 0 or no body, so one repo's outage holds back only its own work.
@@ -166,7 +170,8 @@ const start = async (repo: string, job: Job, s: Stav) => {
   if (!r.ok) {
     await zrus({ repo, runner: jit.body.runner.id, name, stroj: s.stroj });
     s.pripraveny = false;
-    return log(`${repo} „${job.name}“: ${s.stroj} runner nespustil: ${r.err || r.out}`);
+    pauza.set(s.stroj, Date.now() + PAUZA_MS);
+    return log(`${repo} „${job.name}“: ${s.stroj} runner nespustil, 5 min mu úlohy nedám: ${r.err || r.out}`);
   }
   log(`${repo} „${job.name}“ → ${s.stroj} (load ${s.load}/${s.vlakna}, ${s.volneMB} MB voľných)`);
   s.joby++;
