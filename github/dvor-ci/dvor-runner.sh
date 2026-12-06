@@ -86,12 +86,13 @@ runuser -u $user -- sh -c 'umask 077; cat > "\$1/.jit"' sh "\$dir"
 # No tailnet: Tailscale SSH trusts the machine, not the user, so a job could log in to the other machines as Karchi.
 # Neither its addresses nor tailscaled's socket (tailscale ssh/nc dial for the caller), and nothing that starts a
 # process outside this unit: no setuid helper such as crontab, no system D-Bus (polkit on asus lets any user turn on
-# linger and so get a systemd --user of its own).
+# linger and so get a systemd --user of its own), and no other process of github-ci (this launcher's own steps, the
+# older asus runners), whose /proc/<pid>/root would show the hidden sockets again.
 systemd-run --quiet --collect --unit "dvor-ci-\$name" --uid $user --gid $user \\
   -p WorkingDirectory="\$dir" -p RuntimeMaxSec=3h -p Nice=10 -p ExecStopPost="/bin/rm -rf \$dir" \\
   -p IPAddressDeny=100.64.0.0/10 -p IPAddressDeny=fd7a:115c:a1e0::/48 -p InaccessiblePaths=/run/tailscale \\
   -p InaccessiblePaths=/run/dbus \\
-  -p NoNewPrivileges=yes \\
+  -p NoNewPrivileges=yes -p PrivatePIDs=yes \\
   -E HOME=$home -E LANG=C.UTF-8 -E ACTIONS_RUNNER_HOOK_JOB_STARTED=$hook -E RUNNER_TOOL_CACHE=$base/tool \\
   /bin/sh -c 'ACTIONS_RUNNER_INPUT_JITCONFIG=\$(cat .jit); rm .jit; export ACTIONS_RUNNER_INPUT_JITCONFIG; exec ./run.sh'
 trap - EXIT

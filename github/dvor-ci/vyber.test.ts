@@ -27,3 +27,9 @@ test("a job pinned to asus goes there even when it is busy, and never elsewhere"
   expect(vyber([s("e540"), { ...asus, joby: 2 }], "asus")).toBeUndefined();
   expect(vyber([s("e540"), { ...asus, pripraveny: false }], "asus")).toBeUndefined();
 });
+
+test("a machine resting after a failed launch takes no job, pinned or not, until the rest ends", () => {
+  expect(vyber([s("e540", { load: 0.1, pauza: true }), s("dell")])).toBe("dell");
+  expect(vyber([s("asus", { pauza: true })], "asus")).toBeUndefined();
+  expect(vyber([s("asus", { pauza: false })], "asus")).toBe("asus");
+});
