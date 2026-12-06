@@ -15,7 +15,7 @@ day, so the night gap brings every lane back to its plan. Claude's 01:00 window 
 06:00, so it is never caught up later than 01:09 (Claude counts windows from 10-minute marks).
 
 Each ping also records the lane's weekly limit as last seen ("week": used % and reset time), which
-the Hermes job "Nevyužitý limit" on asus reads (~/.hermes/scripts/limit-leftover.py). A Codex account
+~/.hermes/scripts/limit-leftover.py on asus reads (its Hermes job "Nevyužitý limit" is gone with Hermes since 2026-12-06). A Codex account
 whose weekly limit is used up waits for the weekly reset instead of retrying every 10 minutes.
 
   limit-ping          run due lanes (the timer)

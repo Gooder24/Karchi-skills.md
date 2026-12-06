@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Monitor for the Hermes job „Settled kroky“ (skill priority, Karchi 2026-11-19).
+"""Monitor for the Hermes job „Settled kroky“ (skill priority, Karchi 2026-11-19). Hermes and this job are off
+since 2026-12-06; the job is backed up in ~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec.
 
 Karchi's rule: a thread that is not settled is one he still means to finish, so it has no inbox line;
 a settled thread that left him a step he did not do belongs in the inbox. This script prints, stably,
@@ -13,8 +14,7 @@ A machine that does not answer keeps its last answer from ~/.cache/settled-steps
 does not change the output. Threads settled before SINCE (the job's start) were sorted by hand.
 
 Installed on asus as ~/.hermes/scripts/settled-steps.py, a three-line runpy wrapper of this file
-(Hermes refuses a symlink there), with the job „Settled kroky“ (`hermes cron list`, stop it with
-`hermes cron pause <id>`).
+(Hermes refuses a symlink there), with the job „Settled kroky“ (removed 2026-12-06 with the rest of Hermes).
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
