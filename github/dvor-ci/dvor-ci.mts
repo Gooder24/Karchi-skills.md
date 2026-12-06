@@ -87,20 +87,21 @@ type Jit = { runner: { id: number }; encoded_jit_config: string };
 const kam = (j: Job) =>
   STROJE.find((m) => j.labels.includes(`${LABEL}-${m.stroj}`))?.stroj ?? (j.labels.includes(LABEL) ? "" : undefined);
 
-// The repo's queued jobs for us; `uplne` is false when a read failed, so a missing job may still be queued.
+// The repo's queued jobs for us; `uplne` is false when a read failed or a full page may have more behind it (more than
+// 50 runs waiting: the newer ones get runners as the first go), so a job missing from the list may still be queued.
 const queuedJobs = async (repo: string) => {
   const runs: Run[] = [];
   let uplne = true;
   for (const status of ["queued", "in_progress"]) {
     const r = await gh<{ workflow_runs: Run[] }>(`repos/${OWNER}/${repo}/actions/runs?status=${status}&per_page=50`);
     if (r.status === 200 && Array.isArray(r.body?.workflow_runs)) runs.push(...r.body.workflow_runs);
-    else uplne = false;
+    if (!(r.status === 200 && Array.isArray(r.body?.workflow_runs) && r.body.workflow_runs.length < 50)) uplne = false;
   }
   const jobs: Job[] = [];
   for (const run of runs.filter((r) => r.head_repository?.full_name === `${OWNER}/${repo}`)) {
     const r = await gh<{ jobs: Job[] }>(`repos/${OWNER}/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
     if (r.status === 200 && Array.isArray(r.body?.jobs)) jobs.push(...r.body.jobs.filter((j) => j.status === "queued" && kam(j) !== undefined));
-    else uplne = false;
+    if (!(r.status === 200 && Array.isArray(r.body?.jobs) && r.body.jobs.length < 100)) uplne = false;
   }
   return { jobs, uplne };
 };
@@ -111,17 +112,17 @@ const started = new Map<number, { repo: string; runner: number; name: string; st
 // Takes a runner away on GitHub and stops its unit on the machine. What fails (GitHub refuses, the machine does not
 // answer) waits in `zrusit` and is tried again every tick. `prec`: GitHub no longer has it, so it can take no job.
 type Zrus = { repo: string; runner: number; name: string; stroj: string };
-const zrusit = new Map<number, Zrus>(); // by runner id
+const zrusit = new Map<number, Zrus & { preco: string }>(); // by runner id; `preco` is logged when it changes
 const zrus = async (x: Zrus) => {
   const status = await gh(`repos/${OWNER}/${x.repo}/actions/runners/${x.runner}`, { method: "DELETE" }).then((r) => r.status, () => 0);
   const unit = `dvor-ci-${x.name}.service`;
   const prec = status === 204 || status === 404;
   const ok = prec && sh(x.stroj, `sudo systemctl stop ${unit} 2>/dev/null; ! systemctl is-active -q ${unit}`).ok;
   if (ok) zrusit.delete(x.runner);
-  else if (!zrusit.has(x.runner)) {
-    zrusit.set(x.runner, x);
-    log(prec ? `${x.repo}: runner ${x.name} je z GitHubu preč, ale ${x.stroj} ho zatiaľ nezastavil, skúsim znova`
-      : `${x.repo}: runner ${x.name} sa zatiaľ nedal odstrániť (GitHub ${status}), skúsim znova`);
+  else {
+    const preco = prec ? `je z GitHubu preč, ale ${x.stroj} ho zatiaľ nezastavil` : `sa zatiaľ nedal odstrániť (GitHub ${status})`;
+    if (zrusit.get(x.runner)?.preco !== preco) log(`${x.repo}: runner ${x.name} ${preco}, skúsim znova`);
+    zrusit.set(x.runner, { repo: x.repo, runner: x.runner, name: x.name, stroj: x.stroj, preco });
   }
   return { ok, prec };
 };
