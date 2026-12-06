@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets a machine up to take CI jobs from dvor-ci (runs-on: dvor), under the user github-ci, which has no Docker
-# and no sudo, so a CI job cannot become root.
+# and no sudo and cannot reach the tailnet, so a CI job cannot become root here or on another machine.
 #   dvor-runner.sh <asus|dell|e540>            set it up, or refresh the runner to GitHub's latest release
 #   dvor-runner.sh --remove <asus|dell|e540>   take it away; jobs then go to the other machines
 # It installs a runner template in /var/lib/github-ci/dvor/runner and the launcher /usr/local/lib/github-runner/dvor-job,
@@ -83,8 +83,10 @@ runuser -u $user -- cp -a $base/runner/. "\$dir"
 runuser -u $user -- sh -c 'umask 077; cat > "\$1/.jit"' sh "\$dir"
 # The config goes to the runner in its environment, not its arguments: /proc/<pid>/cmdline is readable by every
 # user, the environment only by github-ci. The file is gone before the runner starts.
+# No tailnet: Tailscale SSH trusts the machine, not the user, so a job could log in to the other machines as Karchi.
 systemd-run --quiet --collect --unit "dvor-ci-\$name" --uid $user --gid $user \\
   -p WorkingDirectory="\$dir" -p RuntimeMaxSec=3h -p Nice=10 -p ExecStopPost="/bin/rm -rf \$dir" \\
+  -p IPAddressDeny=100.64.0.0/10 -p IPAddressDeny=fd7a:115c:a1e0::/48 \\
   -E HOME=$home -E LANG=C.UTF-8 -E ACTIONS_RUNNER_HOOK_JOB_STARTED=$hook -E RUNNER_TOOL_CACHE=$base/tool \\
   /bin/sh -c 'ACTIONS_RUNNER_INPUT_JITCONFIG=\$(cat .jit); rm .jit; export ACTIONS_RUNNER_INPUT_JITCONFIG; exec ./run.sh'
 trap - EXIT
