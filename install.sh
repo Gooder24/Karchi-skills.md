@@ -125,9 +125,16 @@ if deny_changed: deny.remove("mcp__t3-code__delegate_task")
 # The Cowork plugin from claude.ai: its skills ignore skillOverrides, so the whole plugin goes off.
 e = s.setdefault("enabledPlugins", {}); new_plugin = "cowork-plugin-management@synced" not in e
 e.setdefault("cowork-plugin-management@synced", False)
-if len(o) != n or new_plugin or compact_changed or deny_changed:
+# The start gate of overenie (Karchi, 2026-12-07): the first file edit of a turn waits for overenie/plan.md.
+plan = "python3 -I ~/.work/karchi-skills/hooks/overenie-gate.py plan"
+pre = s.setdefault("hooks", {}).setdefault("PreToolUse", [])
+plan_new = not any(h.get("command") == plan for g in pre for h in g.get("hooks", []))
+if plan_new:
+    pre.append({"matcher": "Edit|Write|MultiEdit|NotebookEdit",
+                "hooks": [{"type": "command", "command": plan, "timeout": 10}]})
+if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new:
     json.dump(s, open(p + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(p + ".tmp", p)
-    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed")
+    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook")
 PY
 # Codex compacts at 350k too (T3's Codex accounts link their config.toml to this one).
 if [ -d "$HOME/.codex" ]; then

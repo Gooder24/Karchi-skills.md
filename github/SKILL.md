@@ -75,6 +75,16 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
 
 ## Commits
 
+- One request of Karchi's is one commit (Karchi, 2026-12-07): `ship` once, when the whole ask is done and its checks
+  pass, with every file of it, not after each step. Where the verifier can see the uncommitted tree (Weft's
+  `tools/verify-on-asus`, a tree copied to asus), verify before `ship`, so a finding's fix lands in the same commit.
+  A fix after the push is its own `fix(...)` commit: never rewrite pushed history (no force push, no amend of a
+  pushed commit).
+- A commit that changes a feature of `features/` carries the trailer `Funkcia: <id>` (`ship --funkcia <id>`; a file
+  `features/<id>.*` among the files adds it by itself), so `git log --grep "Funkcia: <id>"` is that feature's history.
+  A commit that deletes or weakens a feature also carries `Súhlas-Karchi: <his words>`, only after he said so.
+- A repo with `features/` has a pre-push hook (`.githooks/pre-push`, `git config core.hooksPath .githooks`) that runs
+  the features of the area the push touches; never `--no-verify` past it.
 - Conventional commit titles in plain language: `fix(web): new threads no longer spike CPU`.
 - Never commit secrets or tokens.
 

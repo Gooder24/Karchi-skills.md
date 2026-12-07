@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // ship: one change straight to main of Karchi's own repo, the way skill github wants it, in one call:
 //
-//   ship -m "fix(x): title" [-m "body"] [--yes-work] [--no-ci] [--wait MIN] FILE...
+//   ship -m "fix(x): title" [-m "body"] [--funkcia ID]... [--yes-work] [--no-ci] [--wait MIN] FILE...
 //
 // Stages exactly FILE... (nothing else may be staged), commits, `git pull --rebase --autostash`, pushes
 // and waits for CI on the pushed commit. Exit 0: pushed and CI green or absent. 1: pushed but CI failed or still
 // runs (the failed log tail is printed). 2: nothing pushed (refused or a git step failed).
 // --yes-work: an eSYST work repo, after Karchi said yes in the thread.
+// --funkcia ID: the trailer `Funkcia: ID`, so `git log --grep "Funkcia: ID"` shows one feature's whole history; a file
+//   features/ID.* or features/ID/… among FILE... adds it by itself (skill github, „One request, one commit“).
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { die, isWork, repoOf, sh, waitForCi } from "./flow.mts";
@@ -14,14 +16,16 @@ import { die, isWork, repoOf, sh, waitForCi } from "./flow.mts";
 const args = process.argv.slice(2);
 const messages: string[] = [];
 const files: string[] = [];
+const features = new Set<string>();
 let yesWork = false, ci = true, wait = 20;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "-m") messages.push(args[++i] ?? die("-m bez textu"));
   else if (a === "--yes-work") yesWork = true;
+  else if (a === "--funkcia") features.add(args[++i] ?? die("--funkcia bez id"));
   else if (a === "--no-ci") ci = false;
   else if (a === "--wait") wait = Number(args[++i]);
-  else if (a === "-h" || a === "--help") { console.log("ship -m TITLE [-m BODY] [--yes-work] [--no-ci] [--wait MIN] FILE..."); process.exit(0); }
+  else if (a === "-h" || a === "--help") { console.log("ship -m TITLE [-m BODY] [--funkcia ID]... [--yes-work] [--no-ci] [--wait MIN] FILE..."); process.exit(0); }
   else if (a.startsWith("-")) die(`neznáma voľba ${a}`);
   else files.push(a);
 }
@@ -49,7 +53,11 @@ sh("git", ["add", "--", ...files.map((f) => `:(literal)${f}`)]);
 const staged = sh("git", ["diff", "--cached", "--name-only"]).out.split("\n").filter(Boolean);
 if (!staged.length) die("žiadna zmena na commit v týchto súboroch");
 
-sh("git", ["commit", "-q", ...messages.flatMap((m) => ["-m", m])]);
+for (const f of staged) {
+  const id = /^features\/([^/.]+)[./]/.exec(f)?.[1];
+  if (id) features.add(id);
+}
+sh("git", ["commit", "-q", ...messages.flatMap((m) => ["-m", m]), ...[...features].flatMap((id) => ["--trailer", `Funkcia: ${id}`])]);
 for (let attempt = 0; ; attempt++) {
   const pull = sh("git", ["pull", "-q", "--rebase", "--autostash"], { allowFail: true });
   if (!pull.ok) die(`git pull --rebase zlyhal (konflikt?); commit je lokálne, nič nie je pushnuté:\n${pull.err}`);
