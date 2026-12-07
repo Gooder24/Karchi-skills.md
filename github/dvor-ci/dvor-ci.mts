@@ -101,6 +101,11 @@ const queuedJobs = async (repo: string) => {
     if (r.status === 200 && Array.isArray(r.body?.workflow_runs)) runs.push(...r.body.workflow_runs);
     if (!(r.status === 200 && Array.isArray(r.body?.workflow_runs) && r.body.workflow_runs.length < 50)) uplne = false;
   }
+  // GitHub's status filter sometimes leaves out a run that is queued (partsheet PR #8, 2026-12-07: the run and its job
+  // queued for minutes, `?status=queued` empty), so the newest runs are read without it too
+  const r = await gh<{ workflow_runs: (Run & { status: string })[] }>(`repos/${OWNER}/${repo}/actions/runs?per_page=10`);
+  if (r.status === 200 && Array.isArray(r.body?.workflow_runs))
+    runs.push(...r.body.workflow_runs.filter((x) => (x.status === "queued" || x.status === "in_progress") && !runs.some((y) => y.id === x.id)));
   const jobs: Job[] = [];
   for (const run of runs.filter((r) => r.head_repository?.full_name === `${OWNER}/${repo}`)) {
     const r = await gh<{ jobs: Job[] }>(`repos/${OWNER}/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
