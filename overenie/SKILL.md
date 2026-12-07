@@ -53,11 +53,12 @@ it between machines. Never `git add -f` it and never move checks to another fold
   saves the screenshot, the page text and its console errors and failed requests; `pozri x270` shoots his live
   screen and lists the windows without touching anything. Use the address he uses (the public URL, not localhost).
   Of 249 times he found a finished turn broken (12. 10. to 7. 12., four machines), 235 the agent could have
-  caught itself and 162 of those by only opening it and looking; 58 had passed a verifier.
-- UI: Playwright with the system Chromium (`/usr/bin/chromium` on dell and asus). Drive it the way he
-  does: keyboard first, his window size, then a phone width when the app has one. Save a screenshot per
-  check, next to the reference image when there is one, and a short video for anything that moves or
-  needs several key presses.
+  caught itself and 160 of those by only opening it and looking; 58 had a verifier's verdict.
+- UI: Playwright with the system Chromium (`/usr/bin/chromium` on dell and asus), launched with
+  `--password-store=basic` (without it Chromium waits 25 s for a keyring that these boxes do not have).
+  Drive it the way he does: keyboard first, his window size, then a phone width when the app has one.
+  Save a screenshot per check, next to the reference image when there is one, and a short video for
+  anything that moves or needs several key presses.
 - Desktop (x270, Hyprland): `hyprctl`, and `pozri x270` for the live screen (it touches nothing there; a reply that
   says the screen cannot be checked is wrong, 28. 11.); say when a check needs a restart.
   Never put anything on his live screen to test it (a lock screen demo, a fullscreen overlay, a modal, a test

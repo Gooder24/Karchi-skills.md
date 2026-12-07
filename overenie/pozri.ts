@@ -56,6 +56,7 @@ hyprctl activewindow -j | jq -r '"aktívne: \\(.class) – \\(.title)"' >> /tmp/
 dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file}`;
   const shot = Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", remote], { timeout: 60_000 });
   if (shot.exitCode !== 0) {
+    Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "x270", "rm -f /tmp/pozri-*.png /tmp/pozri-okna.txt"], { timeout: 30_000 });
     console.error(`x270 nedal screenshot (stroj x270 povie, či je hore):\n${shot.stderr.toString().trim()}`);
     process.exit(1);
   }
@@ -71,7 +72,7 @@ dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file}`;
 
 // The DevTools events pozri reads, by method; anything else is ignored.
 type Events = {
-  "Page.lifecycleEvent": { name: string };
+  "Page.lifecycleEvent": { name: string; loaderId: string };
   "Network.requestWillBeSent": { requestId: string; request: { url: string } };
   "Network.responseReceived": { type: string; response: { status: number; url: string } };
   "Network.loadingFailed": { requestId: string; errorText: string; canceled?: boolean };
@@ -88,7 +89,9 @@ async function web(url: string) {
   const profile = mkdtempSync(join(tmpdir(), "pozri-"));
   const chrome = Bun.spawn(
     ["/usr/bin/chromium", "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-      "--no-first-run", "--hide-scrollbars", "--ignore-certificate-errors", `--window-size=${w},${h}`, "about:blank"],
+      "--no-first-run", "--hide-scrollbars", "--ignore-certificate-errors",
+      // Without it Chromium on a box without a keyring waits 25 s on D-Bus before its first request (asus, 7. 12.).
+      "--password-store=basic", `--window-size=${w},${h}`, "about:blank"],
     { stdout: "ignore", stderr: "pipe" },
   );
   let browserWs = "";
@@ -103,6 +106,14 @@ async function web(url: string) {
     rmSync(profile, { recursive: true, force: true });
     process.exit(code);
   };
+  try {
+    await drive();
+  } catch (e) {
+    console.error(`pozri: ${e instanceof Error ? e.message : String(e)}`);
+    await stop(1);
+  }
+
+  async function drive() {
   // Chromium prints its DevTools address on stderr once it listens.
   let port = "";
   const reader = chrome.stderr.getReader();
@@ -144,15 +155,20 @@ async function web(url: string) {
     });
   } else await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
 
-  const quiet = new Promise<boolean>((ok) => {
-    const timer = setTimeout(() => ok(false), cakaj * 1000);
-    onEvent = (m) => {
-      if (m.method === "Page.lifecycleEvent" && m.params.name === "networkIdle") { clearTimeout(timer); ok(true); }
-    };
-  });
-  const nav = await send<{ errorText?: string }>("Page.navigate", { url });
+  // about:blank reports its own networkIdle too: wait for the one of this navigation's loader.
+  let loader = "";
+  let idle = () => {};
+  onEvent = (m) => {
+    if (m.method === "Page.lifecycleEvent" && m.params.name === "networkIdle" && m.params.loaderId === loader) idle();
+  };
+  const nav = await send<{ errorText?: string; loaderId?: string }>("Page.navigate", { url });
   if (nav.errorText) { console.error(`${url}: ${nav.errorText}`); await stop(1); }
-  const settled = await quiet;
+  loader = nav.loaderId ?? "";
+  const settled = events.some((m) => m.method === "Page.lifecycleEvent" && m.params.name === "networkIdle" && m.params.loaderId === loader) ||
+    (await new Promise<boolean>((ok) => {
+      const timer = setTimeout(() => ok(false), cakaj * 1000);
+      idle = () => { clearTimeout(timer); ok(true); };
+    }));
 
   const urls = new Map<string, string>();
   let doc: { status: number } | undefined;
@@ -196,4 +212,5 @@ async function web(url: string) {
     "Teraz si shot.png otvor (Read) a porovnaj s tým, čo má Karchi vidieť.",
   ].join("\n"));
   await stop(doc && doc.status >= 400 ? 1 : 0);
+  }
 }
