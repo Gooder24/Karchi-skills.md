@@ -62,7 +62,7 @@ const kratko = (p: string) => (p.startsWith(HOME + "/") ? "~" + p.slice(HOME.len
 const meno = (p: string) => {
   const k = kratko(p);
   const i = k.lastIndexOf("/");
-  return k.length - i > 25 ? `${k.slice(0, i + 1)}…${k.slice(-14)}` : k;
+  return k.length - i > 31 ? `${k.slice(0, i + 1)}…${k.slice(-14)}` : k;
 };
 /** 2026-12-07 14:41 in the machine's own time zone. */
 const miestny = (iso: string) => {
