@@ -18,7 +18,7 @@
 //   DISK_STRAZCA_INBOX=<file>                     the inbox; empty: no inbox line
 // Off: systemctl --user disable --now disk-strazca.timer.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, statfsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
@@ -80,7 +80,7 @@ export function stav(volneB: number, obsadenePct: number): Stav {
 export function zmerajKoren(): Koren {
   let celkomB: number, obsadeneB: number, volneB: number;
   const fake = env.DISK_STRAZCA_DF?.trim();
-  if (fake) {
+  if (fake !== undefined) {
     const n = fake.split(/\s+/).map(Number);
     if (n.length !== 3 || n.some((x) => !Number.isFinite(x) || x < 0)) {
       throw new Error(`DISK_STRAZCA_DF="${fake}": expected "<size> <used> <available>" in KiB`);
@@ -173,23 +173,52 @@ function text(v: Vysledok): string {
 /** One open inbox line per job (skill priority): P1 on FAIL, P2 on WARN; nothing when one is open already. */
 function doInboxu(v: Vysledok): string | null {
   if (!INBOX || !existsSync(INBOX)) return null;
-  const riadky = readFileSync(INBOX, "utf8").split("\n");
+  // settled-kroky and agents edit the inbox too and nothing locks it: write only when it did not change meanwhile.
+  for (let pokus = 0; pokus < 5; pokus++) {
+    const pred = readFileSync(INBOX, "utf8");
+    const nove = upravInbox(pred, v);
+    if (!nove) return null;
+    const tmp = `${INBOX}.${JOB}.${process.pid}.tmp`;
+    writeFileSync(tmp, nove.text);
+    if (readFileSync(INBOX, "utf8") !== pred) {
+      rmTmp(tmp);
+      continue;
+    }
+    renameSync(tmp, INBOX);
+    return nove.riadok;
+  }
+  return null;
+}
+
+function rmTmp(tmp: string) {
+  try {
+    unlinkSync(tmp);
+  } catch {}
+}
+
+/** The inbox with this run's line, or null when nothing changes: one open line per job (skill priority). */
+export function upravInbox(text: string, v: Vysledok): { text: string; riadok: string } | null {
+  const riadky = text.split("\n");
   const znacka = `úloha „${JOB}“`;
-  if (riadky.some((r) => r.startsWith("- [ ]") && r.includes(znacka))) return null;
+  const sekcia = v.koren.stav === "FAIL" ? "## P1 teraz" : "## P2 ďalej";
+  const otvoreny = riadky.findIndex((r) => r.startsWith("- [ ]") && r.includes(znacka));
+  if (otvoreny >= 0) {
+    // Already there: only a WARN line under P2 moves up to P1 when the disk reaches FAIL.
+    const p1 = riadky.indexOf("## P1 teraz");
+    const p2 = riadky.indexOf("## P2 ďalej");
+    if (v.koren.stav !== "FAIL" || p1 < 0 || p2 < 0 || otvoreny < p2) return null;
+    riadky.splice(otvoreny, 1);
+  }
   const k = v.koren;
   const kde = najvacsie(v, 3).map((p) => `${meno(p.cesta)} ${gb(p.b)}`).join(", ");
   const den = miestny(v.cas).slice(0, 10);
   let riadok = `- [ ] ${den} · ${v.stroj.split("-")[0]}: na disku ${k.cesta} ostáva ${gb(k.volneB)} (${pct(100 - k.obsadenePct)}), uvoľni miesto; ` +
     `${kde ? `najviac ${kde} ` : ""}(prehľad ~/.local/state/disk-strazca/posledny.txt) · ${znacka}`;
   if (riadok.length > 300) riadok = riadok.replace(`najviac ${kde} `, "");
-  const sekcia = k.stav === "FAIL" ? "## P1 teraz" : "## P2 ďalej";
   const i = riadky.indexOf(sekcia);
   if (i < 0) return null;
   riadky.splice(i + 1, 0, riadok);
-  const tmp = `${INBOX}.${JOB}.tmp`;
-  writeFileSync(tmp, riadky.join("\n"));
-  renameSync(tmp, INBOX);
-  return riadok;
+  return { text: riadky.join("\n"), riadok };
 }
 
 function behDenny() {
@@ -208,19 +237,33 @@ function behDenny() {
     trvanieS: Math.round((Date.now() - zaciatok) / 1000),
   };
   mkdirSync(STAV, { recursive: true });
-  writeFileSync(join(STAV, "posledny.json.tmp"), JSON.stringify(v, null, 1));
-  renameSync(join(STAV, "posledny.json.tmp"), join(STAV, "posledny.json"));
+  const tmp = join(STAV, `posledny.json.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify(v, null, 1));
+  renameSync(tmp, join(STAV, "posledny.json"));
   writeFileSync(join(STAV, "posledny.txt"), text(v));
   appendFileSync(join(STAV, "historia.tsv"), [v.cas, koren.stav, koren.volneB, koren.obsadenePct.toFixed(1)].join("\t") + "\n");
   const inbox = koren.stav === "ok" ? null : doInboxu(v);
   process.stdout.write(text(v) + (inbox ? `Inbox: ${inbox}\n` : ""));
 }
 
-function citajPosledny(): Vysledok | null {
+/** The last daily result; "zly" when it exists but is not one (hand-edited, cut short, an older shape). */
+function citajPosledny(): Vysledok | "ziadny" | "zly" {
+  let text: string;
   try {
-    return JSON.parse(readFileSync(join(STAV, "posledny.json"), "utf8")) as Vysledok;
+    text = readFileSync(join(STAV, "posledny.json"), "utf8");
   } catch {
-    return null;
+    return "ziadny";
+  }
+  try {
+    const v: unknown = JSON.parse(text);
+    if (typeof v !== "object" || v === null) return "zly";
+    const o = v as Partial<Vysledok>;
+    const polozkaOk = (p: Partial<Polozka>) => typeof p?.cesta === "string" && typeof p?.b === "number";
+    const ok = typeof o.cas === "string" && !Number.isNaN(Date.parse(o.cas)) && Array.isArray(o.miesta) &&
+      o.miesta.every((m) => typeof m?.cesta === "string" && Array.isArray(m.polozky) && m.polozky.every(polozkaOk));
+    return ok ? (o as Vysledok) : "zly";
+  } catch {
+    return "zly";
   }
 }
 
@@ -228,13 +271,15 @@ function citajPosledny(): Vysledok | null {
 function behRiadok() {
   const k = zmerajKoren();
   const out = [riadokKorena(k)];
-  const v = citajPosledny();
+  const posledny = citajPosledny();
+  const v = typeof posledny === "string" ? null : posledny;
   if (k.stav !== "ok" && v) {
     out.push(`        where it went at ${miestny(v.cas)} (nothing is deleted by itself; ~/.local/state/disk-strazca/posledny.txt):`);
     for (const p of najvacsie(v, 5)) out.push(`        ${gb(p.b).padStart(7)}  ${kratko(p.cesta)}`);
   }
   if (existsSync(TIMER) || env.DISK_STRAZCA_STAV) {
-    if (!v) out.push("WARN  the daily space report has not run yet: systemctl --user start disk-strazca.service");
+    if (posledny === "ziadny") out.push("WARN  the daily space report has not run yet: systemctl --user start disk-strazca.service");
+    else if (!v) out.push(`WARN  the daily space report cannot be read: systemctl --user start disk-strazca.service writes ${kratko(join(STAV, "posledny.json"))} again`);
     else if (Date.now() - Date.parse(v.cas) > ZASTARANY_H * 3_600_000) {
       out.push(`WARN  the daily space report is from ${miestny(v.cas)}: systemctl --user status disk-strazca.timer`);
     }

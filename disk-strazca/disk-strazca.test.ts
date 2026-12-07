@@ -48,11 +48,13 @@ describe("thresholds from one constant, made-up numbers in DISK_STRAZCA_DF", () 
       expect(riadky[0]).toMatch(/ G free \(\d+(\.\d)? %\) of /);
     });
   }
-  test("a broken DISK_STRAZCA_DF fails loudly instead of reporting ok", () => {
-    const r = spusti(["riadok"], { DISK_STRAZCA_DF: "abc" });
-    expect(r.status).not.toBe(0);
-    expect(diskRiadky(r.stdout)).toHaveLength(0);
-  });
+  for (const zly of ["abc", "   ", "1 2", "-1 0 0"]) {
+    test(`a broken DISK_STRAZCA_DF "${zly}" fails loudly instead of reporting ok`, () => {
+      const r = spusti(["riadok"], { DISK_STRAZCA_DF: zly });
+      expect(r.status).not.toBe(0);
+      expect(diskRiadky(r.stdout)).toHaveLength(0);
+    });
+  }
 });
 
 describe("allocated blocks, not apparent size", () => {
@@ -127,6 +129,33 @@ describe("the daily run", () => {
     expect(spusti([], { DISK_STRAZCA_DF: df(100, 15), DISK_STRAZCA_INBOX: inbox, DISK_STRAZCA_MIESTA: miesto }).status).toBe(0);
     const riadky = readFileSync(inbox, "utf8").split("\n");
     expect(riadky[riadky.indexOf("## P2 ďalej") + 1]).toContain("úloha „disk-strazca“");
+  });
+
+  test("a WARN line under P2 moves to P1 when the disk reaches FAIL, still only one", () => {
+    writeFileSync(inbox, zaklad);
+    const env = { DISK_STRAZCA_INBOX: inbox, DISK_STRAZCA_MIESTA: miesto };
+    expect(spusti([], { ...env, DISK_STRAZCA_DF: df(100, 15) }).status).toBe(0);
+    expect(spusti([], { ...env, DISK_STRAZCA_DF: df(477, 3) }).status).toBe(0);
+    const riadky = readFileSync(inbox, "utf8").split("\n");
+    const moje = riadky.filter((r) => r.includes("úloha „disk-strazca“"));
+    expect(moje).toHaveLength(1);
+    expect(riadky.indexOf(moje[0])).toBe(riadky.indexOf("## P1 teraz") + 1);
+  });
+
+  test("a broken posledny.json never hides the disk line", () => {
+    for (const obsah of ["{}", '{"miesta":null}', '{"cas":"zle","miesta":[]}', '{"cas":"2026-12-07T10:00:00Z","miesta":[{}]}', "nie json"]) {
+      const stav = join(TMP, `stav-zly-${n++}`);
+      mkdirSync(stav);
+      writeFileSync(join(stav, "posledny.json"), obsah);
+      const r = spawnSync(process.execPath, [SKRIPT, "riadok"], {
+        encoding: "utf8",
+        env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_DF: df(477, 3) },
+      });
+      expect(r.status).toBe(0);
+      expect(diskRiadky(r.stdout)).toEqual([expect.stringMatching(/^FAIL\s+disk/)]);
+      expect(r.stdout).toContain("WARN  the daily space report cannot be read");
+      expect(r.stdout).not.toContain("NaN");
+    }
   });
 
   test("the doctor's line reads the last run; a stale run is its own WARN, not a second disk line", () => {
