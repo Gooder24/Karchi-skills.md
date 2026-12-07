@@ -8,7 +8,7 @@
 // runs (the failed log tail is printed). 2: nothing pushed (refused or a git step failed).
 // --yes-work: an eSYST work repo, after Karchi said yes in the thread.
 // --funkcia ID: the trailer `Funkcia: ID`, so `git log --grep "Funkcia: ID"` shows one feature's whole history; a file
-//   features/ID.* or features/ID/… among FILE... adds it by itself (skill github, „One request, one commit“).
+//   features/ID.* or features/ID/… among FILE... adds it by itself when features/ID.md is a feature (not README or KANDIDATI) (skill github, „One request, one commit“).
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { die, isWork, repoOf, sh, waitForCi } from "./flow.mts";
@@ -53,9 +53,13 @@ sh("git", ["add", "--", ...files.map((f) => `:(literal)${f}`)]);
 const staged = sh("git", ["diff", "--cached", "--name-only"]).out.split("\n").filter(Boolean);
 if (!staged.length) die("žiadna zmena na commit v týchto súboroch");
 
+// A feature is features/<id>.md (here or before this commit); README, KANDIDATI and the runner's own files are not.
+const isFeature = (id: string) =>
+  !/^(README|KANDIDATI)$/.test(id) &&
+  (existsSync(join(top, "features", `${id}.md`)) || sh("git", ["cat-file", "-e", `HEAD:features/${id}.md`], { allowFail: true }).ok);
 for (const f of staged) {
   const id = /^features\/([^/.]+)[./]/.exec(f)?.[1];
-  if (id) features.add(id);
+  if (id && isFeature(id)) features.add(id);
 }
 sh("git", ["commit", "-q", ...messages.flatMap((m) => ["-m", m]), ...[...features].flatMap((id) => ["--trailer", `Funkcia: ${id}`])]);
 for (let attempt = 0; ; attempt++) {
