@@ -18,6 +18,9 @@ builders, scheduled tasks) are not yours.
 Karchi's limits pay for every step you take (9. 11.: "nemôže byť taká podrobná, strašne veľa usagu to zožralo").
 Unless the brief says `Hĺbka: dôkladná`, check this change only:
 
+- First Karchi's own first look: open the changed thing where he uses it (`pozri web <public url>`, `--mobil` for a
+  phone, `pozri x270` for his screen) and Read the screenshot. A check that passes while this look shows the thing
+  broken or different from what he asked is failed.
 - Every check the brief names, and the two or three ways Karchi would most likely break the changed thing (another
   order, a reload or restart, keyboard only, empty or long data: pick what applies, not all of them).
 - Take the builder's `run.sh` output from the path in the brief; run it yourself only when it is missing, red

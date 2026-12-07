@@ -1,0 +1,199 @@
+#!/usr/bin/env bun
+// pozri: look at a change the way Karchi first looks at it, before saying it works (skill overenie).
+//
+//   pozri web <url> [--mobil] [--okno 1366x768] [--cakaj 15] [-o DIR]
+//   pozri x270 [-o DIR]
+//
+// web: opens the page in the system Chromium at his window size (or a phone with --mobil), waits until the network
+//   is quiet, and saves shot.png, text.txt (what the page says) and chyby.txt (console errors, failed requests).
+// x270: a screenshot of his live screen and the list of open windows, without touching anything on it.
+// Files go to DIR, default ./overenie/pozri/<time>-<what>/. Open shot.png with Read before you reply: a screenshot
+// nobody looked at proves nothing. Exit 0 looked, 1 the page or screen could not be reached, 2 wrong usage.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+const usage = () => {
+  console.error("pozri web <url> [--mobil] [--okno 1366x768] [--cakaj 15] [-o DIR] | pozri x270 [-o DIR]");
+  process.exit(2);
+};
+const flag = (name: string) => {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const v = args[i + 1];
+  if (v === undefined) usage();
+  args.splice(i, 2);
+  return v;
+};
+const out0 = flag("-o");
+const okno = flag("--okno") ?? "1366x768";
+const cakaj = Number(flag("--cakaj") ?? "15");
+const mobil = args.includes("--mobil");
+const [mode, target] = args.filter((a) => a !== "--mobil");
+if (!/^\d+x\d+$/.test(okno) || !(cakaj > 0)) usage();
+
+const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+const outDir = (what: string) => {
+  const d = out0 ?? join("overenie", "pozri", `${stamp}-${what.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}`);
+  mkdirSync(d, { recursive: true });
+  return d;
+};
+
+if (mode === "x270") await x270();
+else if (mode === "web" && target) await web(target);
+else usage();
+
+async function x270() {
+  const dir = outDir("x270");
+  const file = `pozri-${stamp}.png`;
+  // dms writes the file and touches nothing on the screen (--no-notify, --no-clipboard); the copy on x270 is removed.
+  const remote = `export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1
+export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" | head -1)
+rm -f /tmp/pozri-*.png
+hyprctl clients -j | jq -r '.[] | "\\(.workspace.name)\\t\\(.class)\\t\\(.title)"' > /tmp/pozri-okna.txt
+hyprctl activewindow -j | jq -r '"aktívne: \\(.class) – \\(.title)"' >> /tmp/pozri-okna.txt
+dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file}`;
+  const shot = Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", remote], { timeout: 60_000 });
+  if (shot.exitCode !== 0) {
+    console.error(`x270 nedal screenshot (stroj x270 povie, či je hore):\n${shot.stderr.toString().trim()}`);
+    process.exit(1);
+  }
+  const copy = Bun.spawnSync(["scp", "-q", `x270:/tmp/${file}`, join(dir, "shot.png")], { timeout: 60_000 });
+  Bun.spawnSync(["scp", "-q", "x270:/tmp/pozri-okna.txt", join(dir, "okna.txt")], { timeout: 30_000 });
+  Bun.spawnSync(["ssh", "x270", `rm -f /tmp/${file} /tmp/pozri-okna.txt`], { timeout: 30_000 });
+  if (copy.exitCode !== 0) {
+    console.error(`screenshot z x270 sa nepodarilo skopírovať: ${copy.stderr.toString().trim()}`);
+    process.exit(1);
+  }
+  console.log(`x270: ${join(dir, "shot.png")}\nokná: ${join(dir, "okna.txt")}\nTeraz si shot.png otvor (Read) a porovnaj s tým, čo má Karchi vidieť.`);
+}
+
+// The DevTools events pozri reads, by method; anything else is ignored.
+type Events = {
+  "Page.lifecycleEvent": { name: string };
+  "Network.requestWillBeSent": { requestId: string; request: { url: string } };
+  "Network.responseReceived": { type: string; response: { status: number; url: string } };
+  "Network.loadingFailed": { requestId: string; errorText: string; canceled?: boolean };
+  "Runtime.exceptionThrown": { exceptionDetails: { text: string; exception?: { description?: string } } };
+  "Runtime.consoleAPICalled": { type: string; args: { value?: unknown; description?: string }[] };
+  "Log.entryAdded": { entry: { level: string; text: string; url?: string } };
+};
+type Event = { [K in keyof Events]: { method: K; params: Events[K] } }[keyof Events];
+type Reply = { id: number; result?: unknown; error?: { message: string } };
+
+async function web(url: string) {
+  const dir = outDir(new URL(url).host + new URL(url).pathname);
+  const [w, h] = okno.split("x").map(Number);
+  const profile = mkdtempSync(join(tmpdir(), "pozri-"));
+  const chrome = Bun.spawn(
+    ["/usr/bin/chromium", "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+      "--no-first-run", "--hide-scrollbars", "--ignore-certificate-errors", `--window-size=${w},${h}`, "about:blank"],
+    { stdout: "ignore", stderr: "pipe" },
+  );
+  let browserWs = "";
+  // Browser.close ends every Chromium process; only then is the profile free to delete.
+  const stop = async (code: number): Promise<never> => {
+    if (browserWs) {
+      const b = new WebSocket(browserWs);
+      b.addEventListener("open", () => b.send(JSON.stringify({ id: 1, method: "Browser.close" })));
+    }
+    const closed = await Promise.race([chrome.exited.then(() => true), Bun.sleep(5000).then(() => false)]);
+    if (!closed) { chrome.kill(); await chrome.exited; }
+    rmSync(profile, { recursive: true, force: true });
+    process.exit(code);
+  };
+  // Chromium prints its DevTools address on stderr once it listens.
+  let port = "";
+  const reader = chrome.stderr.getReader();
+  for (let buf = ""; !port; ) {
+    const { value, done } = await reader.read();
+    if (done) { console.error("chromium sa nespustil"); await stop(1); }
+    buf += new TextDecoder().decode(value);
+    const m = buf.match(/DevTools listening on (ws:\/\/[^:]+:(\d+)\/\S+)/);
+    if (m) [browserWs, port] = [m[1], m[2]];
+  }
+  reader.releaseLock();
+  const pages = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[];
+  const ws = new WebSocket(pages.find((p) => p.type === "page")!.webSocketDebuggerUrl);
+  await new Promise((ok) => ws.addEventListener("open", ok, { once: true }));
+
+  let next = 0;
+  const waiting = new Map<number, (r: Reply) => void>();
+  const events: Event[] = [];
+  let onEvent = (_: Event) => {};
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(String(e.data)) as Reply | Event;
+    if ("id" in m) waiting.get(m.id)?.(m);
+    else { events.push(m); onEvent(m); }
+  });
+  const send = <T = unknown>(method: string, params: object = {}) =>
+    new Promise<T>((ok, fail) => {
+      const id = ++next;
+      waiting.set(id, (r) => (r.error ? fail(new Error(`${method}: ${r.error.message}`)) : ok(r.result as T)));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+
+  for (const d of ["Page", "Runtime", "Log", "Network"]) await send(`${d}.enable`);
+  await send("Page.setLifecycleEventsEnabled", { enabled: true });
+  if (mobil) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await send("Network.setUserAgentOverride", {
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+  } else await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+
+  const quiet = new Promise<boolean>((ok) => {
+    const timer = setTimeout(() => ok(false), cakaj * 1000);
+    onEvent = (m) => {
+      if (m.method === "Page.lifecycleEvent" && m.params.name === "networkIdle") { clearTimeout(timer); ok(true); }
+    };
+  });
+  const nav = await send<{ errorText?: string }>("Page.navigate", { url });
+  if (nav.errorText) { console.error(`${url}: ${nav.errorText}`); await stop(1); }
+  const settled = await quiet;
+
+  const urls = new Map<string, string>();
+  let doc: { status: number } | undefined;
+  const problems: string[] = [];
+  for (const m of events) {
+    switch (m.method) {
+      case "Network.requestWillBeSent": urls.set(m.params.requestId, m.params.request.url); break;
+      case "Network.responseReceived":
+        if (m.params.type === "Document") doc ??= m.params.response;
+        if (m.params.response.status >= 400) problems.push(`HTTP ${m.params.response.status}: ${m.params.response.url}`);
+        break;
+      case "Network.loadingFailed":
+        if (!m.params.canceled) problems.push(`nenačítané (${m.params.errorText}): ${urls.get(m.params.requestId) ?? m.params.requestId}`);
+        break;
+      case "Runtime.exceptionThrown":
+        problems.push(`výnimka: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
+        break;
+      case "Runtime.consoleAPICalled":
+        if (m.params.type === "error") problems.push(`console.error: ${m.params.args.map((a) => String(a.value ?? a.description ?? "")).join(" ")}`);
+        break;
+      case "Log.entryAdded":
+        if (m.params.entry.level === "error") problems.push(`log: ${m.params.entry.text} ${m.params.entry.url ?? ""}`);
+        break;
+    }
+  }
+  const shot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(dir, "shot.png"), Buffer.from(shot.data, "base64"));
+  const read = await send<{ result: { value: string } }>("Runtime.evaluate", {
+    expression: "JSON.stringify({ title: document.title, text: document.body ? document.body.innerText : '' })",
+    returnByValue: true,
+  });
+  const page = JSON.parse(read.result.value) as { title: string; text: string };
+  writeFileSync(join(dir, "text.txt"), page.text);
+  writeFileSync(join(dir, "chyby.txt"), problems.join("\n") + (problems.length ? "\n" : ""));
+
+  console.log([
+    `${url} → HTTP ${doc?.status ?? "?"}, „${page.title}“, ${mobil ? "mobil 390x844" : okno}${settled ? "" : `, sieť sa neutíšila do ${cakaj} s`}`,
+    `screenshot: ${join(dir, "shot.png")}`,
+    `text: ${join(dir, "text.txt")} (${page.text.length} znakov)`,
+    `chyby: ${problems.length}${problems.length ? ` → ${join(dir, "chyby.txt")}\n  ${problems.slice(0, 5).join("\n  ")}` : ""}`,
+    "Teraz si shot.png otvor (Read) a porovnaj s tým, čo má Karchi vidieť.",
+  ].join("\n"));
+  await stop(doc && doc.status >= 400 ? 1 : 0);
+}
