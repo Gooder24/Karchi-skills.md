@@ -55,7 +55,8 @@ const outDir = (what: string) => {
 
 if (mode === "x270") await x270();
 else if (mode === "web" && target) {
-  if (!URL.canParse(target)) {
+  // localhost:3000 parses too, as a URL with the scheme "localhost:"
+  if (!/^(https?|file):\/\//i.test(target) || !URL.canParse(target)) {
     console.error(`pozri: „${target}“ nie je celá adresa, napíš ju s https:// alebo http://`);
     process.exit(2);
   }
@@ -64,7 +65,10 @@ else if (mode === "web" && target) {
 
 async function x270() {
   const dir = outDir("x270");
-  const file = `pozri-${stamp}.png`;
+  // Own names per run, so two runs at once (the two verifiers) do not take each other's files.
+  const id = `pozri-${stamp}-${process.pid}`;
+  const file = `${id}.png`;
+  const list = `/tmp/${id}-okna.txt`;
   const ssh = (cmd: string, timeout = 30_000) =>
     Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", cmd], { timeout });
   // dms writes the file and touches nothing on the screen (--no-notify, --no-clipboard); the copy on x270 is removed.
@@ -72,22 +76,21 @@ async function x270() {
   // keeps a stuck dms from outliving pozri (exit 4).
   const remote = `export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1
 export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" | head -1)
-rm -f /tmp/pozri-*.png
-hyprctl clients -j | jq -r '.[] | "\\(.workspace.name)\\t\\(.class)\\t\\(.title)"' > /tmp/pozri-okna.txt
-hyprctl activewindow -j | jq -r '"aktívne: \\(.class) – \\(.title)"' >> /tmp/pozri-okna.txt
+hyprctl clients -j | jq -r '.[] | "\\(.workspace.name)\\t\\(.class)\\t\\(.title)"' > ${list}
+hyprctl activewindow -j | jq -r '"aktívne: \\(.class) – \\(.title)"' >> ${list}
 hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' > /dev/null || exit 3
 timeout -k 5 30 dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file} || { rm -f /tmp/${file}; exit 4; }`;
   const shot = ssh(remote, 90_000);
   const code = shot.exitCode;
   if (code !== 0 && code !== 3 && code !== 4) {
-    ssh("rm -f /tmp/pozri-*.png /tmp/pozri-okna.txt");
+    ssh(`rm -f /tmp/${file} ${list}`);
     console.error(`x270 neodpovedá cez ssh (stroj x270 povie, či je hore): ${shot.stderr.toString().trim()}`);
     process.exit(1);
   }
   const okna = join(dir, "okna.txt");
-  Bun.spawnSync(["scp", "-q", "x270:/tmp/pozri-okna.txt", okna], { timeout: 30_000 });
+  Bun.spawnSync(["scp", "-q", `x270:${list}`, okna], { timeout: 30_000 });
   const copy = code === 0 ? Bun.spawnSync(["scp", "-q", `x270:/tmp/${file}`, join(dir, "shot.png")], { timeout: 60_000 }) : undefined;
-  ssh(`rm -f /tmp/${file} /tmp/pozri-okna.txt`);
+  ssh(`rm -f /tmp/${file} ${list}`);
   if (code === 3) {
     console.error(`x270 je hore, ale displej má vypnutý (Karchi sa naň teraz nepozerá), screenshot nie je. okná: ${okna}`);
     process.exit(1);
