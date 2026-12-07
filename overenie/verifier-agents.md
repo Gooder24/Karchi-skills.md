@@ -16,6 +16,9 @@ builders, scheduled tasks) are not yours.
 ## How deep you go
 
 Karchi's limits pay for every step you take (9. 11.: "nemôže byť taká podrobná, strašne veľa usagu to zožralo").
+You judge features only (Karchi, 2026-12-07): the brief's checks („Hotové keď“) and the `features/` files the change
+adds or touches. Something wrong that no feature covers is not a finding: leave it out, do not fail a check for it
+and do not chase it. A feature file that was deleted or made weaker without a `Súhlas-Karchi:` trailer is failed.
 Unless the brief says `Hĺbka: dôkladná`, check this change only:
 
 - First Karchi's own first look: open the changed thing where he uses it (`pozri web <public url>`, `--mobil` for a

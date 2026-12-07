@@ -289,5 +289,111 @@ class WaitingRows(GateTest):
         self.assertEqual(gate.waiting_without_referral(table, "", None, self.dir), "")
 
 
+class StartGate(GateTest):
+    """`overenie-gate.py plan`: the first edit of a turn waits for overenie/plan.md written in that turn."""
+
+    def event(self, tool_name="Edit", path=None, **extra):
+        t = self.transcript(user("sprav to", at=time.time() - 60))
+        inp = {"file_path": path or "/r/web/app.tsx"}  # not under /tmp, which is free scratch space
+        return {"tool_name": tool_name, "tool_input": inp, "transcript_path": t, "cwd": self.dir, **extra}
+
+    def plan(self, text, age=0):
+        return self.verdict(text, name="plan.md", age=age)
+
+    def test_edit_without_plan_waits(self):
+        self.assertIn("no overenie/plan.md", gate.check_plan(self.event()))
+
+    def test_plan_with_done_and_look_lets_it_through(self):
+        self.plan("Hotové keď:\n- Ctrl+F nájde slovo\nOverím: pozri web https://weft/\n")
+        self.assertIsNone(gate.check_plan(self.event()))
+
+    def test_plan_without_look_waits(self):
+        self.plan("Hotové keď:\n- Ctrl+F nájde slovo\n")
+        self.assertIn("lacks", gate.check_plan(self.event()))
+
+    def test_netreba_plan_lets_it_through(self):
+        self.plan("Overenie: netreba – len poznámka do výskumu\n")
+        self.assertIsNone(gate.check_plan(self.event()))
+
+    def test_plan_from_an_earlier_turn_does_not_count(self):
+        self.plan("Hotové keď:\n- x\nOverím: pozri web https://a/\n", age=600)
+        self.assertIsNotNone(gate.check_plan(self.event()))
+
+    def test_writing_the_plan_itself_and_verdicts_is_free(self):
+        self.assertIsNone(gate.check_plan(self.event("Write", os.path.join(self.dir, "overenie", "plan.md"))))
+
+    def test_plan_above_the_edited_file_counts(self):
+        repo = os.path.join(self.dir, "repo")
+        os.makedirs(os.path.join(repo, "overenie"))
+        Path(repo, "overenie", "plan.md").write_text("Hotové keď: x\nOverím: pozri x270\n", encoding="utf-8")
+        ev = self.event(path=os.path.join(repo, "src", "a.ts"))
+        ev["cwd"] = "/nikde"
+        self.assertIsNone(gate.check_plan(ev))
+
+    def test_read_and_bash_are_not_gated(self):
+        self.assertIsNone(gate.check_plan(self.event("Read")))
+        self.assertIsNone(gate.check_plan(self.event("Bash")))
+
+    def test_verifier_and_subagent_are_not_gated(self):
+        self.assertIsNone(gate.check_plan(self.event(agent_id="a1")))
+        with patch.dict(os.environ, {"OVERENIE_VERIFIER": "1"}):
+            self.assertIsNone(gate.check_plan(self.event()))
+
+    def test_codex_patch_paths(self):
+        ev = self.event("apply_patch")
+        ev["tool_input"] = {"command": "*** Begin Patch\n*** Update File: overenie/plan.md\n+x\n*** End Patch"}
+        self.assertIsNone(gate.check_plan(ev))
+        ev["tool_input"] = {"command": "*** Begin Patch\n*** Add File: /r/src/a.ts\n+x\n*** End Patch"}
+        self.assertIsNotNone(gate.check_plan(ev))
+
+    def test_main_prints_deny_for_claude_and_block_for_codex(self):
+        for extra, key in (({}, "hookSpecificOutput"), ({"turn_id": "t"}, "decision")):
+            buf = io.StringIO()
+            with patch("sys.stdin", io.StringIO(json.dumps(self.event(**extra)))), patch("sys.argv", ["g", "plan"]), \
+                    redirect_stdout(buf):
+                gate.main()
+            self.assertIn(key, json.loads(buf.getvalue()))
+
+
+class EndGate(GateTest):
+    """Stop: a turn that edited what Karchi sees runs pozri after the last such edit and Reads its screenshot."""
+    OK = "Tlačidlo je modré.\n\nOverenie: neoverené – otvor stránku a uvidíš modré tlačidlo"
+
+    def turn(self, *tools_after, edited="/r/web/app.tsx", stop_hook_active=False):
+        lines = [user("sprav to"), tool("Edit", file_path=edited), tool_result()]
+        for t in tools_after:
+            lines += [t, tool_result()]
+        lines.append(say(self.OK))
+        path = self.transcript(*lines)
+        return gate.decide({"transcript_path": path, "cwd": self.dir, "stop_hook_active": stop_hook_active})
+
+    def test_ui_edit_without_a_look_is_sent_back(self):
+        self.assertBlocked(self.turn(), "did not run `pozri")
+
+    def test_pozri_and_read_of_its_shot_passes(self):
+        self.assertIsNone(self.turn(tool("Bash", command="pozri web https://dvoriste.xyz/"),
+                                    tool("Read", file_path="/r/overenie/pozri/20261207-1-x/shot.png")))
+
+    def test_pozri_without_reading_the_shot_is_sent_back(self):
+        self.assertBlocked(self.turn(tool("Bash", command="pozri web https://dvoriste.xyz/")))
+
+    def test_look_before_the_last_edit_does_not_count(self):
+        lines = [user("sprav to"), tool("Bash", command="pozri x270"), tool_result(),
+                 tool("Read", file_path="/r/overenie/pozri/a/shot.png"), tool_result(),
+                 tool("Edit", file_path="/r/style.css"), tool_result(), say(self.OK)]
+        self.assertBlocked(gate.decide({"transcript_path": self.transcript(*lines), "cwd": self.dir}))
+
+    def test_non_ui_edit_needs_no_look(self):
+        self.assertIsNone(self.turn(edited="/r/server/db.ts"))
+        self.assertIsNone(self.turn(edited="/r/karchi-os/README.md"))
+
+    def test_netreba_plan_skips_the_look(self):
+        self.verdict("Overenie: netreba – mení sa len komentár v CSS\n", name="plan.md")
+        self.assertIsNone(self.turn())
+
+    def test_sent_back_only_once(self):
+        self.assertIsNone(self.turn(stop_hook_active=True))
+
+
 if __name__ == "__main__":
     unittest.main()

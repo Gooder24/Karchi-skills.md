@@ -12,6 +12,14 @@
 # so he sees at a glance whether he has to look himself. Guessing done-claims from wording failed (a
 # first version let "Opravené ... stará adresa už nefunguje" through), so the line is required, not
 # inferred. A turn without it is sent back once. Decisions go to ~/.claude/overenie-gate.jsonl.
+#
+# Two more gates (Karchi, 2026-12-07): of 249 times he found a finished turn broken, 160 the agent would have
+# caught by opening it and looking, and nobody planned how to check at the start of the turn.
+# - Start (`overenie-gate.py plan`, PreToolUse on file edits, Claude Code and Codex): the first edit of a turn
+#   waits until overenie/plan.md, written in this turn, says „Hotové keď“ and the command that will show it
+#   („Overím: pozri web …“), or „netreba – <why>“.
+# - End (this Stop hook): a turn that edited what he sees (UI files, the desktop) runs `pozri` after the last
+#   such edit and Reads one of its screenshots, unless its plan says netreba. Sent back once, like the line.
 import json
 import os
 import re
@@ -286,7 +294,7 @@ def waiting_without_referral(text, status, t0, cwd):
             "with the path of that verdict.")
 
 
-def decide(event):
+def decide_status(event):
     if os.environ.get("OVERENIE_VERIFIER") or event.get("agent_id"):
         return None
     path = event.get("transcript_path")
@@ -360,10 +368,149 @@ def decide(event):
     )}
 
 
+# --- the start and end gates ---
+
+PLAN_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"}
+PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$", re.M)
+# Files that are not the change itself: the plan and verdicts, Claude's memory, scratch space.
+FREE_PATH = re.compile(r"/overenie/|/\.claude/projects/[^/]+/memory/|^/tmp/")
+PLAN_DONE = re.compile(r"hotove\s+ked")
+PLAN_LOOK = re.compile(r"^[\s>*_-]*(?:overim|pozriem)\s*:?\s*\S", re.M)
+PLAN_SKIP = re.compile(r"netreba\s*[\u2013\u2014:-]\s*\S+\s+\S+")
+# What Karchi sees: web and app UI, templates, his desktop (KarchiOS, Hyprland, Quickshell).
+VISIBLE = re.compile(r"\.(?:tsx|jsx|vue|svelte|css|scss|sass|less|html?|qml|astro)$|/templates/|/karchi-os/|/\.config/(?:hypr|quickshell|waybar)/")
+POZRI = re.compile(r"(?:^|[\s;&|(])pozri(?:\.ts)?\s+(?:web|x270)\b")
+SHOT = re.compile(r"/pozri/[^\n]*\.png$")
+PLAN_FORMAT = ("overenie/plan.md in the project folder, for example\n"
+               "  Hotové keď:\n  - Ctrl+F v chate nájde slovo a skočí naň\n"
+               "  Overím: pozri web https://… (then Read its shot.png), or the features/ test that shows it\n"
+               "or one line `Overenie: netreba – <why: nothing he sees or uses changes>`.")
+
+
+def turn_start(path):
+    """Epoch of Karchi's last real message (Claude) or of the turn's task_started (Codex); None if unknown."""
+    t0, codex = None, False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for i, line in enumerate(f):
+            if i == 0 and '"session_meta"' in line[:200]:
+                codex = True
+            if '"task_started"' in line if codex else '"type":"user"' in line or '"type": "user"' in line:
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                if codex or user_text(o) is not None:
+                    t0 = parse_ts(o.get("timestamp")) or t0
+    return t0
+
+
+def edited_paths(event):
+    inp = event.get("tool_input")
+    if event.get("tool_name") == "apply_patch":
+        text = inp if isinstance(inp, str) else " ".join(v for v in (inp or {}).values() if isinstance(v, str))
+        return PATCH_FILE.findall(text)
+    if not isinstance(inp, dict):
+        return []
+    p = inp.get("file_path") or inp.get("notebook_path")
+    return [p] if isinstance(p, str) else []
+
+
+def plan_of(cwd, paths, t0):
+    """Text of the freshest overenie/plan.md written in this turn, in cwd or above an edited file; None if none."""
+    dirs = [cwd] if isinstance(cwd, str) else []
+    for p in paths:
+        d = os.path.dirname(p)
+        while d and d != "/" and len(dirs) < 40:
+            dirs.append(d)
+            d = os.path.dirname(d)
+    for d in dirs:
+        plan = os.path.join(d, "overenie", "plan.md")
+        try:
+            if t0 is None or os.stat(plan).st_mtime >= t0 - 5:
+                return norm(open(plan, errors="replace").read(20000))
+        except OSError:
+            continue
+    return None
+
+
+def check_plan(event):
+    """PreToolUse: why this edit has to wait for a plan, or None."""
+    if os.environ.get("OVERENIE_VERIFIER") or event.get("agent_id") or event.get("tool_name") not in PLAN_TOOLS:
+        return None
+    cwd = event.get("workspace_cwd") or event.get("cwd")
+    paths = [os.path.normpath(os.path.join(cwd, os.path.expanduser(p))) if isinstance(cwd, str) else p
+             for p in edited_paths(event)]
+    if paths and all(FREE_PATH.search(p) or "/scratchpad/" in p for p in paths):
+        return None
+    path = event.get("transcript_path")
+    t0 = turn_start(path) if isinstance(path, str) and os.path.isfile(path) else None
+    plan = plan_of(cwd, paths, t0)
+    if plan is not None and (PLAN_SKIP.search(plan) or PLAN_DONE.search(plan) and PLAN_LOOK.search(plan)):
+        return None
+    log("plan-block", event, tool=event.get("tool_name"), paths=paths[:3])
+    why = "its overenie/plan.md lacks „Hotové keď“ or the `Overím:` line" if plan is not None else \
+        "no overenie/plan.md was written in this turn"
+    return (f"overenie-gate: before the first edit of a turn write how you will know it is done ({why}). "
+            f"Karchi found 249 finished turns broken; 160 of them the agent would have caught by opening the thing "
+            f"and looking, the way he does first. Write {PLAN_FORMAT}\nThen make this edit again, and say the "
+            "„Hotové keď“ lines to Karchi in your reply.")
+
+
+def missing_look(event, tools):
+    """Stop: why this turn has to look at what it changed for Karchi, or None."""
+    last = None
+    for i, (name, inp) in enumerate(tools):
+        p = inp.get("file_path") or inp.get("notebook_path")
+        if name in PLAN_TOOLS and isinstance(p, str) and VISIBLE.search(p) and not p.endswith(".md") \
+                and not FREE_PATH.search(p):
+            last = (i, p)
+    if last is None:
+        return None
+    ran = False
+    for name, inp in tools[last[0] + 1:]:
+        if name == "Bash" and POZRI.search(str(inp.get("command", ""))):
+            ran = True
+        elif ran and name == "Read" and SHOT.search(str(inp.get("file_path", ""))):
+            return None
+    path = event.get("transcript_path")
+    plan = plan_of(event.get("cwd"), [last[1]], turn_start(path) if isinstance(path, str) else None)
+    if plan is not None and PLAN_SKIP.search(plan):
+        return None
+    return (f"this turn edited what Karchi sees ({last[1][-80:]}) but did not run `pozri web <url>` (`--mobil`) or "
+            "`pozri x270` after that edit and Read its shot.png. Look at it the way he will (the address he uses), "
+            "fix what the screenshot shows, then end the turn.")
+
+
+def decide(event):
+    out = decide_status(event)
+    if os.environ.get("OVERENIE_VERIFIER") or event.get("agent_id") or event.get("stop_hook_active"):
+        return out
+    path = event.get("transcript_path")
+    if not isinstance(path, str) or not os.path.isfile(path):
+        return out
+    look = missing_look(event, read_turn(path)[1])
+    if not look:
+        return out
+    log("block-look", event, look=look[:200])
+    if out:
+        out["reason"] = "overenie-gate: " + look + "\nAlso: " + out["reason"]
+        return out
+    return {"decision": "block", "reason": "overenie-gate: " + look + ONLY_THE_FIX}
+
+
 def main():
+    plan_mode = sys.argv[1:2] == ["plan"]
     try:
         event = json.load(sys.stdin)
         if not isinstance(event, dict):
+            return
+        if plan_mode:
+            why = check_plan(event)
+            if why and "turn_id" in event:  # Codex
+                print(json.dumps({"decision": "block", "reason": why}, ensure_ascii=False))
+            elif why:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                         "permissionDecisionReason": why}}, ensure_ascii=False))
             return
         out = decide(event)
     except Exception:  # never break the session over this hook

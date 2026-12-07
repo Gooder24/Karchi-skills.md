@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Wires the overenie-gate Stop hook into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
+// Wires the overenie-gate hooks (Stop, and PreToolUse on apply_patch for the plan before the first edit) into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
 // and trusts it, since Codex skips a user hook until it is trusted. install.sh runs this; safe to run again: a home whose
 // hooks.json already holds the hook and whose config.toml already trusts it costs one file read.
 // Usage: codex-hooks.mts [codex home …]     (default: every home on this machine)
@@ -11,6 +11,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 const HOME = process.env.HOME ?? "";
 const COMMAND = `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`;
 const HANDLER = { type: "command", command: COMMAND, timeout: 10 };
+const PLAN = { type: "command", command: `${COMMAND} plan`, timeout: 10 };
+const OURS = [COMMAND, PLAN.command];
 const warn = (msg: string) => console.error(`<4>codex-hooks: ${msg}`);
 type Handler = { type: string; command?: string; timeout?: number };
 type HookEntry = { key: string; command?: string; currentHash: string; trustStatus: string };
@@ -23,16 +25,20 @@ function homes() {
   return [`${HOME}/.codex`, ...accounts].filter((h) => existsSync(`${h}/config.toml`));
 }
 
-// Adds the handler to hooks.json, or brings ours back to HANDLER, keeping any other hooks and fields there.
+// Adds the handlers to hooks.json, or brings ours back to them, keeping any other hooks and fields there.
 function wire(home: string) {
   const path = `${home}/hooks.json`;
   const config: Hooks = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-  const stop = ((config.hooks ??= {}).Stop ??= []);
-  const ours = stop.flatMap((g) => g.hooks).find((h) => h.command === COMMAND);
-  if (ours && ours.type === HANDLER.type && ours.timeout === HANDLER.timeout) return;
-  if (ours) Object.assign(ours, HANDLER);
-  else stop.push({ hooks: [{ ...HANDLER }] });
-  writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+  let changed = false;
+  for (const [event, handler, matcher] of [["Stop", HANDLER, undefined], ["PreToolUse", PLAN, "apply_patch"]] as const) {
+    const groups = ((config.hooks ??= {})[event] ??= []);
+    const ours = groups.flatMap((g) => g.hooks).find((h) => h.command === handler.command);
+    if (ours && ours.type === handler.type && ours.timeout === handler.timeout) continue;
+    if (ours) Object.assign(ours, handler);
+    else groups.push({ ...(matcher ? { matcher } : {}), hooks: [{ ...handler }] });
+    changed = true;
+  }
+  if (changed) writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
 }
 
 // The trust stamp holds the hooks.json it was given for: any change there (ours, a field someone added, a failed earlier
@@ -75,7 +81,7 @@ async function trust(home: string) {
     proc.stdin.write(JSON.stringify({ method: "initialized" }) + "\n");
     const list = async () => ((await call(Date.now(), "hooks/list", { cwds: [HOME] })).data ?? [])
       .flatMap((e) => e.hooks)
-      .filter((h) => h.command === COMMAND);
+      .filter((h) => OURS.includes(h.command ?? ""));
     const ours = await list();
     const todo = ours.filter((h) => h.trustStatus !== "trusted");
     if (todo.length) {
@@ -87,7 +93,7 @@ async function trust(home: string) {
     }
     const after = await list();
     const ok = after.length > 0 && after.every((h) => h.trustStatus === "trusted");
-    if (ok) console.log(`codex-hooks: ${home}: Stop hook trusted`);
+    if (ok) console.log(`codex-hooks: ${home}: ${after.length} hooks trusted`);
     else warn(`${home}: NOT trusted: ${JSON.stringify(after)}`);
     return ok;
   } finally {
@@ -118,7 +124,7 @@ for (const home of process.argv.length > 2 ? process.argv.slice(2) : homes()) {
     continue;
   }
   const sum = digest(home);
-  const trusted = readFileSync(`${home}/config.toml`, "utf8").includes(`"${home}/hooks.json:stop:`);
+  const trusted = readFileSync(`${home}/config.toml`, "utf8").includes(`"${home}/hooks.json:pre_tool_use:`);
   if (trusted && existsSync(stampOf(home)) && readFileSync(stampOf(home), "utf8") === sum) continue;
   if (await trust(home)) {
     mkdirSync(STAMPS, { recursive: true });

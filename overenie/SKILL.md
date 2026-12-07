@@ -30,30 +30,39 @@ an evidence file or pick `netreba` only to get past the hook.
 
 ## 1. Fix the checks before you build
 
-Write the checks into the goal file (`zadanie`, section „Hotové keď“), or into
-`overenie/checks.md` in the project for a smaller change. Each check states what he would do
-("otvorím DM", "stlačím Super+N") and what he should then see. Once work has started, do not weaken a
+Before the first edit of a turn write `overenie/plan.md` in the project (Karchi, 2026-12-07): one to three
+lines under `Hotové keď:`, each what he does ("otvorím DM", "stlačím Super+N") and what he should then see, and
+`Overím: <command>` that will show it (`pozri web <url>`, `pozri x270`, the `features/` test), or the one line
+`Overenie: netreba – <why>`. Say the Hotové keď lines to him in the reply. The PreToolUse hook
+(`overenie-gate.py plan`, Claude Code and Codex) holds the first file edit of a turn until such a plan was written
+in that turn; files under `overenie/`, `/tmp` and Claude's memory are free. A goal file (`zadanie`) has its own
+„Hotové keď“: the plan points to it. Once work has started, do not weaken a
 check. If a check turns out to be wrong, change it with a line `zmenené: <prečo>` and name the change in the
 reply.
 
-## 2. Make every check runnable
+## 2. Make every check runnable, in git
 
-Put the checks in `overenie/` in the project, as a script or a Playwright spec, with one runner
-`overenie/run.sh` that exits non-zero when anything fails. This becomes the project's regression suite:
-run it after every later change too, so an old fix cannot break without anyone noticing (his "zase" and
-"stále").
+Every feature he uses gets a file in `features/` in the project's git (Karchi, 2026-12-07, in place of the 8. 11.
+rule that kept checks out of git; the pattern is pstack's `features/`): what he does and what he sees, in his
+words, and its runnable check next to it (a Playwright spec in TypeScript on Bun, or a command), with one runner
+that exits non-zero when anything fails. This is the project's regression suite, so an old fix cannot break
+without anyone noticing (his "zase" and "stále", and Weft's lost Ctrl+F): CI runs all of it on every push, the
+pre-push hook runs the part a change touches (skill `github`), and git carries it between machines. A commit that
+deletes or weakens a feature needs the trailer `Súhlas-Karchi: <his words>` where CI guards it. A project gets
+`features/` with its first check; outside a git project (a scratch thread) the check stays in `overenie/`. Weft
+has the whole setup in its `verify-weft` skill: read that before any Weft change.
 
-`overenie/` is in the global gitignore on every machine (`install.sh` puts it there), so none of it shows in
-T3's changed files or goes into a commit. On 8. 11. the card under a Weft reply listed 17 files, 829 of 928
-lines from `overenie/`, and he lost what the change was. The suite stays on disk, but git no longer carries
-it between machines. Never `git add -f` it and never move checks to another folder to get them into git.
+`overenie/` stays in the global gitignore on every machine and holds only what one turn makes: plan.md, briefs,
+verdicts, screenshots. Never `git add -f` it.
 
 - First look, every time: before anything else, open the changed thing where he will look at it and Read the
   screenshot, because that is the first thing he does. `pozri web <url>` (his 1366x768, `--mobil` for a phone)
   saves the screenshot, the page text and its console errors and failed requests; `pozri x270` shoots his live
   screen and lists the windows without touching anything. Use the address he uses (the public URL, not localhost).
   Of 249 times he found a finished turn broken (12. 10. to 7. 12., four machines), 235 the agent could have
-  caught itself and 160 of those by only opening it and looking; 58 had a verifier's verdict.
+  caught itself and 160 of those by only opening it and looking; 58 had a verifier's verdict. The Stop hook sends
+  a turn back once when it edited UI or desktop files and did not run `pozri` after the last such edit and Read
+  its shot.png (a plan with `netreba` skips it).
 - UI: Playwright with the system Chromium (`/usr/bin/chromium` on dell and asus), launched with
   `--password-store=basic` (without it Chromium waits 25 s for a keyring that these boxes do not have).
   Drive it the way he does: keyboard first, his window size, then a phone width when the app has one.
@@ -78,7 +87,8 @@ it between machines. Never `git add -f` it and never move checks to another fold
 
 ## 3. Verify with fresh eyes
 
-First run `overenie/run.sh` yourself. A verifier is the expensive step: never start one on a red run. Fix the
+First run the checks yourself (the project's `features/` runner, or `overenie/run.sh` outside a project). A
+verifier is the expensive step: never start one on a red run. Fix the
 failure, or, when it is not your change (changed data, a flaky machine), name each failing check and your guess in the
 brief as unverified, so the verifier judges it instead of rediscovering it. Start the verifier once the whole change
 he asked for is finished, not after each partial step: several commits for one ask go to one round.
@@ -119,6 +129,11 @@ there and froze dell for every other thread (7. 11.). Run it on asus (15 GB). We
 command above on asus and brings back only the joined verdict and each verifier's `output.txt`. Any project without one: copy
 the tree to asus and run the same command there over `ssh asus`. The verifier stays just as strict; only where it
 runs changes.
+
+The verifier judges features, nothing else (Karchi, 2026-12-07): the brief's Hotové keď lines and the
+`features/` files the change adds or touches; the whole suite runs in CI for free. A difference that is in no
+feature is not a finding: it fails nothing and starts no round. When it matters to him, it becomes a new feature
+the next time he approves the list.
 
 Depth follows the risk, because a detailed round on KarchiOS or Weft ate too much of his limits (9. 11.). By default
 the verifier checks only this change: the brief's checks, the two or three likeliest ways to break it, your run.sh
