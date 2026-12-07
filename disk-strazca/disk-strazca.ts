@@ -58,6 +58,18 @@ export const gb = (b: number) => {
 };
 const pct = (p: number) => `${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
 const kratko = (p: string) => (p.startsWith(HOME + "/") ? "~" + p.slice(HOME.length) : p);
+/** For the inbox's 300 characters: ~/.t3/scratch/2026-11-15-https-github-com-martasskv5-atlas-a9115650 → ~/.t3/scratch/…atlas-a9115650 */
+const meno = (p: string) => {
+  const k = kratko(p);
+  const i = k.lastIndexOf("/");
+  return k.length - i > 25 ? `${k.slice(0, i + 1)}…${k.slice(-14)}` : k;
+};
+/** 2026-12-07 14:41 in the machine's own time zone. */
+const miestny = (iso: string) => {
+  const d = new Date(iso);
+  const n = (x: number) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`;
+};
 
 export function stav(volneB: number, obsadenePct: number): Stav {
   const pod = (p: { volneG: number; obsadenePct: number }) => volneB < p.volneG * G || obsadenePct > p.obsadenePct;
@@ -149,7 +161,7 @@ export function riadokKorena(k: Koren): string {
 }
 
 function text(v: Vysledok): string {
-  const r = [`${v.cas} ${v.stroj}`, riadokKorena(v.koren), "", "Where the space goes (allocated blocks, entries of 1 G and more):"];
+  const r = [`${miestny(v.cas)} ${v.stroj}`, riadokKorena(v.koren), "", "Where the space goes (allocated blocks, entries of 1 G and more):"];
   for (const m of v.miesta) {
     r.push(`${kratko(m.cesta)}: ${gb(m.spoluB)} in ${m.vsetkych} entries, ${m.starych} untouched for over ${STARY_DNI} days (${gb(m.starychB)})`);
     for (const p of m.polozky) r.push(`  ${gb(p.b).padStart(7)}  ${kratko(p.cesta)}  (${p.vekDni} d)`);
@@ -165,10 +177,10 @@ function doInboxu(v: Vysledok): string | null {
   const znacka = `úloha „${JOB}“`;
   if (riadky.some((r) => r.startsWith("- [ ]") && r.includes(znacka))) return null;
   const k = v.koren;
-  const kde = najvacsie(v, 3).map((p) => `${kratko(p.cesta)} ${gb(p.b)}`).join(", ");
-  const den = v.cas.slice(0, 10);
-  let riadok = `- [ ] ${den} · ${v.stroj}: na disku ${k.cesta} ostáva ${gb(k.volneB)} (${pct(100 - k.obsadenePct)}), uvoľni miesto; ` +
-    `najviac ${kde} (prehľad ~/.local/state/disk-strazca/posledny.txt) · ${znacka}`;
+  const kde = najvacsie(v, 3).map((p) => `${meno(p.cesta)} ${gb(p.b)}`).join(", ");
+  const den = miestny(v.cas).slice(0, 10);
+  let riadok = `- [ ] ${den} · ${v.stroj.split("-")[0]}: na disku ${k.cesta} ostáva ${gb(k.volneB)} (${pct(100 - k.obsadenePct)}), uvoľni miesto; ` +
+    `${kde ? `najviac ${kde} ` : ""}(prehľad ~/.local/state/disk-strazca/posledny.txt) · ${znacka}`;
   if (riadok.length > 300) riadok = riadok.replace(`najviac ${kde} `, "");
   const sekcia = k.stav === "FAIL" ? "## P1 teraz" : "## P2 ďalej";
   const i = riadky.indexOf(sekcia);
@@ -218,13 +230,13 @@ function behRiadok() {
   const out = [riadokKorena(k)];
   const v = citajPosledny();
   if (k.stav !== "ok" && v) {
-    out.push(`        most of it at ${v.cas.slice(0, 16).replace("T", " ")} UTC (nothing is deleted by itself; ~/.local/state/disk-strazca/posledny.txt):`);
+    out.push(`        where it went at ${miestny(v.cas)} (nothing is deleted by itself; ~/.local/state/disk-strazca/posledny.txt):`);
     for (const p of najvacsie(v, 5)) out.push(`        ${gb(p.b).padStart(7)}  ${kratko(p.cesta)}`);
   }
   if (existsSync(TIMER) || env.DISK_STRAZCA_STAV) {
     if (!v) out.push("WARN  the daily space report has not run yet: systemctl --user start disk-strazca.service");
     else if (Date.now() - Date.parse(v.cas) > ZASTARANY_H * 3_600_000) {
-      out.push(`WARN  the daily space report is from ${v.cas.slice(0, 10)}: systemctl --user status disk-strazca.timer`);
+      out.push(`WARN  the daily space report is from ${miestny(v.cas)}: systemctl --user status disk-strazca.timer`);
     }
   }
   process.stdout.write(out.join("\n") + "\n");
