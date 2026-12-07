@@ -1,0 +1,242 @@
+#!/usr/bin/env bun
+// disk-strazca: how much room is left on the root disk and where it goes. It only reports; it never deletes or moves.
+//
+//   disk-strazca          the daily run (disk-strazca.timer on asus): measures / and the folders in MIESTA, writes
+//                         ~/.local/state/disk-strazca/ (posledny.json, posledny.txt, historia.tsv) and on WARN or FAIL
+//                         one line in ~/inbox/inbox.md (skill priority), never a second one while the first is open
+//   disk-strazca riadok   the line "disk" for karchi-doctor: / right now, and on WARN or FAIL where the space went at
+//                         the last daily run
+//
+// Sizes are allocated blocks (statfs, du -k), never apparent sizes: a sparse image that looks like 298 G and takes
+// 806 MB counts as 806 MB. The thresholds are PRAHY below.
+//
+// For tests and trials (all optional):
+//   DISK_STRAZCA_DF="<size> <used> <available>"  in KiB, like the columns of df -k: replaces the measurement of /
+//   DISK_STRAZCA_KOREN=<path>                     measure the filesystem of <path> instead of /
+//   DISK_STRAZCA_MIESTA=<dir>:<dir>               folders whose entries are measured (default: MIESTA)
+//   DISK_STRAZCA_STAV=<dir>                       where results go (default ~/.local/state/disk-strazca)
+//   DISK_STRAZCA_INBOX=<file>                     the inbox; empty: no inbox line
+// Off: systemctl --user disable --now disk-strazca.timer.
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, statfsSync, writeFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
+
+/** WARN below 20 G free or above 90 % used, FAIL below 5 G free or above 95 % used. G = GiB, as in df -h. */
+export const PRAHY = {
+  FAIL: { volneG: 5, obsadenePct: 95 },
+  WARN: { volneG: 20, obsadenePct: 90 },
+} as const;
+
+const HOME = homedir();
+const env = process.env;
+const STAV = env.DISK_STRAZCA_STAV ?? join(HOME, ".local/state/disk-strazca");
+const INBOX = env.DISK_STRAZCA_INBOX ?? join(HOME, "inbox/inbox.md");
+const KOREN = env.DISK_STRAZCA_KOREN ?? "/";
+/** Folders whose entries the daily run measures; ~/.t3/scratch first, so ~/.t3 reuses its sum. Never the whole home. */
+const MIESTA = env.DISK_STRAZCA_MIESTA?.split(":").filter(Boolean) ??
+  [".t3/scratch", ".t3", ".cache", ".local/share"].map((m) => join(HOME, m));
+/** Entries smaller than this are left out of the report. */
+const MIN_POLOZKA_B = 2 ** 30;
+/** A folder entry untouched this long counts as old (its mtime; only reported, never acted on). */
+const STARY_DNI = 14;
+/** The doctor warns when the last daily run is older than this. */
+const ZASTARANY_H = 48;
+const JOB = "disk-strazca";
+const TIMER = join(HOME, ".config/systemd/user/disk-strazca.timer");
+
+export type Stav = "ok" | "WARN" | "FAIL";
+export type Koren = { cesta: string; celkomB: number; obsadeneB: number; volneB: number; obsadenePct: number; stav: Stav };
+export type Polozka = { cesta: string; b: number; vekDni: number };
+export type Miesto = { cesta: string; spoluB: number; vsetkych: number; starych: number; starychB: number; polozky: Polozka[] };
+export type Vysledok = { cas: string; stroj: string; koren: Koren; miesta: Miesto[]; trvanieS: number };
+
+const G = 2 ** 30;
+export const gb = (b: number) => {
+  const g = b / G;
+  return `${g < 100 ? g.toFixed(1) : Math.round(g)} G`;
+};
+const pct = (p: number) => `${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
+const kratko = (p: string) => (p.startsWith(HOME + "/") ? "~" + p.slice(HOME.length) : p);
+
+export function stav(volneB: number, obsadenePct: number): Stav {
+  const pod = (p: { volneG: number; obsadenePct: number }) => volneB < p.volneG * G || obsadenePct > p.obsadenePct;
+  return pod(PRAHY.FAIL) ? "FAIL" : pod(PRAHY.WARN) ? "WARN" : "ok";
+}
+
+/** / (or KOREN) from statfs: used and free as df counts them; free is what a user may still write. */
+export function zmerajKoren(): Koren {
+  let celkomB: number, obsadeneB: number, volneB: number;
+  const fake = env.DISK_STRAZCA_DF?.trim();
+  if (fake) {
+    const n = fake.split(/\s+/).map(Number);
+    if (n.length !== 3 || n.some((x) => !Number.isFinite(x) || x < 0)) {
+      throw new Error(`DISK_STRAZCA_DF="${fake}": expected "<size> <used> <available>" in KiB`);
+    }
+    [celkomB, obsadeneB, volneB] = n.map((k) => k * 1024);
+  } else {
+    const s = statfsSync(KOREN);
+    celkomB = s.blocks * s.bsize;
+    obsadeneB = (s.blocks - s.bfree) * s.bsize;
+    volneB = s.bavail * s.bsize;
+  }
+  const obsadenePct = obsadeneB + volneB > 0 ? (obsadeneB / (obsadeneB + volneB)) * 100 : 100;
+  return { cesta: KOREN, celkomB, obsadeneB, volneB, obsadenePct, stav: stav(volneB, obsadenePct) };
+}
+
+/** Allocated size of each path, one du for all of them; a path du cannot read fully still counts what it read.
+ *  No -x: btrfs subvolumes (containers, sandboxes) have a device of their own but are on the same disk. */
+export function du(cesty: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!cesty.length) return out;
+  const r = spawnSync("du", ["-sk", "--null", "--", ...cesty], { encoding: "utf8", maxBuffer: 64 << 20 });
+  for (const zaznam of (r.stdout ?? "").split("\0")) {
+    const tab = zaznam.indexOf("\t");
+    if (tab > 0) out.set(zaznam.slice(tab + 1), Number(zaznam.slice(0, tab)) * 1024);
+  }
+  return out;
+}
+
+/** Every entry of one folder; an entry that is itself a folder of MIESTA already measured reuses that sum. */
+function zmerajMiesto(cesta: string, hotove: Map<string, Miesto>): Miesto | null {
+  let mena: string[];
+  try {
+    mena = readdirSync(cesta);
+  } catch {
+    return null;
+  }
+  const deti = mena.map((m) => join(cesta, m));
+  const velkosti = du(deti.filter((d) => !hotove.has(d)));
+  for (const d of deti) {
+    const m = hotove.get(d);
+    if (m) velkosti.set(d, m.spoluB);
+  }
+  const teraz = Date.now();
+  const vek = (p: string) => {
+    try {
+      return Math.floor((teraz - statSync(p).mtimeMs) / 86_400_000);
+    } catch {
+      return 0;
+    }
+  };
+  const vsetky: Polozka[] = [...velkosti].map(([p, b]) => ({ cesta: p, b, vekDni: vek(p) }));
+  const stare = vsetky.filter((p) => p.vekDni > STARY_DNI);
+  return {
+    cesta,
+    spoluB: vsetky.reduce((s, p) => s + p.b, 0),
+    vsetkych: vsetky.length,
+    starych: stare.length,
+    starychB: stare.reduce((s, p) => s + p.b, 0),
+    polozky: vsetky.filter((p) => p.b >= MIN_POLOZKA_B).sort((a, b) => b.b - a.b),
+  };
+}
+
+/** The biggest entries across all folders, without counting a folder of MIESTA and its own entries twice. */
+export function najvacsie(v: Vysledok, n: number): Polozka[] {
+  const korene = new Set(v.miesta.map((m) => m.cesta));
+  return v.miesta
+    .flatMap((m) => m.polozky)
+    .filter((p) => !korene.has(p.cesta))
+    .sort((a, b) => b.b - a.b)
+    .slice(0, n);
+}
+
+export function riadokKorena(k: Koren): string {
+  const volnePct = 100 - k.obsadenePct;
+  const w = PRAHY.WARN, f = PRAHY.FAIL;
+  return `${k.stav.padEnd(6)}disk ${k.cesta}: ${gb(k.volneB)} free (${pct(volnePct)}) of ${gb(k.celkomB)}` +
+    (k.stav === "ok" ? "" : `; WARN below ${w.volneG} G or ${100 - w.obsadenePct} %, FAIL below ${f.volneG} G or ${100 - f.obsadenePct} %`);
+}
+
+function text(v: Vysledok): string {
+  const r = [`${v.cas} ${v.stroj}`, riadokKorena(v.koren), "", "Where the space goes (allocated blocks, entries of 1 G and more):"];
+  for (const m of v.miesta) {
+    r.push(`${kratko(m.cesta)}: ${gb(m.spoluB)} in ${m.vsetkych} entries, ${m.starych} untouched for over ${STARY_DNI} days (${gb(m.starychB)})`);
+    for (const p of m.polozky) r.push(`  ${gb(p.b).padStart(7)}  ${kratko(p.cesta)}  (${p.vekDni} d)`);
+  }
+  r.push("", `Measured in ${v.trvanieS} s. disk-strazca only reports; it deletes nothing.`);
+  return r.join("\n") + "\n";
+}
+
+/** One open inbox line per job (skill priority): P1 on FAIL, P2 on WARN; nothing when one is open already. */
+function doInboxu(v: Vysledok): string | null {
+  if (!INBOX || !existsSync(INBOX)) return null;
+  const riadky = readFileSync(INBOX, "utf8").split("\n");
+  const znacka = `úloha „${JOB}“`;
+  if (riadky.some((r) => r.startsWith("- [ ]") && r.includes(znacka))) return null;
+  const k = v.koren;
+  const kde = najvacsie(v, 3).map((p) => `${kratko(p.cesta)} ${gb(p.b)}`).join(", ");
+  const den = v.cas.slice(0, 10);
+  let riadok = `- [ ] ${den} · ${v.stroj}: na disku ${k.cesta} ostáva ${gb(k.volneB)} (${pct(100 - k.obsadenePct)}), uvoľni miesto; ` +
+    `najviac ${kde} (prehľad ~/.local/state/disk-strazca/posledny.txt) · ${znacka}`;
+  if (riadok.length > 300) riadok = riadok.replace(`najviac ${kde} `, "");
+  const sekcia = k.stav === "FAIL" ? "## P1 teraz" : "## P2 ďalej";
+  const i = riadky.indexOf(sekcia);
+  if (i < 0) return null;
+  riadky.splice(i + 1, 0, riadok);
+  const tmp = `${INBOX}.${JOB}.tmp`;
+  writeFileSync(tmp, riadky.join("\n"));
+  renameSync(tmp, INBOX);
+  return riadok;
+}
+
+function behDenny() {
+  const zaciatok = Date.now();
+  const koren = zmerajKoren();
+  const hotove = new Map<string, Miesto>();
+  for (const cesta of MIESTA) {
+    const m = zmerajMiesto(cesta, hotove);
+    if (m) hotove.set(cesta, m);
+  }
+  const v: Vysledok = {
+    cas: new Date().toISOString(),
+    stroj: hostname(),
+    koren,
+    miesta: [...hotove.values()],
+    trvanieS: Math.round((Date.now() - zaciatok) / 1000),
+  };
+  mkdirSync(STAV, { recursive: true });
+  writeFileSync(join(STAV, "posledny.json.tmp"), JSON.stringify(v, null, 1));
+  renameSync(join(STAV, "posledny.json.tmp"), join(STAV, "posledny.json"));
+  writeFileSync(join(STAV, "posledny.txt"), text(v));
+  appendFileSync(join(STAV, "historia.tsv"), [v.cas, koren.stav, koren.volneB, koren.obsadenePct.toFixed(1)].join("\t") + "\n");
+  const inbox = koren.stav === "ok" ? null : doInboxu(v);
+  process.stdout.write(text(v) + (inbox ? `Inbox: ${inbox}\n` : ""));
+}
+
+function citajPosledny(): Vysledok | null {
+  try {
+    return JSON.parse(readFileSync(join(STAV, "posledny.json"), "utf8")) as Vysledok;
+  } catch {
+    return null;
+  }
+}
+
+/** For karchi-doctor: the line "disk" (live), detail lines indented by 8, and a WARN of its own when the daily run is stale. */
+function behRiadok() {
+  const k = zmerajKoren();
+  const out = [riadokKorena(k)];
+  const v = citajPosledny();
+  if (k.stav !== "ok" && v) {
+    out.push(`        most of it at ${v.cas.slice(0, 16).replace("T", " ")} UTC (nothing is deleted by itself; ~/.local/state/disk-strazca/posledny.txt):`);
+    for (const p of najvacsie(v, 5)) out.push(`        ${gb(p.b).padStart(7)}  ${kratko(p.cesta)}`);
+  }
+  if (existsSync(TIMER) || env.DISK_STRAZCA_STAV) {
+    if (!v) out.push("WARN  the daily space report has not run yet: systemctl --user start disk-strazca.service");
+    else if (Date.now() - Date.parse(v.cas) > ZASTARANY_H * 3_600_000) {
+      out.push(`WARN  the daily space report is from ${v.cas.slice(0, 10)}: systemctl --user status disk-strazca.timer`);
+    }
+  }
+  process.stdout.write(out.join("\n") + "\n");
+}
+
+if (import.meta.main) {
+  const prikaz = process.argv[2] ?? "";
+  if (prikaz === "riadok") behRiadok();
+  else if (prikaz === "") behDenny();
+  else {
+    process.stderr.write("usage: disk-strazca            the daily run (measure, write ~/.local/state/disk-strazca)\n" +
+      "       disk-strazca riadok     the line \"disk\" for karchi-doctor\n");
+    process.exit(2);
+  }
+}

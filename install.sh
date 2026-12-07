@@ -204,6 +204,18 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now limit-ping.timer && echo "ok limit-ping.timer"
   fi
 fi
+# disk-strazca: koľko miesta ostáva na / a kde sa míňa, len hlási (riadok „disk“ v karchi-doctor na každom stroji);
+# denný beh s prehľadom priečinkov a riadkom v inboxe pri WARN/FAIL len na asuse.
+mkdir -p "$HOME/.local/bin" && ln -sfn "$R/disk-strazca/disk-strazca.ts" "$HOME/.local/bin/disk-strazca"
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.config/systemd/user"
+  if ! cmp -s "$R/disk-strazca/disk-strazca.service" "$HOME/.config/systemd/user/disk-strazca.service" ||
+     ! cmp -s "$R/disk-strazca/disk-strazca.timer" "$HOME/.config/systemd/user/disk-strazca.timer" ||
+     ! systemctl --user is-enabled -q disk-strazca.timer 2>/dev/null; then
+    cp "$R"/disk-strazca/disk-strazca.{service,timer} "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now disk-strazca.timer && echo "ok disk-strazca.timer"
+  fi
+fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"

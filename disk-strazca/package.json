@@ -1,0 +1,7 @@
+{
+  "name": "disk-strazca",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "tsc --noEmit && bun test" },
+  "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.0" }
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=disk-strazca: how much room is left on / and where it goes (reports only, deletes nothing)
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.bun/bin:%h/.local/share/vite-plus/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/vite-plus/bin/bun %h/.work/karchi-skills/disk-strazca/disk-strazca.ts
+# du runs next to agents: lowest CPU and disk priority.
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=1h
