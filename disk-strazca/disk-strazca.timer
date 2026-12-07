@@ -1,0 +1,10 @@
+[Unit]
+Description=disk-strazca every day at 7:00 (or at the next start, when the machine was off)
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
