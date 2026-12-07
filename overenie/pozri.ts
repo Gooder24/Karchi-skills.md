@@ -35,36 +35,69 @@ if (!/^\d+x\d+$/.test(okno) || !(cakaj > 0)) usage();
 
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 const outDir = (what: string) => {
-  const d = out0 ?? join("overenie", "pozri", `${stamp}-${what.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}`);
-  mkdirSync(d, { recursive: true });
-  return d;
+  if (out0) {
+    mkdirSync(out0, { recursive: true });
+    return out0;
+  }
+  const base = join("overenie", "pozri", `${stamp}-${what.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}`);
+  mkdirSync(join("overenie", "pozri"), { recursive: true });
+  // Two runs of the same thing in the same second get -2, -3: mkdir without recursive fails if the dir exists.
+  for (let n = 1; ; n++) {
+    const d = n === 1 ? base : `${base}-${n}`;
+    try {
+      mkdirSync(d);
+      return d;
+    } catch (e) {
+      if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
+    }
+  }
 };
 
 if (mode === "x270") await x270();
-else if (mode === "web" && target) await web(target);
-else usage();
+else if (mode === "web" && target) {
+  if (!URL.canParse(target)) {
+    console.error(`pozri: „${target}“ nie je celá adresa, napíš ju s https:// alebo http://`);
+    process.exit(2);
+  }
+  await web(target);
+} else usage();
 
 async function x270() {
   const dir = outDir("x270");
   const file = `pozri-${stamp}.png`;
+  const ssh = (cmd: string, timeout = 30_000) =>
+    Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", cmd], { timeout });
   // dms writes the file and touches nothing on the screen (--no-notify, --no-clipboard); the copy on x270 is removed.
+  // With the display off (DPMS) dms waits forever, so then only the windows are listed (exit 3), and `timeout`
+  // keeps a stuck dms from outliving pozri (exit 4).
   const remote = `export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1
 export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" | head -1)
 rm -f /tmp/pozri-*.png
 hyprctl clients -j | jq -r '.[] | "\\(.workspace.name)\\t\\(.class)\\t\\(.title)"' > /tmp/pozri-okna.txt
 hyprctl activewindow -j | jq -r '"aktívne: \\(.class) – \\(.title)"' >> /tmp/pozri-okna.txt
-dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file}`;
-  const shot = Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", remote], { timeout: 60_000 });
-  if (shot.exitCode !== 0) {
-    Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "x270", "rm -f /tmp/pozri-*.png /tmp/pozri-okna.txt"], { timeout: 30_000 });
-    console.error(`x270 nedal screenshot (stroj x270 povie, či je hore):\n${shot.stderr.toString().trim()}`);
+hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' > /dev/null || exit 3
+timeout -k 5 30 dms screenshot all --no-clipboard --no-notify -d /tmp --filename ${file} || { rm -f /tmp/${file}; exit 4; }`;
+  const shot = ssh(remote, 90_000);
+  const code = shot.exitCode;
+  if (code !== 0 && code !== 3 && code !== 4) {
+    ssh("rm -f /tmp/pozri-*.png /tmp/pozri-okna.txt");
+    console.error(`x270 neodpovedá cez ssh (stroj x270 povie, či je hore): ${shot.stderr.toString().trim()}`);
     process.exit(1);
   }
-  const copy = Bun.spawnSync(["scp", "-q", `x270:/tmp/${file}`, join(dir, "shot.png")], { timeout: 60_000 });
-  Bun.spawnSync(["scp", "-q", "x270:/tmp/pozri-okna.txt", join(dir, "okna.txt")], { timeout: 30_000 });
-  Bun.spawnSync(["ssh", "x270", `rm -f /tmp/${file} /tmp/pozri-okna.txt`], { timeout: 30_000 });
-  if (copy.exitCode !== 0) {
-    console.error(`screenshot z x270 sa nepodarilo skopírovať: ${copy.stderr.toString().trim()}`);
+  const okna = join(dir, "okna.txt");
+  Bun.spawnSync(["scp", "-q", "x270:/tmp/pozri-okna.txt", okna], { timeout: 30_000 });
+  const copy = code === 0 ? Bun.spawnSync(["scp", "-q", `x270:/tmp/${file}`, join(dir, "shot.png")], { timeout: 60_000 }) : undefined;
+  ssh(`rm -f /tmp/${file} /tmp/pozri-okna.txt`);
+  if (code === 3) {
+    console.error(`x270 je hore, ale displej má vypnutý (Karchi sa naň teraz nepozerá), screenshot nie je. okná: ${okna}`);
+    process.exit(1);
+  }
+  if (code === 4) {
+    console.error(`dms screenshot na x270 nedobehol do 30 s. okná: ${okna}`);
+    process.exit(1);
+  }
+  if (copy?.exitCode !== 0) {
+    console.error(`screenshot z x270 sa nepodarilo skopírovať: ${copy?.stderr.toString().trim()}`);
     process.exit(1);
   }
   console.log(`x270: ${join(dir, "shot.png")}\nokná: ${join(dir, "okna.txt")}\nTeraz si shot.png otvor (Read) a porovnaj s tým, čo má Karchi vidieť.`);
