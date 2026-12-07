@@ -116,6 +116,7 @@ describe("the daily run", () => {
     const moje = riadky.filter((r) => r.includes("úloha „disk-strazca“"));
     expect(moje).toHaveLength(1);
     expect(moje[0].length).toBeLessThanOrEqual(300);
+    expect(moje[0]).not.toContain("najviac");
     expect(riadky.indexOf(moje[0])).toBe(riadky.indexOf("## P1 teraz") + 1);
     expect(riadky).toContain("- [ ] 2026-12-01 · niečo iné");
     expect(spawnSync("ls", ["-lAR", miesto], { encoding: "utf8" }).stdout).toBe(pred);
