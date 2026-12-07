@@ -81,11 +81,12 @@ try {
   }
   if (dry) { console.log(section); process.exit(0); }
 
-  // the orphan branch: fetched shallow when it exists, so this stays quick however many PRs it holds
+  // the orphan branch, fetched whole when it exists: Weft's pre-push hook wants every pushed commit to descend from
+  // the public history's root, which a shallow fetch cuts off
   const git = (a: string[], allowFail = false) => sh("git", a, { cwd: join(work, "repo"), allowFail });
   git(["init", "-q"]);
   git(["remote", "add", "origin", `https://github.com/${repo.full}.git`]);
-  if (git(["fetch", "-q", "--depth", "1", "origin", "pr-shots"], true).ok) git(["reset", "-q", "FETCH_HEAD"]);
+  if (git(["fetch", "-q", "origin", "pr-shots"], true).ok) git(["reset", "-q", "FETCH_HEAD"]);
   else git(["checkout", "-q", "--orphan", "pr-shots"]);
   git(["add", dir]);
   git(["-c", "user.name=pr-shots", "-c", "user.email=pr-shots@users.noreply.github.com", "commit", "-q", "-m", `PR #${pr} at ${head}: ${shots.length} screens`]);
