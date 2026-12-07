@@ -43,13 +43,13 @@ Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Clo
 `cloudflared`, smerovanie v Cloudflare; smerovanie a Access mení token v `~/.config/rozvrh/cloudflare.env` na asuse,
 DNS záznamy nie, tie len Karchi v Cloudflare) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
 Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora a ich súbory (zber `subory.timer` na asuse); heslo nastaví Karchi z tailnetu na `http://100.76.154.64:8088/stroje/heslo`) a na
-ostatných cestách spevník (začína `/index.php`), `beta`, `import` (Apache + MariaDB, `/srv/spevnik*`), `partsheet` a
-`parodie` (Node, `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
+ostatných cestách spevník (začína `/index.php`; Apache + MariaDB, `/srv/spevnik`; `beta` a `import` sú od 2026-12-07
+vypnuté, import piesní je v Partsheete), `partsheet` a `parodie` (Node, `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
 `esyst-social` (Docker, `~/projects/esyst-social-brightbean`). `rerun` ostáva na asuse s Weftom. Nový web pridaj aj
 do `src/sites.ts` v dvoriste. Vývoj ostáva tam, kde bol (spevník a Partsheet na delli, SPOTREX demo a dvoriste na
 asuse); nasadenie je `rsync` na `hp` a reštart služby tam (dvoriste: `./deploy.sh`). Bun na `hp` nebeží (procesor bez
 SSE4.2), služby tam sú v Node 24. Ťažké výpočty (demucs, Whisper, modely) na `hp` nedávaj, má 1,9 GB; `spevnik-audio`
-pre import ostáva na asuse. Živé dáta webov zálohuje každú noc `zaloha-weby` na hp do asus `~/zaloha/hp-weby/<dátum>/`
+(nahrávky pre import v Partsheete, `:8767`) ostáva na asuse. Živé dáta webov zálohuje každú noc `zaloha-weby` na hp do asus `~/zaloha/hp-weby/<dátum>/`
 (14 dní, postup obnovy v `README.txt`).
 
 # Weft (Karchi, 2026-11-20 a 2026-11-25)
