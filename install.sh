@@ -81,6 +81,8 @@ ln -sfn "$R/github/land.mts" "$HOME/.local/bin/land"
 ln -sfn "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 # pozri: the first look at a page, a phone view or the x270 screen before saying it works (overenie/SKILL.md).
 ln -sfn "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
+# helium: Claude in Chrome does a task in Karchi's signed-in Helium on x270, from any machine (pocitac/SKILL.md).
+ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.

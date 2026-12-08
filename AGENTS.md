@@ -65,6 +65,13 @@ dokončí prácu na stroji, kde začalo. Projekty na delli a e540 majú zapnuté
 
 Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď ho upozorni nástrojom: `PushNotification` jednou vetou, čo má spraviť, a až potom čakaj. Samotnú správu ani `send_to_user` si nevšimne.
 
+# Počítač a prehliadač (Karchi, 2026-12-08)
+
+Prihlásenie, webová stránka ani okno appky nie sú dôvod dať krok Karchimu: sprav ho sám podľa skillu `pocitac`.
+`helium "<úloha>"` z ktoréhokoľvek stroja ju spraví cez Claude in Chrome v jeho Heliume na x270, kde je prihlásený;
+heslo a kód z mailu si do vlastného prehliadača vezmeš cez `request_secret` a `weft`. Karchimu ostáva len heslo, ktoré
+Claude in Chrome nezadá, kód z SMS či autentifikátora, CAPTCHA a platba, vždy s `PushNotification`.
+
 # Inbox (Karchi, 2026-11-07)
 
 Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Agent na asuse); od 2026-12-06 je Hermes vypnutý (Karchi: služba `hermes-gateway` aj všetky jeho úlohy preč, záloha `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`), takže inbox teraz nikto automaticky nečíta; krok zo settlnutého vlákna doň zapisuje „Settled kroky“, samostatný časovač `settled-kroky.timer` na asuse (Karchi, 2026-12-06, skill `priority`). Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (plánovaná úloha). Ako: skill `priority`.
@@ -83,7 +90,7 @@ Nočný worker je zrušený (Karchi, 2026-11-09): žiadne plánované úlohy, kt
 
 # Overenie (Karchi, 2026-11-07)
 
-Karchi sa nesmie spoliehať na „hotové“ od agenta, ktorý zmenu robil. Každá odpoveď po ťahu, ktorý niečo zmenil, končí jedným riadkom: `Overenie: <cesta k …/overenie/verdikt.md z tohto ťahu>` (skill overenie: dvaja nezávislí overovatelia naraz, Claude Opus 5.5 high a prvý dostupný z OpenCode zadarmo, Sol 6.2 moj, Sol 6.2 Infowork, Gemini Neon high (Karchi, 2026-11-24); spúšťaj ich len cez `overenie/verify.sh`, nikdy ako subagenta ani `delegate_task`, ktoré zdedia tvoje predpoklady a načítajú celého agenta), alebo `Overenie: neoverené – <čo má skúsiť a čo má vidieť>`, alebo `Overenie: netreba – <prečo>`, alebo `Overenie: prebieha – <čo beží>` (len pre prácu mimo tohto vlákna, nikdy pre overovateľa: na ten ťah počká, aby vlákno neskočilo do Done nedokončené). Pri `neoverené` nikde nepíš hotové ani funguje. V Claude Code aj v Codexe stop hook `overenie-gate.py` ťah bez tohto riadku raz vráti (v Codexe ho zapája a dôveruje mu `hooks/codex-hooks.mts` z `install.sh`). Overenie sa plánuje na začiatku (Karchi, 2026-12-07): pred prvou úpravou súboru v ťahu napíš `overenie/plan.md` s riadkami `Hotové keď:` a `Overím: <príkaz>` (najčastejšie `pozri web <adresa>` alebo `pozri x270`), alebo `Overenie: netreba – <prečo>`, a Hotové keď povedz Karchimu v odpovedi; hook prvú úpravu bez neho zastaví. Ťah, ktorý zmenil, čo Karchi vidí (UI, desktop), po poslednej úprave spustí `pozri` a otvorí jeho screenshot, inak ho stop hook raz vráti. Spustiteľné kontroly funkcií patria do `features/` v gite projektu (Karchi, 2026-12-07); overovateľ posudzuje len funkcie a rozdiel mimo nich nie je nález. Súbory jedného ťahu (plan.md, brief, verdikt, screenshoty) patria do `overenie/` v projekte: ten je v globálnom gitignore na každom stroji; nikdy ich nedávaj do gitu (`git add -f`). Overovať v prehliadači smieš vždy (skill overenie), len nikdy nie na Karchiho živej obrazovke.
+Karchi sa nesmie spoliehať na „hotové“ od agenta, ktorý zmenu robil. Každá odpoveď po ťahu, ktorý niečo zmenil, končí jedným riadkom: `Overenie: <cesta k …/overenie/verdikt.md z tohto ťahu>` (skill overenie: dvaja nezávislí overovatelia naraz, Claude Opus 5.5 high a prvý dostupný z OpenCode zadarmo, Sol 6.2 moj, Sol 6.2 Infowork, Gemini Neon high (Karchi, 2026-11-24); spúšťaj ich len cez `overenie/verify.sh`, nikdy ako subagenta ani `delegate_task`, ktoré zdedia tvoje predpoklady a načítajú celého agenta), alebo `Overenie: neoverené – <čo má skúsiť a čo má vidieť>`, alebo `Overenie: netreba – <prečo>`, alebo `Overenie: prebieha – <čo beží>` (len pre prácu mimo tohto vlákna, nikdy pre overovateľa: na ten ťah počká, aby vlákno neskočilo do Done nedokončené). Pri `neoverené` nikde nepíš hotové ani funguje. V Claude Code aj v Codexe stop hook `overenie-gate.py` ťah bez tohto riadku raz vráti (v Codexe ho zapája a dôveruje mu `hooks/codex-hooks.mts` z `install.sh`). Overenie sa plánuje na začiatku (Karchi, 2026-12-07): pred prvou úpravou súboru v ťahu napíš `overenie/plan.md` s riadkami `Hotové keď:` a `Overím: <príkaz>` (najčastejšie `pozri web <adresa>` alebo `pozri x270`), alebo `Overenie: netreba – <prečo>`, a Hotové keď povedz Karchimu v odpovedi; hook prvú úpravu bez neho zastaví. Ťah, ktorý zmenil, čo Karchi vidí (UI, desktop), po poslednej úprave spustí `pozri` a otvorí jeho screenshot, inak ho stop hook raz vráti. Spustiteľné kontroly funkcií patria do `features/` v gite projektu (Karchi, 2026-12-07); overovateľ posudzuje len funkcie a rozdiel mimo nich nie je nález. Súbory jedného ťahu (plan.md, brief, verdikt, screenshoty) patria do `overenie/` v projekte: ten je v globálnom gitignore na každom stroji; nikdy ich nedávaj do gitu (`git add -f`). Overovať v prehliadači smieš vždy (skill overenie), len nikdy nie na Karchiho živej obrazovke; úlohu, ktorú zadal, na nej robiť smieš (skill `pocitac`).
 
 # Koniec odpovede: celý stav (Karchi, 2026-11-20)
 
@@ -115,7 +122,7 @@ by si sa inak spýtal (krok, ktorý ide von alebo je nevratný, najprv overovate
 sám, robíš teraz. Čo netreba, do Nehotové nepíš (Karchi, 2026-11-28: vec, ktorú nikto nespraví, je zbytočná): vedľajšiu
 poznámku overovateľa (Broken, Unverified), ktorú neopravíš, vynechaj; kontrolu, ktorú neuznal, buď oprav, alebo ostane
 odrážkou, ktorá povie, kto ju spraví. Karchimu ostáva len to, čo mu vrátil overovateľ, a to, čo vie spraviť len on
-(prihlásenie, heslo, jeho oko).
+(heslo, kód z SMS či autentifikátora, jeho oko; prihlásenie a klikanie na webe či v okne robíš sám, skill `pocitac`).
 
 Bez rozprávania o priebehu práce. Technické detaily len tam, kde ich Karchi potrebuje na rozhodnutie.
 
