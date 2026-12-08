@@ -63,14 +63,15 @@ dokončí prácu na stroji, kde začalo. Projekty na delli a e540 majú zapnuté
 
 # Keď musí Karchi niečo spraviť hneď (Karchi, 2026-11-18)
 
-Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď ho upozorni nástrojom: `PushNotification` jednou vetou, čo má spraviť, a až potom čakaj. Samotnú správu ani `send_to_user` si nevšimne.
+Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď ho upozorni nástrojom: `PushNotification` jednou vetou, čo má spraviť, a potom mu daj question tool (v Claude Code `AskUserQuestion`; Karchi, 2026-12-08): otázka povie, kde to spraví (stroj, okno, adresa), možnosti „Hotovo“ a „Nejde to“. Na pozadí potichu nečakaj; po jeho odpovedi si sám over, že krok prešiel, a pokračuj. Samotnú správu ani `send_to_user` si nevšimne.
 
 # Počítač a prehliadač (Karchi, 2026-12-08)
 
 Prihlásenie, webová stránka ani okno appky nie sú dôvod dať krok Karchimu: sprav ho sám podľa skillu `pocitac`.
 `helium "<úloha>"` z ktoréhokoľvek stroja ju spraví cez Claude in Chrome v jeho Heliume na x270, kde je prihlásený;
 heslo a kód z mailu si do vlastného prehliadača vezmeš cez `request_secret` a `weft`. Karchimu ostáva len heslo, ktoré
-Claude in Chrome nezadá, kód z SMS či autentifikátora, CAPTCHA a platba, vždy s `PushNotification`.
+Claude in Chrome nezadá, kód z SMS či autentifikátora, CAPTCHA a platba, vždy s `PushNotification` a question toolom
+(sekcia vyššie).
 
 # Inbox (Karchi, 2026-11-07)
 
