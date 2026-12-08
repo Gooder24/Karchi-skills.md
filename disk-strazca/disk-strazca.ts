@@ -33,9 +33,10 @@ const env = process.env;
 const STAV = env.DISK_STRAZCA_STAV ?? join(HOME, ".local/state/disk-strazca");
 const INBOX = env.DISK_STRAZCA_INBOX ?? join(HOME, "inbox/inbox.md");
 const KOREN = env.DISK_STRAZCA_KOREN ?? "/";
-/** Folders whose entries the daily run measures; ~/.t3/scratch first, so ~/.t3 reuses its sum. Never the whole home. */
+/** Folders whose entries the daily run measures; ~/.t3/scratch first, so ~/.t3 reuses its sum. Never the whole home.
+ * /tmp too: agents' verifier copies piled up 73 G there and filled asus on 2026-12-07 unseen. */
 const MIESTA = env.DISK_STRAZCA_MIESTA?.split(":").filter(Boolean) ??
-  [".t3/scratch", ".t3", ".cache", ".local/share"].map((m) => join(HOME, m));
+  [...[".t3/scratch", ".t3", ".cache", ".local/share"].map((m) => join(HOME, m)), "/tmp"];
 /** Entries smaller than this are left out of the report. */
 const MIN_POLOZKA_B = 2 ** 30;
 /** A folder entry untouched this long counts as old (its mtime; only reported, never acted on). */
