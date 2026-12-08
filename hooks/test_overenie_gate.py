@@ -264,29 +264,27 @@ class Evidence(GateTest):
     def test_failed_checks_need_marked_rows(self):
         p = self.verdict("## Overovateľ 1\noverall: failed\n1. passed\n2. failed – chýba test\n3. unverifiable\n")
         self.assertBlocked(self.edit_turn(f"Takmer.\n\nOverenie: {p}"), "records 2 check(s)")
-        table = ("| ⚪ # | 🔵 Čo | 🟣 Na čom to stojí | 🟤 Ďalší krok | 🟡 Kto |\n|---|---|---|---|---|\n"
-                 "| 1 | test (neprešlo) | chýba | dopísať | 🟢 agent |\n"
-                 "| 2 | prehliadač (nedá sa overiť) | bez displeja | Karchi pozrie | 🔴 Karchi |\n")
-        self.assertEqual(gate.marked_rows(table), 2)
-        self.assertIsNone(self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{table}\nOverenie: {p}"))
+        bullets = ("- Test chýba (neprešlo), dopíšem ho.\n"
+                   "- **Ty:** pozri prehliadač (nedá sa overiť), tu nemám displej.\n")
+        self.assertEqual(gate.marked_rows(bullets), 2)
+        self.assertEqual(gate.marked_rows("```\n- x (neprešlo)\n```\n"), 0)
+        self.assertIsNone(self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{bullets}\nOverenie: {p}"))
 
 
 class WaitingRows(GateTest):
-    TABLE = ("| ⚪ # | 🔵 Čo | 🟣 Na čom to stojí | 🟤 Ďalší krok | 🟡 Kto |\n|---|---|---|---|---|\n"
-             "| 1 | push do eSYST | ide von | povedz áno | 🟠 agent čaká na tvoje áno |\n")
+    BULLETS = "- **Ty:** push do eSYST ide von, čakám na tvoje áno.\n"
 
-    def test_orange_row_without_referral_is_blocked(self):
+    def test_waiting_bullet_without_referral_is_blocked(self):
         p = self.verdict("overall: passed\n\nNa schválenie:\n- áno – push\n")
-        out = self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{self.TABLE}\nOverenie: {p}")
-        self.assertBlocked(out, "row(s) waiting for Karchi's yes")
+        out = self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{self.BULLETS}\nOverenie: {p}")
+        self.assertBlocked(out, "bullet(s) waiting for Karchi's yes")
 
-    def test_orange_row_given_back_by_verifier_passes(self):
+    def test_waiting_bullet_given_back_by_verifier_passes(self):
         p = self.verdict("overall: passed\n\nNa schválenie:\n- Karchi – push do eSYST – ide von\n")
-        self.assertIsNone(self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{self.TABLE}\nOverenie: {p}"))
+        self.assertIsNone(self.edit_turn(f"Takmer.\n\n**Nehotové:**\n\n{self.BULLETS}\nOverenie: {p}"))
 
-    def test_orange_outside_the_kto_cell_does_not_count(self):
-        table = self.TABLE.replace("🟠 agent čaká na tvoje áno", "🟢 agent").replace("povedz áno", "🟠 nič")
-        self.assertEqual(gate.waiting_without_referral(table, "", None, self.dir), "")
+    def test_no_waiting_phrase_does_not_count(self):
+        self.assertEqual(gate.waiting_without_referral("- Doplním test, nič od teba.\n", "", None, self.dir), "")
 
 
 class StartGate(GateTest):

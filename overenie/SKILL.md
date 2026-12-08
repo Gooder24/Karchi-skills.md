@@ -80,7 +80,7 @@ verdicts, screenshots. Never `git add -f` it.
 - Where he will see it, test it there, not on a stand-in: his x270 session over `ssh x270` (`hyprctl`,
   `dms screenshot` of the live screen, as above), his phone through Playwright WebKit with an iPhone profile on dell, the
   public URL rather than localhost. What you truly cannot reach (his real chats, a physical cable, his
-  eyes) is his check: a Nehotové row with 🔴 Karchi, and the `Overenie: neoverené – …` line says what he tries and
+  eyes) is his check: a Nehotové bullet starting **Ty:**, and the `Overenie: neoverené – …` line says what he tries and
   sees; it waits in the thread, never in the inbox (skill `priority`).
 - Looks that no machine can judge ("not AI generic", "nice icons"): mark them `👁 tvoje oko`, put the
   screenshot beside the reference, and never count them as passed.
@@ -108,7 +108,7 @@ file, a section per verifier:
 
 Only when he asks for other verifiers, set `OVERENIE_KTO` to the chain he wants (`OVERENIE_KTO="sol-moj neon"`).
 Each verifier keeps its files in `overenie/<name>/`. When one leaves no verdict (a limit), its section says so: name it
-where the reply cites the verdict (its Hotové bullet or a finding's Nehotové row). Judge every finding from both; when they disagree, check it yourself in the real target.
+where the reply cites the verdict (its Hotové bullet or a finding's Nehotové bullet). Judge every finding from both; when they disagree, check it yourself in the real target.
 
 ```sh
 cd "$PROJECT" && ~/.work/karchi-skills/overenie/verify.sh overenie/verifier.md   # [verdict, default overenie/verdikt.md]
@@ -142,7 +142,7 @@ messages to real people, live company services, code every case shares, or when 
 
 A pull request to someone else's repo (T3 Code upstream) gets one round: its CI, CodeRabbit, Macroscope and the
 maintainers' pipeline check it again. Fix what that round found, rerun run.sh and the repo's checks yourself, and give
-each finding only you re-checked a Nehotové row „opravené, neoverené“ (#37314, 15. 11.: the second round found only a test-locale issue that
+each finding only you re-checked a Nehotové bullet „opravené, neoverené“ (#37314, 15. 11.: the second round found only a test-locale issue that
 CodeRabbit flagged anyway).
 
 `overenie/verifier.md` is short and points instead of pasting: the checks (or the path to `checks.md`), where the
@@ -163,18 +163,18 @@ tries to break each, and reruns run.sh only when it doubts your output or the br
 shares, the brief says `Hĺbka: dôkladná` and it re-checks every check the fix can reach. It never trusts the builder's
 word on a check it judges. Then report what is still failing.
 
-A step you would ask his yes for (🟠) goes to the verifier first (AGENTS.md „Áno od overovateľa“): a `Na schválenie:`
+A step you would ask his yes for goes to the verifier first (AGENTS.md „Áno od overovateľa“): a `Na schválenie:`
 section in the brief, one line per step, ideally in the first round. Do every step no verifier gives to `Karchi`; the
-targeted round verifies them. When the 🟠 steps turn up only at the round cap, two more rounds are allowed beyond it:
-one that answers them, one that verifies the steps it approved. A step either verifier gives to `Karchi` stays 🟠, and
-the Stop hook lets the reply through only when the verdict on its `Overenie:` line gives back at least as many steps as
-the table has 🟠 rows.
+targeted round verifies them. When those steps turn up only at the round cap, two more rounds are allowed beyond it:
+one that answers them, one that verifies the steps it approved. A step either verifier gives to `Karchi` stays a Nehotové
+bullet with „čakám na tvoje áno“, and the Stop hook lets the reply through only when the verdict on its `Overenie:` line
+gives back at least as many steps as the reply has such bullets.
 
 ## 4. Report
 
 No report page: he does not read one (10. 11.). The reply has the one shape of AGENTS.md „Koniec odpovede“ and no
-list of findings of its own: each check the verdict did not pass is a row of the Nehotové table with `(neprešlo)` or
-`(nedá sa overiť)` in „Čo“, a finding you fixed without another verifier round is a row „opravené, neoverené“, and
+list of findings of its own: each check the verdict did not pass is a Nehotové bullet in your own words with `(neprešlo)` or
+`(nedá sa overiť)`, a finding you fixed without another verifier round is a bullet „opravené, neoverené“, and
 only what a verdict passed goes into Hotové. A Broken or Unverified side note you do not fix stays out of the reply. The `Overenie:` line with the path of `verdikt.md` ends it.
 
 ## 5. Every miss becomes a check

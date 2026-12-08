@@ -39,5 +39,5 @@ Slovak that he can read in 15 seconds:
 - **Čo ostáva:** 1–3 bullets, only real remaining work.
 - **Ďalší krok:** the one action or decision, your recommendation first, and who does it.
 
-No Hotové/Nehotové table and no list of commits: this answer replaces it. Leave the thread unsettled. When the
+No Hotové/Nehotové sections and no list of commits: this answer replaces it. Leave the thread unsettled. When the
 catch up changed nothing, end with `Overenie: netreba – catch up nič nezmenil`.

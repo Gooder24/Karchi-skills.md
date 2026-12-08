@@ -65,7 +65,7 @@ def short(text, n):
     return text if len(text) <= n else text[:n] + " …"
 
 
-def tail(text, n):  # a reply ends with what is left for Karchi (Nehotové, Od teba), so its end counts
+def tail(text, n):  # a reply ends with what is left for Karchi (Nehotové), so its end counts
     text = re.sub(r"\s+", " ", text or "").strip()
     return text if len(text) <= n else "… " + text[-n:]
 
