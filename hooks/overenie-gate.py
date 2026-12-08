@@ -88,8 +88,9 @@ DONE_WORDS = re.compile(r"\b(hotov\w*|funguje|funguju|funkcn\w*|opraven\w*|oprav
 # The opening is the sentence before the **Hotové:** or **Nehotové:** heading line of AGENTS.md „Koniec odpovede“.
 OPENING_END = re.compile(r"(?m)^\s*#*\s*\**(?:ne)?hotove:?\**:?\s*(?:nic(?:\s+nechyba)?\.?|[\u2013\u2014-])?\s*$")
 # A Nehotové bullet that waits for Karchi's yes says „čakám na tvoje áno“ (matched on norm()ed text), and the verdict
-# line that gave such a step back to him.
+# line that gave such a step back to him. The phrase in quotes or backticks only names the rule, so it does not count.
 WAITING_ROW = re.compile(r"cakam na tvoje ano")
+QUOTED = re.compile(r"\u201e[^\u201c\u201d\n]*[\u201c\u201d]|\"[^\"\n]*\"|`[^`\n]*`")
 # one line per step a verifier gave back, inside its `Na schv\u00e1lenie:` list (the verdict text is norm()ed)
 APPROVAL_SECTION = re.compile(r"^[ \t*_]*na schvalenie:[ \t*_]*(?:\(.*\))?[ \t]*$", re.M)
 KARCHI_REFERRAL = re.compile(r"^[ \t]*-[ \t]+karchi[ \t]+[\u2013\u2014-][ \t]", re.M)
@@ -260,7 +261,7 @@ def marked_rows(text):
 
 def waiting_without_referral(text, status, t0, cwd):
     """Why the reply's „čakám na tvoje áno“ bullets may not wait for Karchi yet, or "" when none or a verdict gave each back."""
-    rows = len(WAITING_ROW.findall(FENCE.sub("", norm(text))))
+    rows = len(WAITING_ROW.findall(QUOTED.sub("", FENCE.sub("", norm(text)))))
     if not rows:
         return ""
     ev = evidence(status, t0, cwd) if status else None
