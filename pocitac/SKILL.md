@@ -31,8 +31,10 @@ Never pull tokens or cookies out of his browser profile: drive the browser inste
 
 ## Kedy Karchi
 
-Only these, and each with `PushNotification` first (one sentence: what, where, which window), then wait and carry on
-by yourself the moment it is done:
+Only these. For each: `PushNotification` first (one sentence: what, where, which window), then the question tool
+(`AskUserQuestion` in Claude Code; Karchi, 2026-12-08: „ak má na mňa čakať, že sa tam mám prihlásiť, nech mi dá question
+tool“). The question names the machine, the window or tab and the address; the options are „Hotovo“ and „Nejde to“.
+Never wait silently on a background poll. When he answers, check yourself that the step went through, then carry on:
 
 - **Claude in Chrome never types a password**, not even on his order. Either he types it once into the page that
   `helium` left open (tell him which tab and field), or you switch to tool 3 with `request_secret`.
