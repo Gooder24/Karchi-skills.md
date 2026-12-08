@@ -17,7 +17,7 @@ function spusti(args: string[], extra: Record<string, string> = {}) {
   const stav = join(TMP, `stav-${n++}`);
   const r = spawnSync(process.execPath, [SKRIPT, ...args], {
     encoding: "utf8",
-    env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_MIESTA: join(TMP, "nic"), ...extra },
+    env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_WEFT: "", DISK_STRAZCA_MIESTA: join(TMP, "nic"), ...extra },
   });
   return { ...r, stav };
 }
@@ -140,6 +140,45 @@ describe("the daily run", () => {
     const moje = riadky.filter((r) => r.includes("úloha „disk-strazca“"));
     expect(moje).toHaveLength(1);
     expect(riadky.indexOf(moje[0])).toBe(riadky.indexOf("## P1 teraz") + 1);
+  });
+
+  test("Weft gets one message when the disk gets worse, none while it stays, and a failed send is tried again", async () => {
+    const weft = join(TMP, "weft");
+    mkdirSync(weft, { recursive: true });
+    writeFileSync(join(weft, "hermes.access_token"), "skuska-token\n");
+    writeFileSync(join(weft, "hermes.room_id"), "!izba:example\n");
+    const prislo: { auth: string | null; path: string; body: { msgtype: string; body: string } }[] = [];
+    let odmietni = true;
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+      if (odmietni) return new Response("", { status: 500 });
+      prislo.push({ auth: req.headers.get("authorization"), path: new URL(req.url).pathname, body: await req.json() });
+      return Response.json({ event_id: "$e" });
+    } });
+    const stav = join(TMP, "stav-weft");
+    const run = async (volneG: number) => {
+      const p = Bun.spawn([process.execPath, SKRIPT], { stdout: "pipe", stderr: "pipe", env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "",
+        DISK_STRAZCA_MIESTA: miesto, DISK_STRAZCA_WEFT: weft, DISK_STRAZCA_WEFT_URL: `http://127.0.0.1:${server.port}`, DISK_STRAZCA_DF: df(100, volneG) } });
+      return { code: await p.exited, err: await new Response(p.stderr).text() };
+    };
+    try {
+      const zle = await run(15); // WARN while the homeserver answers 500
+      expect(zle.code).toBe(0);
+      expect(zle.err).toContain("next run tries again");
+      odmietni = false;
+      expect((await run(15)).code).toBe(0); // WARN again: now it goes out
+      expect((await run(14)).code).toBe(0); // still WARN: nothing
+      expect((await run(3)).code).toBe(0); // FAIL: one more
+      expect((await run(3)).code).toBe(0); // still FAIL: nothing
+      expect((await run(50)).code).toBe(0); // ok again
+      expect((await run(15)).code).toBe(0); // WARN after ok: one more
+    } finally {
+      server.stop(true);
+    }
+    expect(prislo.map((x) => x.body.body.split(":")[0])).toEqual(["Skúška, čísla sú vymyslené. Na disku ubúda miesta", "Skúška, čísla sú vymyslené. Disk je skoro plný", "Skúška, čísla sú vymyslené. Na disku ubúda miesta"]);
+    expect(prislo[0]!.auth).toBe("Bearer skuska-token");
+    expect(prislo[0]!.path).toStartWith("/_matrix/client/v3/rooms/!izba%3Aexample/send/m.room.message/");
+    expect(prislo[0]!.body.msgtype).toBe("m.text");
+    expect(prislo[1]!.body.body).toContain("voľných 3");
   });
 
   test("a broken posledny.json never hides the disk line", () => {
