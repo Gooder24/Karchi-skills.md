@@ -3,7 +3,9 @@
 //
 //   disk-strazca          the daily run (disk-strazca.timer on asus): measures / and the folders in MIESTA, writes
 //                         ~/.local/state/disk-strazca/ (posledny.json, posledny.txt, historia.tsv) and on WARN or FAIL
-//                         one line in ~/inbox/inbox.md (skill priority), never a second one while the first is open
+//                         one line in ~/inbox/inbox.md (skill priority), never a second one while the first is open,
+//                         and one message to Karchi in Weft (the Hermes chat; x270 shows only Weft's notifications),
+//                         again only when the state gets worse (ok → WARN → FAIL) or after it was ok again
 //   disk-strazca riadok   the line "disk" for karchi-doctor: / right now, and on WARN or FAIL where the space went at
 //                         the last daily run
 //
@@ -16,6 +18,9 @@
 //   DISK_STRAZCA_MIESTA=<dir>:<dir>               folders whose entries are measured (default: MIESTA)
 //   DISK_STRAZCA_STAV=<dir>                       where results go (default ~/.local/state/disk-strazca)
 //   DISK_STRAZCA_INBOX=<file>                     the inbox; empty: no inbox line
+//   DISK_STRAZCA_WEFT=<dir>                       hermes.access_token and hermes.room_id of the Weft message (default
+//                                                 ~/matrix-spike/homeserver; empty or missing files: no message)
+//   DISK_STRAZCA_WEFT_URL=<url>                   the homeserver (default http://127.0.0.1:8008)
 // Off: systemctl --user disable --now disk-strazca.timer.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
@@ -33,6 +38,8 @@ const env = process.env;
 const STAV = env.DISK_STRAZCA_STAV ?? join(HOME, ".local/state/disk-strazca");
 const INBOX = env.DISK_STRAZCA_INBOX ?? join(HOME, "inbox/inbox.md");
 const KOREN = env.DISK_STRAZCA_KOREN ?? "/";
+const WEFT = env.DISK_STRAZCA_WEFT ?? join(HOME, "matrix-spike/homeserver");
+const WEFT_URL = env.DISK_STRAZCA_WEFT_URL ?? "http://127.0.0.1:8008";
 /** Folders whose entries the daily run measures; ~/.t3/scratch first, so ~/.t3 reuses its sum. Never the whole home.
  * /tmp too: agents' verifier copies piled up 73 G there and filled asus on 2026-12-07 unseen. */
 const MIESTA = env.DISK_STRAZCA_MIESTA?.split(":").filter(Boolean) ??
@@ -222,7 +229,45 @@ export function upravInbox(text: string, v: Vysledok): { text: string; riadok: s
   return { text: riadky.join("\n"), riadok };
 }
 
-function behDenny() {
+/** The Weft message: once per state that got worse, so a disk that stays full does not write every day. The state
+ *  it was sent for is kept in weft-stav; a failed send (homeserver down, often because the disk is full) is retried
+ *  by the next run. */
+async function doWeftu(v: Vysledok): Promise<string | null> {
+  const subor = join(STAV, "weft-stav");
+  const bol = existsSync(subor) ? readFileSync(subor, "utf8").trim() : "ok";
+  const k = v.koren;
+  if (k.stav === "ok") {
+    if (bol !== "ok") writeFileSync(subor, "ok\n");
+    return null;
+  }
+  if (bol === k.stav || (bol === "FAIL" && k.stav === "WARN") || !WEFT) return null;
+  const token = join(WEFT, "hermes.access_token");
+  const room = join(WEFT, "hermes.room_id");
+  if (!existsSync(token) || !existsSync(room)) return null;
+  const kde = najvacsie(v, 3).map((p) => `${kratko(p.cesta)} ${gb(p.b)}`).join(", ");
+  // A trial with made-up numbers says so, so nobody frees space because of it.
+  const sprava = `${env.DISK_STRAZCA_DF ? "Skúška, čísla sú vymyslené. " : ""}${k.stav === "FAIL" ? "Disk je skoro plný" : "Na disku ubúda miesta"}: ${v.stroj.split("-")[0]} má na ${k.cesta} voľných ` +
+    `${gb(k.volneB)} (${pct(100 - k.obsadenePct)}).${kde ? ` Najviac zaberá ${kde}.` : ""} Prehľad je v ~/.local/state/disk-strazca/posledny.txt; ` +
+    `nič sa nemaže samo.`;
+  const txn = `disk-strazca-${Date.now()}`;
+  const url = `${WEFT_URL}/_matrix/client/v3/rooms/${encodeURIComponent(readFileSync(room, "utf8").trim())}/send/m.room.message/${txn}`;
+  try {
+    const r = await fetch(url, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${readFileSync(token, "utf8").trim()}`, "content-type": "application/json" },
+      body: JSON.stringify({ msgtype: "m.text", body: sprava }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch (e) {
+    process.stderr.write(`disk-strazca: the Weft message did not go out (${(e as Error).message}); the next run tries again\n`);
+    return null;
+  }
+  writeFileSync(subor, `${k.stav}\n`);
+  return sprava;
+}
+
+async function behDenny() {
   const zaciatok = Date.now();
   const koren = zmerajKoren();
   const hotove = new Map<string, Miesto>();
@@ -244,7 +289,8 @@ function behDenny() {
   writeFileSync(join(STAV, "posledny.txt"), text(v));
   appendFileSync(join(STAV, "historia.tsv"), [v.cas, koren.stav, koren.volneB, koren.obsadenePct.toFixed(1)].join("\t") + "\n");
   const inbox = koren.stav === "ok" ? null : doInboxu(v);
-  process.stdout.write(text(v) + (inbox ? `Inbox: ${inbox}\n` : ""));
+  const weft = await doWeftu(v);
+  process.stdout.write(text(v) + (inbox ? `Inbox: ${inbox}\n` : "") + (weft ? `Weft: ${weft}\n` : ""));
 }
 
 /** The last daily result; "zly" when it exists but is not one (hand-edited, cut short, an older shape). */
@@ -291,7 +337,7 @@ function behRiadok() {
 if (import.meta.main) {
   const prikaz = process.argv[2] ?? "";
   if (prikaz === "riadok") behRiadok();
-  else if (prikaz === "") behDenny();
+  else if (prikaz === "") await behDenny();
   else {
     process.stderr.write("usage: disk-strazca            the daily run (measure, write ~/.local/state/disk-strazca)\n" +
       "       disk-strazca riadok     the line \"disk\" for karchi-doctor\n");
