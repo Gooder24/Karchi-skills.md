@@ -57,7 +57,7 @@ pozri či funguje): he said on 2026-11-19 he does not want them in the inbox; wh
 decision, write only the decision. Trying out a feature the agent built is a test too, also when the reply says
 nobody else could try it. Not his either: work the agent still runs
 or scheduled, what the agent did, something he already answered, a question the agent asked only out of courtesy.
-A reply ending with "Nič nechýba" or with no "Od teba" section usually leaves nothing.
+A reply ending with "Nič nechýba" or with no Nehotové bullet starting "Ty:" usually leaves nothing.
 
 Return one verdict per thread id: step = his step in Slovak, short and concrete (at most 160 characters, no thread
 title, no date), or "" when the thread leaves him nothing; p1 = true only when the step itself has a date by which it

@@ -91,32 +91,30 @@ Odpoveď po ťahu, ktorý robil prácu, končí prehľadom celej úlohy vlákna 
 
 1. Jedna veta: kde je celá úloha.
 2. **Hotové:** odrážky, každá s dôkazom (číslo, commit, verdikt). Neoverené sem nepatrí.
-3. **Nehotové:** tabuľka `| # | Čo | Na čom to stojí | Ďalší krok | Kto |` (Karchi, 2026-11-28: „Prečo nie“ a „Ako to opraviť“ mu nepovedali, ako vec vyriešiť). „#“ je číslo riadku od 1, aby mohol odpovedať „2 áno, 3 nie“. „Čo“ je vec tak, ako ju uvidí Karchi, nie názov funkcie či súboru. „Na čom to stojí“ je jedna konkrétna prekážka (čaká na tvoje heslo; e540 je vypnutý; na mobile to nikto neskúsil), nie technický rozbor. „Ďalší krok“ je presná akcia, po ktorej riadok zmizne: pre Karchiho čo spraví a kde (príkaz, adresa, tlačidlo), pre agenta čo urobí; s údajmi, ktoré na to treba (adresa, názov tokenu, znenie otázky), nie odkaz na skoršiu správu; nikdy „netreba“, „over to“ ani nápad na riešenie. Jeden riadok je jedna vec: štyri otázky sú štyri riadky. „Kto“ je agent (a či to spraví sám hneď, alebo čaká na Karchiho áno) alebo Karchi. Patrí sem len to, čo ešte niekto spraví: aj neoverené a každá kontrola, ktorú overovateľ neuznal, ako riadok so slovom `(neprešlo)` alebo `(nedá sa overiť)` v „Čo“. Nález opravený bez ďalšieho kola overenia je riadok „opravené, neoverené“, nie bod v Hotové. Keď nič nechýba, napíš „Nič nechýba“.
-4. **Od teba:** len keď niečo musí spraviť alebo rozhodnúť Karchi: každý krok alebo otázka je odrážka s číslom svojho riadku z Nehotové (`- **2:** …`; číslovaný zoznam `2.`, `4.` Markdown prečísluje na 2, 3), nie vlastné číslovanie, lebo každá vec, na ktorej je Karchi na ťahu, je v tabuľke (vkus v skille `taste`).
-5. Riadok `Overenie:` ako posledný.
+3. **Nehotové:** odrážky vlastnými slovami, nie tabuľka (Karchi, 2026-12-08: „tú tabuľku nečítam, nech mi jeho slovami napíše, čo treba robiť a nie je urobené“). Každá odrážka je jedna vec, napísaná tak, ako ju uvidí Karchi (nie názov funkcie či súboru): čo chýba, na čom to stojí (jedna konkrétna prekážka: čaká na tvoje heslo; e540 je vypnutý; na mobile to nikto neskúsil) a čo presne bude ďalej, s údajmi, ktoré na to treba (adresa, názov tokenu, znenie otázky), nie odkaz na skoršiu správu. Keď je na ťahu Karchi, odrážka začína **Ty:** a povie mu, čo spraví a kde (príkaz, adresa, tlačidlo; hodnoty na prepísanie v code blocku; vkus v skille `taste`); keď len čaká na jeho áno, povie to slovami „čakám na tvoje áno“. Patrí sem len to, čo ešte niekto spraví: aj neoverené a každá kontrola, ktorú overovateľ neuznal, so slovom `(neprešlo)` alebo `(nedá sa overiť)`, jedna odrážka na kontrolu. Nález opravený bez ďalšieho kola overenia je odrážka „opravené, neoverené“, nie bod v Hotové. Keď nič nechýba, napíš „Nič nechýba“.
+4. Riadok `Overenie:` ako posledný.
 
-Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v tabuľke). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí. Jediná výnimka je catch up (Karchi, 2026-12-06): Karchi sa vracia do vlákna, ktoré si nepamätá, a tabuľka mu zopakovala posledný stav v žargóne vlákna, preto odpovedá v tvare skillu `catch-up`.
+Iný tvar nie je: žiadny zoznam nálezov overovateľov, kontrol ani pätička skillu pred, medzi ani za týmito časťami (27. 11. SPOTREX: nálezy hore a znova v Nehotové). Skill, ktorý chce niečo v odpovedi, to dáva do týchto častí. Jediná výnimka je catch up (Karchi, 2026-12-06): Karchi sa vracia do vlákna, ktoré si nepamätá, a prehľad mu zopakoval posledný stav v žargóne vlákna, preto odpovedá v tvare skillu `catch-up`.
 
 Farebné stĺpce (Karchi, 2026-11-24): v každej tabuľke pre Karchiho začína hlavička každého stĺpca iným farebným
-krúžkom, aby stĺpce rozoznal: `| ⚪ # | 🔵 Čo | 🟣 Na čom to stojí | 🟤 Ďalší krok | 🟡 Kto |`, ďalšie stĺpce ⚫. Bunka
-„Kto“ začína krúžkom podľa toho, kto je na ťahu: 🔴 Karchi, 🟠 agent čaká na jeho áno, 🟢 agent sám hneď. Nič iné
+krúžkom (⚪, 🔵, 🟣, 🟤, 🟡, ďalšie ⚫), aby stĺpce rozoznal. Nič iné
 nefarbi: žiadne vzorce (`$\textcolor…$` sa bez zapnutého Render math ukáže ako surový text), HTML ani rámčeky
 (`> [!TIP]`, `> [!WARNING]` a podobné).
 
-Áno od overovateľa (Karchi, 2026-11-28): krok, na ktorý by si čakal Karchiho áno (🟠), najprv daj overovateľovi,
+Áno od overovateľa (Karchi, 2026-11-28): krok, na ktorý by si čakal Karchiho áno, najprv daj overovateľovi,
 aby si beh dokončil a Karchiho vyrušil až potom. V briefe pre `verify.sh` mu daj sekciu `Na schválenie:`, jeden
 riadok na krok; overovateľ každý vráti `áno` alebo `Karchi – <prečo>`. Karchimu ostáva len krok, ktorý ide von
 (commit či push v eSYST, `vps`, správa skutočným ľuďom, peniaze), je nevratný (mazanie dát), mení jeho spôsob
 práce alebo je vec vkusu; keď jeden z dvoch overovateľov povie `Karchi`, platí Karchi. Kroky s `áno` sprav v tom
-istom ťahu a over ich ďalším kolom. V tabuľke ostane 🟠 len to, čo overovateľ vrátil Karchimu; stop hook
-`overenie-gate.py` ťah s 🟠 bez takého verdiktu raz vráti.
+istom ťahu a over ich ďalším kolom. „Čakám na tvoje áno“ ostane v Nehotové len pri tom, čo overovateľ vrátil
+Karchimu; stop hook `overenie-gate.py` ťah s takou odrážkou bez takého verdiktu raz vráti.
 
 Sprav, čo treba (Karchi, 2026-11-28): čo podľa teba treba spraviť a vieš to spraviť, sprav v tom istom behu, aj keď
 by si sa inak spýtal (krok, ktorý ide von alebo je nevratný, najprv overovateľovi podľa „Áno od overovateľa“); Karchi to prípadne potom zruší, preto pri tom v Hotové stojí commit, ktorým sa to vráti.
-„Ak chceš“, „keď sa to stane v praxi“ ani „pri ďalšej zmene“ nie je dôvod nechať riadok v Nehotové: 🟢 znamená, že
-to robíš teraz. Čo netreba, do tabuľky nepíš (Karchi, 2026-11-28: riadok „nikto“ je zbytočný): vedľajšiu poznámku
-overovateľa (Broken, Unverified), ktorú neopravíš, vynechaj; kontrolu, ktorú neuznal, buď oprav, alebo ostane
-riadkom s tým, kto ju spraví. Karchimu ostáva len to, čo mu vrátil overovateľ, a to, čo vie spraviť len on
+„Ak chceš“, „keď sa to stane v praxi“ ani „pri ďalšej zmene“ nie je dôvod nechať vec v Nehotové: čo vieš spraviť
+sám, robíš teraz. Čo netreba, do Nehotové nepíš (Karchi, 2026-11-28: vec, ktorú nikto nespraví, je zbytočná): vedľajšiu
+poznámku overovateľa (Broken, Unverified), ktorú neopravíš, vynechaj; kontrolu, ktorú neuznal, buď oprav, alebo ostane
+odrážkou, ktorá povie, kto ju spraví. Karchimu ostáva len to, čo mu vrátil overovateľ, a to, čo vie spraviť len on
 (prihlásenie, heslo, jeho oko).
 
 Bez rozprávania o priebehu práce. Technické detaily len tam, kde ich Karchi potrebuje na rozhodnutie.

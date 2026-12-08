@@ -87,9 +87,9 @@ DONE_WORDS = re.compile(r"\b(hotov\w*|funguje|funguju|funkcn\w*|opraven\w*|oprav
                         r"|nasaden\w*|vsetko ide|done|works|fixed)\b")
 # The opening is the sentence before the **Hotové:** or **Nehotové:** heading line of AGENTS.md „Koniec odpovede“.
 OPENING_END = re.compile(r"(?m)^\s*#*\s*\**(?:ne)?hotove:?\**:?\s*(?:nic(?:\s+nechyba)?\.?|[\u2013\u2014-])?\s*$")
-# A Nehotové row whose Kto cell is 🟠 (waits for Karchi's yes), and the verdict line that gave such a step back to him.
-# The Kto cell is the last one, so a \ud83d\udfe0 in another column (\u010eal\u0161\u00ed krok) does not count.
-WAITING_ROW = re.compile(r"^[ \t]*\|.*\|[ \t*_]*\U0001F7E0[^|\n]*\|?[ \t]*$", re.M)
+# A Nehotové bullet that waits for Karchi's yes says „čakám na tvoje áno“ (matched on norm()ed text), and the verdict
+# line that gave such a step back to him.
+WAITING_ROW = re.compile(r"cakam na tvoje ano")
 # one line per step a verifier gave back, inside its `Na schv\u00e1lenie:` list (the verdict text is norm()ed)
 APPROVAL_SECTION = re.compile(r"^[ \t*_]*na schvalenie:[ \t*_]*(?:\(.*\))?[ \t]*$", re.M)
 KARCHI_REFERRAL = re.compile(r"^[ \t]*-[ \t]+karchi[ \t]+[\u2013\u2014-][ \t]", re.M)
@@ -97,7 +97,7 @@ DASH = re.compile(r"\s[\u2013\u2014-]\s(?!.*\s[\u2013\u2014-]\s)")
 # Karchi already reads the reply the hook sent back: a continuation that wrote it again showed him the whole
 # answer twice with a note about the hook between them (28. 11. 2026, parodyproject on dell).
 ONLY_THE_FIX = ("\nKarchi already sees the reply above. Do not write it again and do not tell him about this check "
-                "or the verifier: write only the part that changes (the whole Nehotové table when a row changes) and "
+                "or the verifier: write only the part that changes (the whole Nehotové list when a bullet changes) and "
                 "the `Overenie:` line last.")
 NOT_A_USER_TURN = ("<task-notification", "this session is being continued", "<command-", "caveat:",
                    "[system notification", "background command", "monitor \"")
@@ -254,26 +254,13 @@ def opening(text):
 
 
 def marked_rows(text):
-    """Rows of a real Markdown table (it has a |---| line) whose Čo cell marks a finding; any cell when no Čo column."""
-    count, block = 0, []
-    for line in FENCE.sub("", norm(text)).splitlines() + [""]:
-        if line.strip().startswith("|"):
-            cells = re.sub(r"`[^`\n]*`", lambda m: m.group(0).replace("|", ""), line).replace("\\|", "").strip().strip("|").split("|")
-            block.append([c.strip() for c in cells])
-            continue
-        if len(block) > 2 and all(set(c) <= set("-: ") and "-" in c for c in block[1]):
-            names = [re.sub(r"[^a-z#]", "", c) for c in block[0]]
-            col = names.index("co") if "co" in names else None
-            for row in block[2:]:
-                cells = row if col is None else row[col:col + 1]
-                count += any(FAILED_IN_REPLY.search(c) for c in cells)
-        block = []
-    return count
+    """Lines of the reply (a Nehotové bullet each, outside code fences) that mark a finding."""
+    return sum(1 for line in FENCE.sub("", norm(text)).splitlines() if FAILED_IN_REPLY.search(line))
 
 
 def waiting_without_referral(text, status, t0, cwd):
-    """Why the 🟠 rows of the reply may not wait for Karchi yet, or "" when there are none or a verdict gave each back."""
-    rows = len(WAITING_ROW.findall(FENCE.sub("", text)))
+    """Why the reply's „čakám na tvoje áno“ bullets may not wait for Karchi yet, or "" when none or a verdict gave each back."""
+    rows = len(WAITING_ROW.findall(FENCE.sub("", norm(text))))
     if not rows:
         return ""
     ev = evidence(status, t0, cwd) if status else None
@@ -286,11 +273,11 @@ def waiting_without_referral(text, status, t0, cwd):
                      for line in part.split("\n#")[0].splitlines() if KARCHI_REFERRAL.match(line)})
     if referrals >= rows:
         return ""
-    return (f"the reply has {rows} row(s) waiting for Karchi's yes (🟠), but the verdict of this turn gave only "
+    return (f"the reply has {rows} bullet(s) waiting for Karchi's yes („čakám na tvoje áno“), but the verdict of this turn gave only "
             f"{referrals} step(s) back to him under `Na schválenie:`. AGENTS.md „Áno od overovateľa“: he wants the run "
-            "finished before he is interrupted. Put each 🟠 step into a brief under `Na schválenie:` (one line per step) "
+            "finished before he is interrupted. Put each such step into a brief under `Na schválenie:` (one line per step) "
             "and run verify.sh; each verifier answers `áno` or `Karchi – <why>`. Do every step no verifier gives to "
-            "Karchi now and verify it in the next round. Keep 🟠 only for steps a verifier gave back to him, and end "
+            "Karchi now and verify it in the next round. Keep „čakám na tvoje áno“ only for steps a verifier gave back to him, and end "
             "with the path of that verdict.")
 
 
@@ -327,7 +314,7 @@ def decide_status(event):
         marked = marked_rows(text)
         if ev and needed and marked < needed:
             problem = (f"{ev} records {needed} check(s) that failed or could not be verified (in one verifier), "
-                       f"but the reply's table marks only {marked}. One Nehotové row per such check, "
+                       f"but the reply marks only {marked}. One Nehotové bullet per such check, in your own words, "
                        "marked (neprešlo), (nedá sa overiť) or opravené, neoverené; no separate list of findings "
                        "(AGENTS.md „Koniec odpovede“).")
         elif ev and not orange:
@@ -339,7 +326,7 @@ def decide_status(event):
         elif word and word.group(1).startswith("neoveren") and DONE_WORDS.search(opening(text)):
             problem = "it says neoverené but its opening still calls the work hotové or funguje"
         elif (word or ev) and orange:
-            problem = "-"  # the line itself is fine; only the 🟠 rows are sent back
+            problem = "-"  # the line itself is fine; only the bullets waiting for his yes are sent back
         elif word:
             log("pass-" + ("neoverene" if word.group(1).startswith("neoveren") else word.group(1)), event,
                 status=status[:200])
