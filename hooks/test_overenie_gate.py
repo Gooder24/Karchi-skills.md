@@ -285,6 +285,8 @@ class WaitingRows(GateTest):
 
     def test_no_waiting_phrase_does_not_count(self):
         self.assertEqual(gate.waiting_without_referral("- Doplním test, nič od teba.\n", "", None, self.dir), "")
+        quoted = "- Krok na áno povie „čakám na tvoje áno“, `čakám na tvoje áno` či \"čakám na tvoje áno\".\n"
+        self.assertEqual(gate.waiting_without_referral(quoted, "", None, self.dir), "")
 
 
 class StartGate(GateTest):
