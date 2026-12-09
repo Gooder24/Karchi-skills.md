@@ -17,6 +17,7 @@ desktop window is not a reason to give him the step. You do it. He gets a step o
    goes over ssh). It is his real browser, so Cloudflare and bot checks let it through: that is not bypassing
    anything. One task per call, steps numbered, and ask for the exact values back (`helium - < kroky.txt` for long
    ones). `helium --test` checks the connection and touches nothing. If x270 sleeps (`stroj x270`), use 3.
+   After every run, finished, failed or stopped, `helium` closes the tabs it opened by itself.
 3. **Many repeated steps** (400 attachments, 20 forms) or x270 asleep: Playwright with your own persistent profile
    (`--user-data-dir ~/.local/share/<úloha>-profil`), on asus for long runs, headless once signed in. Sign it in
    yourself: the password from `request_secret`, the mail code from `weft` (his Gmail) or the Microsoft 365 connector
@@ -29,6 +30,11 @@ desktop window is not a reason to give him the step. You do it. He gets a step o
 
 Never pull tokens or cookies out of his browser profile: drive the browser instead (case 2026-11-18 below).
 
+**Clean up after every task, finished or not** (Karchi, 2026-12-09: „nech zavrie tie predošlé, čo sa používajú, je v
+tom bordel“). `helium` does it itself. Your own Playwright browser and every window you opened on x270 close in a
+`finally`, also when the task fails or you stop it; before you answer, `hyprctl clients` shows none of yours left.
+Close only what you opened: his own tabs and windows stay, even when they look forgotten.
+
 ## Kedy Karchi
 
 Only these. For each: `PushNotification` first (one sentence: what, where, which window), then the question tool
@@ -36,8 +42,9 @@ Only these. For each: `PushNotification` first (one sentence: what, where, which
 tool“). The question names the machine, the window or tab and the address; the options are „Hotovo“ and „Nejde to“.
 Never wait silently on a background poll. When he answers, check yourself that the step went through, then carry on:
 
-- **Claude in Chrome never types a password**, not even on his order. Either he types it once into the page that
-  `helium` left open (tell him which tab and field), or you switch to tool 3 with `request_secret`.
+- **Claude in Chrome never types a password**, not even on his order. Either `helium --nechaj "<úloha>"` leaves the
+  page open, he types it there (tell him which tab and field), and after his answer you finish and run
+  `helium --zavri <id>` (the id `helium --nechaj` printed); or you switch to tool 3 with `request_secret`.
 - A code from SMS or an authenticator app, a CAPTCHA, a card payment or anything with money.
 - A step the verifier returned to him (AGENTS.md, „Áno od overovateľa“).
 

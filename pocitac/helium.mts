@@ -4,7 +4,11 @@
 //   helium "<úloha>"   the task in plain words; prints what it did, what it saw and where it stopped
 //   helium --test      only checks the connection, opens and clicks nothing
 //   helium -           reads the task from stdin
+//   helium --nechaj "<úloha>"   keeps its tabs open (a page where Karchi types a password); prints the id for
+//   helium --zavri <id>         which closes them later
 //
+// After every run, finished, failed or stopped (SIGTERM, Ctrl+C), it closes the tabs it opened in his Helium
+// (Karchi, 2026-12-09: „nech zavrie tie predošlé… je v tom bordel“).
 // From any other machine it runs itself on x270 over ssh. Exit 0 ran, 1 x270 or Claude failed, 2 wrong usage.
 import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -14,16 +18,25 @@ const TEST =
   "connected. Do not click, type, navigate or open anything.";
 
 const args = process.argv.slice(2);
-const raw = args[0] === "-" ? await Bun.stdin.text() : args.join(" ");
+const keep = args[0] === "--nechaj";
+if (keep) args.shift();
+const closeId = args[0] === "--zavri" ? args[1] : undefined;
+if (args[0] === "--zavri" && !closeId) {
+  console.error("helium --zavri <id>: chýba id, ktoré vypísal helium --nechaj");
+  process.exit(2);
+}
+const raw = closeId ? "" : args[0] === "-" ? await Bun.stdin.text() : args.join(" ");
 const task = raw.trim() === "--test" ? TEST : raw.trim();
-if (!task) {
-  console.error('helium "<úloha>" | helium --test | helium - < úloha.txt');
+if (!task && !closeId) {
+  console.error('helium [--nechaj] "<úloha>" | helium --test | helium - < úloha.txt | helium --zavri <id>');
   process.exit(2);
 }
 
 if (hostname() !== "karchi") {
   // Not x270: hand the task over on stdin, so no quoting can break it; a login shell has bun on PATH.
-  const p = Bun.spawn(["ssh", "-o", "ConnectTimeout=20", "x270", "bash -lc '~/.local/bin/helium -'"], {
+  // If this side is stopped, the run on x270 still finishes and closes its own tabs.
+  const remote = closeId ? `--zavri ${closeId}` : keep ? "--nechaj -" : "-";
+  const p = Bun.spawn(["ssh", "-o", "ConnectTimeout=20", "x270", `bash -lc '~/.local/bin/helium ${remote}'`], {
     stdin: new Blob([task]),
     stdout: "inherit",
     stderr: "inherit",
@@ -39,8 +52,34 @@ if (!existsSync(claude)) {
   process.exit(1);
 }
 
+// setsid: a signal sent to this process group (timeout, Ctrl+C) must not kill the cleanup run.
+const chrome = ["setsid", claude, "--chrome", "--allowedTools", "mcp__claude-in-chrome__*"];
+
+// Closes the tab group of session `id` (a resumed session still sees its group; a new one does not).
+async function close(id: string) {
+  const c = Bun.spawn(
+    [...chrome, "--resume", id, "-p",
+      "Call tabs_context_mcp without createIfEmpty. If you have a tab group, close every tab in it with " +
+      "tabs_close_mcp. Touch nothing else. Start your answer with one line: ZATVORENÉ: <count> kariet, skupina prázdna " +
+      "(or what is still open)."],
+    { cwd: "/tmp", stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+  );
+  // The resumed session reads AGENTS.md and may add its own footer, so pick the asked-for line.
+  const lines = (await new Response(c.stdout).text()).split("\n").filter((l) => l.trim());
+  const out = lines.find((l) => l.includes("ZATVORENÉ")) ?? lines[0];
+  try {
+    console.error(`helium: karty zatvorené – ${out || "bez odpovede"}`);
+  } catch {}
+}
+
+if (closeId) {
+  await close(closeId);
+  process.exit(0);
+}
+
+const id = crypto.randomUUID();
 const prompt = `Karchi asked for this himself. You act for him in his own Helium browser, where he is signed in to his
-accounts. Use only the Claude in Chrome tools: make your own tab group and close the tabs you opened when you finish.
+accounts. Use only the Claude in Chrome tools, in your own tab group; ${keep ? "leave your tabs open when you finish" : "close your tabs when you finish"}.
 Never type a password, a one-time code you were not given, or card details; if a page needs one, stop and say which page
 and which field. Do nothing outside the task (no other messages, payments, deletions or settings).
 When you finish, answer in Slovak: what you did, what you saw (exact values), and where and why you stopped.
@@ -48,14 +87,23 @@ When you finish, answer in Slovak: what you did, what you saw (exact values), an
 The task:
 ${task}`;
 
-const p = Bun.spawn([claude, "--chrome", "--allowedTools", "mcp__claude-in-chrome__*", "-p", prompt], {
+const p = Bun.spawn([...chrome, "--session-id", id, "-p", prompt], {
   cwd: "/tmp",
   stdin: "ignore",
   stdout: "inherit",
   stderr: "pipe",
 });
+let stopped = false;
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+  process.on(sig, () => {
+    stopped = true;
+    p.kill();
+  });
 const err = await new Response(p.stderr).text();
 // The sign-in expiry warning is noise here; anything else on stderr is shown.
 const rest = err.split("\n").filter((l) => l.trim() && !l.includes("sign-in can end")).join("\n");
 if (rest) console.error(rest);
-process.exit((await p.exited) === 0 ? 0 : 1);
+const code = await p.exited;
+if (keep) console.error(`helium: karty ostali otvorené, zavrie ich: helium --zavri ${id}`);
+else await close(id);
+process.exit(code === 0 && !stopped ? 0 : 1);
