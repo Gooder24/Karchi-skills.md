@@ -31,7 +31,8 @@ desktop window is not a reason to give him the step. You do it. He gets a step o
 Never pull tokens or cookies out of his browser profile: drive the browser instead (case 2026-11-18 below).
 
 **Clean up after every task, finished or not** (Karchi, 2026-12-09: „nech zavrie tie predošlé, čo sa používajú, je v
-tom bordel“). `helium` does it itself. Your own Playwright browser and every window you opened on x270 close in a
+tom bordel“; „s tým, že ich mal dokončiť“). `helium` does it itself; tabs kept with `--nechaj` you close with
+`helium --zavri <id>` as soon as his step is done, and any you forget are closed by the next `helium` run 30 minutes later. Your own Playwright browser and every window you opened on x270 close in a
 `finally`, also when the task fails or you stop it; before you answer, `hyprctl clients` shows none of yours left.
 Close only what you opened: his own tabs and windows stay, even when they look forgotten.
 
