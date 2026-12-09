@@ -8,9 +8,10 @@
 //   helium --zavri <id>         which closes them later
 //
 // After every run, finished, failed or stopped (SIGTERM, Ctrl+C), it closes the tabs it opened in his Helium
-// (Karchi, 2026-12-09: „nech zavrie tie predošlé… je v tom bordel“).
+// (Karchi, 2026-12-09: „nech zavrie tie predošlé… je v tom bordel“). Tabs kept by --nechaj and not closed with
+// --zavri are closed by the next run on x270 once they are 30 minutes old (list in ~/.cache/helium-nechane).
 // From any other machine it runs itself on x270 over ssh. Exit 0 ran, 1 x270 or Claude failed, 2 wrong usage.
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 
 const TEST =
@@ -72,10 +73,19 @@ async function close(id: string) {
   } catch {}
 }
 
+// Kept groups: one "<id> <ms>" line each; ids left over 30 minutes are closed by the next run.
+const KEPT = `${homedir()}/.cache/helium-nechane`;
+const kept = () => (existsSync(KEPT) ? readFileSync(KEPT, "utf8").split("\n").filter(Boolean) : []);
+const forget = (gone: string[]) => writeFileSync(KEPT, kept().filter((l) => !gone.includes(l.split(" ")[0]!)).map((l) => l + "\n").join(""));
+
 if (closeId) {
   await close(closeId);
+  forget([closeId]);
   process.exit(0);
 }
+const stale = kept().filter((l) => Date.now() - Number(l.split(" ")[1]) > 30 * 60_000).map((l) => l.split(" ")[0]!);
+for (const old of stale) await close(old);
+if (stale.length) forget(stale);
 
 const id = crypto.randomUUID();
 const prompt = `Karchi asked for this himself. You act for him in his own Helium browser, where he is signed in to his
@@ -104,6 +114,9 @@ const err = await new Response(p.stderr).text();
 const rest = err.split("\n").filter((l) => l.trim() && !l.includes("sign-in can end")).join("\n");
 if (rest) console.error(rest);
 const code = await p.exited;
-if (keep) console.error(`helium: karty ostali otvorené, zavrie ich: helium --zavri ${id}`);
+if (keep) {
+  appendFileSync(KEPT, `${id} ${Date.now()}\n`);
+  console.error(`helium: karty ostali otvorené, zavrie ich: helium --zavri ${id} (inak ďalší beh helium po 30 minútach)`);
+}
 else await close(id);
 process.exit(code === 0 && !stopped ? 0 : 1);
