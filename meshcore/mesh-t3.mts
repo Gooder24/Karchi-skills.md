@@ -76,7 +76,7 @@ const mark = (t: ThreadRow) =>
 
 // Radio
 
-const radio = new Radio(config.device);
+const radio = await Radio.open(config.device);
 const self = await radio.start();
 console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.device}, ${self.freqMHz} MHz SF${self.sf}`);
 

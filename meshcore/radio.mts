@@ -1,7 +1,8 @@
 // A MeshCore companion radio on USB serial (firmware "companion_radio_usb"): frames out are '<' + u16 length + payload,
 // frames in are '>' + u16 length + payload. Protocol constants come from MeshCore's examples/companion_radio/MyMesh.cpp.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, realpathSync, writeSync } from "node:fs";
+import { createServer } from "node:net";
 import { basename } from "node:path";
 import { ReadStream } from "node:tty";
 
@@ -27,26 +28,19 @@ export const findRadio = () => {
   return `${byId}/${hit}`;
 };
 
-// Only one program may talk to a radio: two would split its replies between them. The lock is a file with the
-// holder's pid, freed on exit; one left by a dead process is taken over.
-export const lockRadio = (device: string) => {
-  const lock = `/tmp/meshcore-${basename(realpathSync(device))}.lock`;
-  const alive = (pid: number) => {
-    try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
-  };
-  try {
-    writeFileSync(lock, String(process.pid), { flag: "wx" });
-  } catch {
-    const holder = Number(readFileSync(lock, "utf8"));
-    if (holder && holder !== process.pid && alive(holder))
-      throw new Error(`the radio is in use by process ${holder} (on asus mesh-t3: systemctl --user stop mesh-t3, then start)`);
-    writeFileSync(lock, String(process.pid));
-  }
-  const release = () => {
-    try { if (readFileSync(lock, "utf8") === String(process.pid)) unlinkSync(lock); } catch { /* already gone */ }
-  };
-  process.on("exit", release);
-  return release;
+// Only one program may talk to a radio: two would split its replies between them. The lock is an abstract unix
+// socket named after the tty: binding it is atomic and the kernel frees it when the holder exits in any way.
+export const lockRadio = async (device: string) => {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", (e: NodeJS.ErrnoException) =>
+      reject(e.code === "EADDRINUSE"
+        ? new Error("the radio is in use by another program (on asus mesh-t3: systemctl --user stop mesh-t3, then start)")
+        : e));
+    server.listen(`\0meshcore-${basename(realpathSync(device))}`, () => resolve());
+  });
+  server.unref();
+  return () => void server.close();
 };
 
 export const u32 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
@@ -72,9 +66,14 @@ export class Radio {
   readonly device: string;
   private unlock: () => void;
 
-  constructor(device = findRadio()) {
+  // Takes the radio's lock first, so a second program never opens the port and eats the first one's replies.
+  static async open(device = findRadio()) {
+    return new Radio(device, await lockRadio(device));
+  }
+
+  private constructor(device: string, unlock: () => void) {
     this.device = device;
-    this.unlock = lockRadio(device);
+    this.unlock = unlock;
     const stty = spawnSync("stty", ["-F", device, "115200", "raw", "-echo", "-hupcl"]);
     if (stty.status !== 0) throw new Error(`stty ${device}: ${stty.stderr.toString().trim()}`);
     this.fd = openSync(device, "r+");
