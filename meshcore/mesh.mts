@@ -165,9 +165,10 @@ const auto = async () => {
     } else if (!onMesh && misses >= 2 && existsSync("/dev/meshcore")) {
       onMesh = true;
       notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: ls, new <text>, ? pomoc.");
-      // Started by Hyprland, so restarting this service does not close the window.
+      // Started by Hyprland (its config is Lua in KarchiOS), so restarting this service does not close the window.
       if (!chatWindowOpen()) {
-        execFile("hyprctl", ["dispatch", "exec", `foot --app-id karchi-mesh-chat --title 'T3 cez mesh' ${process.argv[1]} chat`], () => {});
+        const window = `uwsm-app -- foot --app-id karchi-mesh-chat --title "T3 cez mesh" ${process.argv[1]} chat`;
+        execFile("hyprctl", ["dispatch", `hl.dsp.exec_cmd(${JSON.stringify(window)})`], () => {});
       }
     }
     await new Promise((r) => setTimeout(r, step));
