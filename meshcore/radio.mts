@@ -68,7 +68,13 @@ export class Radio {
 
   // Takes the radio's lock first, so a second program never opens the port and eats the first one's replies.
   static async open(device = findRadio()) {
-    return new Radio(device, await lockRadio(device));
+    const unlock = await lockRadio(device);
+    try {
+      return new Radio(device, unlock);
+    } catch (e) {
+      unlock(); // the port did not open (a replug not finished yet), so the next try can take it
+      throw e;
+    }
   }
 
   private constructor(device: string, unlock: () => void) {
