@@ -21,7 +21,7 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 ## mesh
 
 `mesh` (every machine, node) talks to the radio on this machine's USB: `info`, `setup [name]`, `advert`,
-`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`; `mesh` alone prints the usage. On asus stop
+`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `auto`; `mesh` alone prints the usage. On asus stop
 `mesh-t3` first (`systemctl --user stop mesh-t3`, then `start`): only one program can hold the radio.
 
 - `mesh flash --touch` puts MeshCore on a radio that runs any Arduino-style firmware (Meshtastic included): a
@@ -33,6 +33,14 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 
 `mesh t3 <command>` on x270 sends one command to asus and prints the reply as it arrives (up to 30 min,
 `MESH_T3_WAIT=<s>`); the reply's last message ends with ■.
+`mesh chat` is the same typed line by line (`q` or Ctrl-D ends it), the radio held for the whole session.
+
+Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
+runs `mesh auto` on x270. When asus is out of reach over the tailnet (T3 reaches it by ssh, so it probes
+`100.110.180.15:22` every 20 s) twice in a row and the radio is plugged in, a notification says
+„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) opens with `mesh chat`,
+once per outage. Back in reach: „T3 je späť cez internet“; the window stays until closed. `MESH_AUTO_PROBE=host:port`
+points the probe elsewhere (a closed port simulates an outage).
 
 | ⚪ Command | 🔵 Does |
 |---|---|
