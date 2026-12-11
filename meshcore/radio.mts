@@ -1,7 +1,8 @@
 // A MeshCore companion radio on USB serial (firmware "companion_radio_usb"): frames out are '<' + u16 length + payload,
 // frames in are '>' + u16 length + payload. Protocol constants come from MeshCore's examples/companion_radio/MyMesh.cpp.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readdirSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { basename } from "node:path";
 import { ReadStream } from "node:tty";
 
 export const CMD = {
@@ -26,6 +27,28 @@ export const findRadio = () => {
   return `${byId}/${hit}`;
 };
 
+// Only one program may talk to a radio: two would split its replies between them. The lock is a file with the
+// holder's pid, freed on exit; one left by a dead process is taken over.
+export const lockRadio = (device: string) => {
+  const lock = `/tmp/meshcore-${basename(realpathSync(device))}.lock`;
+  const alive = (pid: number) => {
+    try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+  };
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx" });
+  } catch {
+    const holder = Number(readFileSync(lock, "utf8"));
+    if (holder && holder !== process.pid && alive(holder))
+      throw new Error(`the radio is in use by process ${holder} (on asus mesh-t3: systemctl --user stop mesh-t3, then start)`);
+    writeFileSync(lock, String(process.pid));
+  }
+  const release = () => {
+    try { if (readFileSync(lock, "utf8") === String(process.pid)) unlinkSync(lock); } catch { /* already gone */ }
+  };
+  process.on("exit", release);
+  return release;
+};
+
 export const u32 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
 export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export const cstr = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*$/s, "");
@@ -47,9 +70,11 @@ export class Radio {
   private pushListeners: ((f: Uint8Array) => void)[] = [];
 
   readonly device: string;
+  private unlock: () => void;
 
   constructor(device = findRadio()) {
     this.device = device;
+    this.unlock = lockRadio(device);
     const stty = spawnSync("stty", ["-F", device, "115200", "raw", "-echo", "-hupcl"]);
     if (stty.status !== 0) throw new Error(`stty ${device}: ${stty.stderr.toString().trim()}`);
     this.fd = openSync(device, "r+");
@@ -61,6 +86,7 @@ export class Radio {
   close() {
     this.input.destroy();
     try { closeSync(this.fd); } catch { /* already closed with the stream */ }
+    this.unlock();
   }
 
   // The port closed or failed (radio unplugged).
