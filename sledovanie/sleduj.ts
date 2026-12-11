@@ -113,7 +113,8 @@ function add(argv: string[]) {
     const nebezi = `sleduj ${meno}: služba sa nespustila ($$SERVICE_RESULT, $$EXIT_STATUS), sledovanie nič nevidí. Pozri journalctl --user -u sleduj-${meno}.service -n 20 na ${hostname()} a oprav ju.`;
     writeFileSync(join(UNITS, `sleduj-${meno}.service`), [
       "[Unit]", `Description=sleduj ${meno}`, "", "[Service]", "Type=oneshot", `Environment="PATH=${process.env.PATH}"`,
-      `ExecStart=/bin/sh -c '. /usr/lib/karchi/agent-path 2>/dev/null; exec sleduj run ${meno}'`,
+      // bun's stable homes too: agent-path knows ~/.bun/bin, not vite-plus's fallback-bin that dell's bun lives in.
+      `ExecStart=/bin/sh -c '. /usr/lib/karchi/agent-path 2>/dev/null; PATH=$$PATH:%h/.local/share/vite-plus/fallback-bin:%h/.bun/bin exec sleduj run ${meno}'`,
       `ExecStopPost=/bin/sh -c 'if [ "$$SERVICE_RESULT" = success ]; then rm -f ${znacka}; elif [ ! -e ${znacka} ]; then . /usr/lib/karchi/agent-path 2>/dev/null; $\${SLEDUJ_T3:-t3} thread send ${cfg.vlakno} "${nebezi}" && mkdir -p %h/.local/state/sleduj && touch ${znacka}; fi'`,
       "",
     ].join("\n"));
