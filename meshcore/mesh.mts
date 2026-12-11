@@ -8,7 +8,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { flash } from "./dfu.mts";
-import { MAX_TEXT, PUSH, Radio, chunks, findRadio, hex, lockRadio } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, chunks, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
 
 // The asus radio that runs mesh-t3 (2026-12-11).
 const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
@@ -16,8 +16,9 @@ const FIRMWARE =
   "https://github.com/meshcore-dev/MeshCore/releases/download/companion-v1.19.0/Xiao_nrf52_companion_radio_usb-v1.19.0-a292187.zip";
 
 const USAGE = `mesh info                     radio, firmware, frequency, contacts
-mesh setup [name]             Slovak network settings (869.618 MHz, 62.5 kHz, SF7, CR5), optional name
-mesh advert                   announce this radio to radios in direct range (0 hops)
+mesh setup [name]             Slovak network settings (869.618 MHz, 62.5 kHz, SF7, CR5, 2-byte path hashes,
+                              multi acks), optional name
+mesh advert [--flood]         announce this radio in direct range (0 hops), or through every repeater
 mesh contacts                 known radios
 mesh send <name|key> <text>   a direct message, waits for its delivery ack
 mesh recv [s]                 print direct messages for s seconds (default 60)
@@ -234,6 +235,7 @@ switch (cmd) {
   case "setup": {
     const { radio } = await open();
     await radio.setSlovakia();
+    await radio.setSlovakClient();
     if (args[0]) await radio.setName(args[0]);
     const self = await radio.start();
     console.log(`${self.name}: ${self.freqMHz} MHz, ${self.bwKHz} kHz, SF${self.sf}, CR${self.cr}`);
@@ -242,8 +244,9 @@ switch (cmd) {
   }
   case "advert": {
     const { radio, self } = await open();
-    await radio.advertZeroHop();
-    console.log(`announced ${self.name}`);
+    const flood = args.includes("--flood");
+    await (flood ? radio.advertFlood() : radio.advertZeroHop());
+    console.log(`announced ${self.name}${flood ? " to the whole mesh" : " to radios in direct range"}`);
     radio.close();
     break;
   }
@@ -285,7 +288,7 @@ switch (cmd) {
     radio.onPush((f) => {
       if (f[0] !== PUSH.logRxData) return;
       heard++;
-      console.log(`${new Date().toLocaleTimeString()} snr ${new Int8Array(f.buffer)[1]! / 4} dB rssi ${new Int8Array(f.buffer)[2]} dBm ${f.length - 3} B ${hex(f.subarray(3, 11))}…`);
+      console.log(`${new Date().toLocaleTimeString()} snr ${new Int8Array(f.buffer)[1]! / 4} dB rssi ${new Int8Array(f.buffer)[2]} dBm ${f.length - 3} B, ${relayHops(f)} hops ${hex(f.subarray(3, 11))}…`);
     });
     const ms = seconds(args[0], 60);
     setTimeout(() => { console.log(`heard ${heard} packets in ${ms / 1000} s`); radio.close(); }, ms);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chunks, lockRadio } from "./radio.mts";
+import { chunks, lockRadio, relayHops } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
 
@@ -57,4 +57,12 @@ test("a holder killed by SIGTERM or SIGKILL leaves the radio free", async () => 
     await once(child, "exit");
     (await lockRadio("/dev/null"))();
   }
+});
+
+// LOG_RX_DATA push: [0x88, snr*4, rssi, header, (4 transport bytes), path length, path…, payload…]
+test("a flood packet passed on by repeaters counts its hops, whatever the hash size", () => {
+  assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x11, 0x42, 1, 2, 3, 4, 9])), 2); // flood, 2 hops of 2 B
+  assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x10, 7, 7, 7, 7, 0x01, 5, 9])), 1); // transport flood
+  assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x11, 0x00, 9])), 0); // straight from a radio in range
+  assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x12, 0x03, 1, 2, 3, 9])), 0); // direct: the path is the way ahead
 });

@@ -67,6 +67,25 @@ every reply and every dropped sender (`journalctl --user` there reads no user jo
 - A 160 B message is delivered with its ack in about 0.98 s, a 40 B one in about 0.6 s: about 160 B/s in a burst.
 - The EU sub-band allows 10 % airtime, so sustained traffic is about 25–30 B/s. Each repeater hop adds about
   a second and the chance of a lost message.
-- At asus (home) the radio heard 0 packets of the Slovak network in 30 minutes with the stock antenna: the two
-  radios hear each other (SNR 11.5 dB), nothing else does. T3 over the mesh away from home needs a repeater in
-  range of both, or an 868 MHz antenna outside a window or on the roof at asus (u.FL to SMA pigtail).
+- A message whose learned route is gone (one side moved, a repeater went down) is not lost: `sendText` forgets the
+  route and floods it once (tested with a fake route through a repeater that does not exist: 12.7 s, then the
+  route was learned again).
+
+## Reaching the network
+
+The Slovak network around Žilina is dense (map.meshcore.dev, 2026-12-11: SK-ZA-Vlky, -Obchodna, -UNIZA-Test,
+-Zavodie, -Borova, -Rosinky, -Svedernik, SK-KM-Neslusa, all on the Slovak preset). Repeaters stay quiet unless
+they pass something on (the network asks for one flood advert per 47 h), so a silent `mesh listen` alone does not
+prove the radio is out of reach; a flood advert (`mesh advert --flood`) is answered by every repeater in reach
+passing it on. From asus with the stock antenna (2026-12-11) neither 30 minutes of listening nor a flood advert
+brought anything: asus needs an 868 MHz antenna by a window or outside (U.FL/IPEX to SMA-female pigtail and an
+SMA-male antenna, not RP-SMA).
+
+`mesh-t3` looks for the network by itself: until it hears a packet a repeater passed on, it sends a flood advert
+when it starts (the radio plugged back in, at most one an hour) and once a day. The first such packet sets
+`network.heard` in `~/.local/state/mesh-t3/state.json` (`since`, `hops`, and 5 min later `heardFrom`, the contacts
+heard), and the `sleduj` watch `mesh-siet` on asus then wakes the T3 thread "X270 Mesh Access via External
+Antenna", which tells Karchi and ends the watch.
+
+`mesh setup` also sets what the network asks of clients (mesh.om3kff.sk/settings.html): 2-byte path hashes and
+multi acks.
