@@ -32,7 +32,7 @@ const fail = (msg: string): never => {
 };
 
 const open = async () => {
-  const radio = new Radio();
+  const radio = await Radio.open();
   const self = await radio.start();
   return { radio, self };
 };
@@ -153,7 +153,7 @@ switch (cmd) {
     }
     const unzip = (name: string) => execFileSync("unzip", ["-p", zip!, name], { maxBuffer: 4 << 20 });
     const dev = findRadio();
-    lockRadio(dev);
+    await lockRadio(dev);
     flash(dev, unzip("firmware.bin"), unzip("firmware.dat"), args.includes("--touch"));
     console.log("flashed; mesh setup puts it on the Slovak network");
     break;
