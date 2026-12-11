@@ -1,0 +1,259 @@
+// A MeshCore companion radio on USB serial (firmware "companion_radio_usb"): frames out are '<' + u16 length + payload,
+// frames in are '>' + u16 length + payload. Protocol constants come from MeshCore's examples/companion_radio/MyMesh.cpp.
+import { spawnSync } from "node:child_process";
+import { closeSync, existsSync, openSync, readdirSync, writeSync } from "node:fs";
+import { ReadStream } from "node:tty";
+
+export const CMD = {
+  appStart: 1, sendText: 2, getContacts: 4, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
+  syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22,
+} as const;
+export const RESP = {
+  ok: 0, err: 1, contactsStart: 2, contact: 3, endOfContacts: 4, selfInfo: 5, sent: 6, contactMsgV2: 7,
+  noMoreMessages: 10, deviceInfo: 13, contactMsg: 16,
+} as const;
+export const PUSH = { advert: 0x80, sendConfirmed: 0x82, msgWaiting: 0x83, logRxData: 0x88, newAdvert: 0x8a } as const;
+
+// The longest text one direct message carries (MAX_TEXT_LEN in BaseChatMesh.h).
+export const MAX_TEXT = 160;
+
+// /dev/meshcore (udev rule on x270 and asus), else the first XIAO on USB serial.
+export const findRadio = () => {
+  if (existsSync("/dev/meshcore")) return "/dev/meshcore";
+  const byId = "/dev/serial/by-id";
+  const hit = existsSync(byId) ? readdirSync(byId).find((n) => /XIAO|MeshCore/i.test(n)) : undefined;
+  if (!hit) throw new Error("no MeshCore radio on USB (no /dev/meshcore, nothing in /dev/serial/by-id)");
+  return `${byId}/${hit}`;
+};
+
+export const u32 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
+export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+export const cstr = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*$/s, "");
+const utf8 = (s: string) => [...new TextEncoder().encode(s)];
+
+export type Contact = { key: string; name: string; pathLen: number };
+export type Message = { from: string; text: string; snr: number | null; timestamp: number };
+
+type Waiter = { codes: readonly number[]; resolve: (f: Uint8Array) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
+
+export class Radio {
+  private fd: number;
+  private input: ReadStream;
+  private pending = Buffer.alloc(0);
+  private waiters: Waiter[] = [];
+  // Replies that came before anyone waited for them: several frames arrive in one read, and a waiter for the next
+  // one is registered only after the previous waiter's promise resolved.
+  private unclaimed: Uint8Array[] = [];
+  private pushListeners: ((f: Uint8Array) => void)[] = [];
+
+  readonly device: string;
+
+  constructor(device = findRadio()) {
+    this.device = device;
+    const stty = spawnSync("stty", ["-F", device, "115200", "raw", "-echo", "-hupcl"]);
+    if (stty.status !== 0) throw new Error(`stty ${device}: ${stty.stderr.toString().trim()}`);
+    this.fd = openSync(device, "r+");
+    this.input = new ReadStream(this.fd);
+    this.input.on("data", (chunk: Buffer) => this.receive(chunk));
+    this.input.on("error", (e) => this.failAll(e));
+  }
+
+  close() {
+    this.input.destroy();
+    try { closeSync(this.fd); } catch { /* already closed with the stream */ }
+  }
+
+  // The port closed or failed (radio unplugged).
+  onClose(fn: () => void) {
+    this.input.on("close", fn);
+    this.input.on("end", fn);
+  }
+
+  onPush(fn: (f: Uint8Array) => void) {
+    this.pushListeners.push(fn);
+  }
+
+  send(payload: number[]) {
+    writeSync(this.fd, Uint8Array.from([0x3c, payload.length & 0xff, payload.length >> 8, ...payload]));
+  }
+
+  // The next frame whose first byte is one of `codes`.
+  next(codes: readonly number[], timeoutMs = 5000) {
+    const i = this.unclaimed.findIndex((f) => codes.includes(f[0]!));
+    if (i >= 0) return Promise.resolve(this.unclaimed.splice(i, 1)[0]!);
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiters = this.waiters.filter((w) => w.timer !== timer);
+        reject(new Error(`no reply ${codes.join("/")} within ${timeoutMs} ms`));
+      }, timeoutMs);
+      this.waiters.push({ codes, resolve, reject, timer });
+    });
+  }
+
+  async request(payload: number[], codes: readonly number[], timeoutMs = 5000) {
+    this.unclaimed = [];
+    const reply = this.next([...codes, RESP.err], timeoutMs);
+    this.send(payload);
+    const f = await reply;
+    if (f[0] === RESP.err && !codes.includes(RESP.err)) throw new Error(`radio refused command ${payload[0]}: error ${f[1]}`);
+    return f;
+  }
+
+  private receive(chunk: Buffer) {
+    if (process.env.MESH_DEBUG) console.error(`rx ${chunk.toString("hex")}`);
+    this.pending = Buffer.concat([this.pending, chunk]);
+    for (;;) {
+      const start = this.pending.indexOf(0x3e);
+      if (start < 0) { this.pending = Buffer.alloc(0); return; }
+      if (this.pending.length < start + 3) return;
+      const len = this.pending[start + 1]! | (this.pending[start + 2]! << 8);
+      if (this.pending.length < start + 3 + len) return;
+      const frame = Uint8Array.from(this.pending.subarray(start + 3, start + 3 + len));
+      this.pending = this.pending.subarray(start + 3 + len);
+      this.dispatch(frame);
+    }
+  }
+
+  private dispatch(frame: Uint8Array) {
+    if (process.env.MESH_DEBUG) console.error(`frame ${frame[0]} ${frame.length} B`);
+    const i = this.waiters.findIndex((w) => w.codes.includes(frame[0]!));
+    if (i >= 0) {
+      const [w] = this.waiters.splice(i, 1);
+      clearTimeout(w!.timer);
+      w!.resolve(frame);
+      return;
+    }
+    if (frame[0]! >= 0x80) for (const fn of this.pushListeners) fn(frame);
+    if (frame[0]! < 0x80 || frame[0] === PUSH.sendConfirmed) this.unclaimed = [...this.unclaimed.slice(-31), frame];
+  }
+
+  private failAll(e: Error) {
+    for (const w of this.waiters) { clearTimeout(w.timer); w.reject(e); }
+    this.waiters = [];
+  }
+
+  // Commands
+
+  async start() {
+    // The radio keeps what it wrote while nobody had the port open, often cut mid-frame; that would swallow the
+    // first real replies. Let it arrive and drop it.
+    await new Promise((r) => setTimeout(r, 300));
+    this.pending = Buffer.alloc(0);
+    this.unclaimed = [];
+    // The first command after opening the port is sometimes lost, so it is tried 3 times.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.request([CMD.setDeviceTime, ...u32(Math.floor(Date.now() / 1000))], [RESP.ok], 2000);
+        break;
+      } catch (e) {
+        if (attempt === 3) throw e;
+      }
+    }
+    const f = await this.request([CMD.appStart, 3, 0, 0, 0, 0, 0, 0, ...utf8("karchi-mesh")], [RESP.selfInfo]);
+    const v = new DataView(f.buffer);
+    return {
+      name: cstr(f.subarray(58)),
+      key: hex(f.subarray(4, 36)),
+      txPowerDbm: f[2]!,
+      freqMHz: v.getUint32(48, true) / 1000,
+      bwKHz: v.getUint32(52, true) / 1000,
+      sf: f[56]!,
+      cr: f[57]!,
+    };
+  }
+
+  async deviceInfo() {
+    const d = await this.request([CMD.deviceQuery, 3], [RESP.deviceInfo]);
+    return { firmware: cstr(d.subarray(60, 80)), built: cstr(d.subarray(8, 20)), model: cstr(d.subarray(20, 60)) };
+  }
+
+  // Slovak network since 8. 8. 2026 (mesh.om3kff.sk): 869.618 MHz, 62.5 kHz, SF7, CR5.
+  setSlovakia() {
+    return this.request([CMD.setRadioParams, ...u32(869618), ...u32(62500), 7, 5], [RESP.ok]);
+  }
+
+  setName(name: string) {
+    return this.request([CMD.setAdvertName, ...utf8(name)], [RESP.ok]);
+  }
+
+  // Zero hops: only radios in direct range hear it, repeaters do not pass it on.
+  advertZeroHop() {
+    return this.request([CMD.sendSelfAdvert, 0], [RESP.ok]);
+  }
+
+  async contacts() {
+    const list: Contact[] = [];
+    const done = new Promise<void>((resolve, reject) => {
+      const take = () => this.next([RESP.contact, RESP.endOfContacts]).then((f) => {
+        if (f[0] === RESP.endOfContacts) return resolve();
+        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: new Int8Array(f.buffer)[35]! });
+        take();
+      }, reject);
+      take();
+    });
+    await this.request([CMD.getContacts], [RESP.contactsStart]);
+    await done;
+    return list;
+  }
+
+  // Sends a direct message and resolves when its delivery ack arrives (or false after the radio's own timeout).
+  async sendText(toKeyPrefix: string, text: string, attempt = 0) {
+    const body = utf8(text);
+    if (body.length > MAX_TEXT) throw new Error(`message is ${body.length} B, at most ${MAX_TEXT}`);
+    const s = await this.request(
+      [CMD.sendText, 0, attempt, ...u32(Math.floor(Date.now() / 1000)), ...Buffer.from(toKeyPrefix.slice(0, 12), "hex"), ...body],
+      [RESP.sent],
+    );
+    const sv = new DataView(s.buffer);
+    const ack = sv.getUint32(2, true), timeout = sv.getUint32(6, true);
+    const deadline = Date.now() + timeout + 5000;
+    while (Date.now() < deadline) {
+      try {
+        const c = await this.next([PUSH.sendConfirmed], deadline - Date.now());
+        if (new DataView(c.buffer).getUint32(1, true) === ack) return { delivered: true, flood: s[1] === 1 };
+      } catch {
+        break;
+      }
+    }
+    return { delivered: false, flood: s[1] === 1 };
+  }
+
+  // Every message the radio has queued for the app.
+  async drain() {
+    const out: Message[] = [];
+    for (;;) {
+      const m = await this.request([CMD.syncNextMessage], [RESP.contactMsg, RESP.contactMsgV2, RESP.noMoreMessages]);
+      if (m[0] === RESP.noMoreMessages) return out;
+      if (m[0] !== RESP.contactMsg) continue; // older frame layout, never sent to a v3 app
+      out.push({
+        snr: new Int8Array(m.buffer)[1]! / 4,
+        from: hex(m.subarray(4, 10)),
+        timestamp: new DataView(m.buffer).getUint32(12, true),
+        text: cstr(m.subarray(16)),
+      });
+    }
+  }
+}
+
+// Text cut into direct-message pieces of at most `size` bytes: at a line break or a space when one is in the
+// second half of the piece (a line break first), never inside a UTF-8 character. Pieces keep their separators, so joined they give the text.
+export const chunks = (text: string, size = MAX_TEXT) => {
+  const out: string[] = [];
+  let rest = text;
+  while (Buffer.byteLength(rest) > size) {
+    let cut = 0, bytes = 0;
+    for (const ch of rest) {
+      bytes += Buffer.byteLength(ch);
+      if (bytes > size) break;
+      cut += ch.length;
+    }
+    const piece = rest.slice(0, cut);
+    const line = piece.lastIndexOf("\n"), space = piece.lastIndexOf(" ");
+    const at = line >= cut / 2 ? line : space;
+    if (at >= cut / 2) cut = at + 1;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  if (rest) out.push(rest);
+  return out;
+};

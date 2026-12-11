@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// mesh-t3: T3 Code over the MeshCore radio. Runs on asus as the user service mesh-t3.service, owns the radio there
+// and answers direct messages from the radios in `allow` (by full public key; any other sender is dropped).
+// Commands, one direct message each (the `mesh t3` client sends them from x270):
+//   ?                      help
+//   ls [projekt]           the newest threads: short id, state, title
+//   new [projekt] <text>   a new thread; its reply comes back
+//   <id> <text>            the next message to a thread; its reply comes back
+//   s <id>                 the thread's last reply again
+//   v [id]                 the next part of a long reply
+// A reply is at most 3 messages; the last one ends with ■. A command longer than one message comes as parts,
+// every part but the last starting with ».
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { PUSH, Radio, chunks, type Message } from "./radio.mts";
+
+const HOME = homedir();
+const configPath = join(HOME, ".config/mesh-t3/config.json");
+const statePath = join(HOME, ".local/state/mesh-t3/state.json");
+
+type Config = { device?: string; allow: string[]; projects: Record<string, string>; defaultProject: string };
+const config: Config = {
+  // The x270 radio (Seeed XIAO nRF52840, MeshCore companion, 2026-12-11).
+  allow: ["0b01cdbed0ddcc2573a54833eabd52d0c8f8979b4436279b42864c9a46386259"],
+  projects: { scratch: "~/.t3/scratch", spotrex: "~/projects/spotrex", weft: "~/weft" },
+  defaultProject: "scratch",
+  ...(existsSync(configPath) ? (JSON.parse(readFileSync(configPath, "utf8")) as Partial<Config>) : {}),
+};
+const projectPath = (alias: string) => config.projects[alias]!.replace(/^~/, HOME);
+
+type State = { ids: Record<string, string>; more: Record<string, string>; last?: string };
+const state: State = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : { ids: {}, more: {} };
+const save = () => {
+  mkdirSync(join(HOME, ".local/state/mesh-t3"), { recursive: true });
+  writeFileSync(statePath, JSON.stringify(state));
+};
+
+// Short ids: the first 6 hex digits of the thread's uuid.
+const shortId = (threadId: string) => {
+  const s = threadId.replace(/^mcp:/, "").slice(0, 6);
+  state.ids[s] = threadId;
+  return s;
+};
+
+const PROMPT_SUFFIX =
+  "\n\n(Správa prišla cez LoRa rádio MeshCore, odpoveď sa číta po ~150 B správach. Odpovedz čo najstručnejšie, ideálne do 300 znakov, bez markdownu a tabuliek.)";
+
+const run = (args: string[], input?: string) =>
+  new Promise<{ code: number; out: string; err: string }>((resolve) => {
+    const p = spawn("t3", args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    let out = "", err = "";
+    p.stdout!.on("data", (d: Buffer) => (out += d));
+    p.stderr!.on("data", (d: Buffer) => (err += d));
+    if (input !== undefined) p.stdin!.end(input);
+    p.on("close", (code) => resolve({ code: code ?? 1, out, err }));
+  });
+
+type ThreadRow = { threadId: string; title: string; status: string; waitingForInput: boolean; updatedAt: string };
+const listThreads = async (alias: string) => {
+  const r = await run(["thread", "list", "--project", projectPath(alias), "--json"]);
+  if (r.code !== 0) throw new Error(r.err.trim() || `t3 thread list exit ${r.code}`);
+  return JSON.parse(r.out) as ThreadRow[];
+};
+
+const resolveId = async (short: string) => {
+  if (state.ids[short]) return state.ids[short];
+  for (const alias of Object.keys(config.projects))
+    for (const t of await listThreads(alias)) if (t.threadId.replace(/^mcp:/, "").startsWith(short)) return t.threadId;
+  return undefined;
+};
+
+const mark = (t: ThreadRow) =>
+  t.waitingForInput ? "?" : t.status === "running" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
+
+// Radio
+
+const radio = new Radio(config.device);
+const self = await radio.start();
+console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.device}, ${self.freqMHz} MHz SF${self.sf}`);
+
+let sending = Promise.resolve();
+const sendQueued = (to: string, text: string) => {
+  const job = sending.then(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const t0 = Date.now();
+      const r = await radio.sendText(to, text, attempt).catch((e: Error) => (console.error(`send: ${e.message}`), null));
+      console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
+      if (r?.delivered) return true;
+    }
+    console.error(`send to ${to} failed 3×: ${text.slice(0, 40)}`);
+    return false;
+  });
+  sending = job.then(() => undefined);
+  return job;
+};
+
+// A reply: at most 3 messages, the rest waits for `v <id>`.
+const reply = async (to: string, text: string, id?: string) => {
+  const parts = chunks(text.trim() || "(prázdna odpoveď)", 140);
+  const now = parts.slice(0, 3);
+  const rest = parts.slice(3).join("");
+  if (id) {
+    if (rest) state.more[id] = rest;
+    else delete state.more[id];
+    state.last = id;
+    save();
+  }
+  now[now.length - 1] += rest ? ` [+${parts.length - 3}, v ${id ?? ""}] ■` : " ■";
+  for (const p of now) await sendQueued(to, p);
+};
+
+const HELP =
+  "? | ls [proj] | new [proj] text | <id> text | s <id> | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+
+const handle = async (from: string, text: string) => {
+  const [word = "", ...restWords] = text.trim().split(/\s+/);
+  const rest = text.trim().slice(word.length).trim();
+  const lw = word.toLowerCase();
+  if (lw === "?" || lw === "help" || lw === "pomoc") return reply(from, HELP);
+
+  if (lw === "ls") {
+    const alias = restWords[0] && config.projects[restWords[0]] ? restWords[0] : config.defaultProject;
+    const rows = (await listThreads(alias)).slice(0, 5);
+    save();
+    return reply(from, rows.map((t) => `${shortId(t.threadId)} ${mark(t)} ${t.title.slice(0, 26)}`).join("\n") || "žiadne vlákna");
+  }
+
+  if (lw === "v" || lw === "viac") {
+    const id = restWords[0] ?? state.last;
+    const more = id ? state.more[id] : undefined;
+    return more ? reply(from, more, id) : reply(from, "nič ďalšie");
+  }
+
+  if (lw === "s") {
+    const full = restWords[0] && (await resolveId(restWords[0]));
+    if (!full) return reply(from, "neznáme vlákno");
+    const r = await run(["thread", "show", full, "--messages", "6", "--json"]);
+    const shown = JSON.parse(r.out || "{}") as { messages?: { role: string; text: string }[]; thread?: { status: string } };
+    const last = shown.messages?.filter((m) => m.role === "assistant").at(-1)?.text ?? "(bez odpovede)";
+    return reply(from, `${shown.thread?.status ?? "?"}: ${last}`, shortId(full));
+  }
+
+  let args: string[];
+  let id: string | undefined;
+  let input = rest;
+  if (lw === "new") {
+    const alias = restWords[0] && config.projects[restWords[0]] ? restWords[0] : config.defaultProject;
+    const body = alias === restWords[0] ? rest.slice(alias.length).trim() : rest;
+    if (!body) return reply(from, "new [proj] <text>");
+    input = body;
+    args = ["thread", "start", projectPath(alias), "-", "--title", body.slice(0, 60), "--wait", "--json"];
+  } else {
+    const full = await resolveId(word);
+    if (!full || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
+    id = shortId(full);
+    args = ["thread", "send", full, "-", "--wait", "--json"];
+  }
+  // A run that takes long gets a short "it is running" first, so the sender knows the message arrived.
+  const slow = setTimeout(() => void sendQueued(from, id ? `▶ ${id} beží\n` : "▶ beží\n"), 20_000);
+  const r = await run(args, input + PROMPT_SUFFIX);
+  clearTimeout(slow);
+  let out: { threadId?: string; status?: string; reply?: string | null; error?: string | null } = {};
+  try { out = JSON.parse(r.out); } catch { /* error text in stderr */ }
+  if (!out.threadId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
+  id = shortId(out.threadId);
+  const head = `${id} ${out.status === "completed" ? "✓" : out.status ?? "?"}${r.code === 2 ? " ? čaká" : ""}: `;
+  return reply(from, head + (out.reply ?? out.error ?? ""), id);
+};
+
+// Incoming
+
+const partial = new Map<string, string>();
+let draining = false;
+const drain = async () => {
+  if (draining) return;
+  draining = true;
+  try {
+    let msgs: Message[];
+    while ((msgs = await radio.drain()).length) {
+      const contacts = await radio.contacts();
+      for (const m of msgs) {
+        const who = contacts.filter((c) => c.key.startsWith(m.from));
+        if (who.length !== 1 || !config.allow.includes(who[0]!.key)) {
+          console.log(`dropped a message from ${m.from} (${who.map((c) => c.name).join(",") || "unknown"})`);
+          continue;
+        }
+        if (m.text.startsWith("»")) {
+          partial.set(m.from, (partial.get(m.from) ?? "") + m.text.slice(1));
+          continue;
+        }
+        const text = (partial.get(m.from) ?? "") + m.text;
+        partial.delete(m.from);
+        console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
+        handle(m.from, text).catch((e: Error) => {
+          console.error(`command failed: ${e.message}`);
+          return reply(m.from, `! ${e.message.slice(0, 140)}`);
+        });
+      }
+    }
+  } finally {
+    draining = false;
+  }
+};
+
+radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void drain().catch((e: Error) => console.error(`drain: ${e.message}`)); });
+radio.onClose(() => {
+  console.error("radio gone (unplugged?), exiting so systemd restarts the service");
+  process.exit(1);
+});
+await drain();

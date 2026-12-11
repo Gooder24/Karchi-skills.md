@@ -85,6 +85,8 @@ ln -sfn "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
 ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
 # sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
 ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
+# mesh: the MeshCore radio on USB, and T3 Code over it from x270 (meshcore/SKILL.md).
+ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
@@ -225,6 +227,17 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
      ! systemctl --user is-enabled -q disk-strazca.timer 2>/dev/null; then
     cp "$R"/disk-strazca/disk-strazca.{service,timer} "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now disk-strazca.timer && echo "ok disk-strazca.timer"
+  fi
+fi
+# mesh-t3: len na asuse odpovedá T3 Code cez rádio MeshCore rádiu z x270 (meshcore/SKILL.md).
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.config/systemd/user"
+  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,mesh-t3.service} | sha256sum)
+  if [ "$v" != "$(cat "$HOME/.config/mesh-t3.verzia" 2>/dev/null)" ] ||
+     ! systemctl --user is-enabled -q mesh-t3.service 2>/dev/null; then
+    cp "$R/meshcore/mesh-t3.service" "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable mesh-t3.service && systemctl --user restart mesh-t3.service &&
+      echo "$v" > "$HOME/.config/mesh-t3.verzia" && echo "ok mesh-t3.service"
   fi
 fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).
