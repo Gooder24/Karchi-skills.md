@@ -60,9 +60,17 @@ const seconds = (s: string | undefined, d: number) => (s ? Number(s) : d) * 1000
 // pieces of one reply joined give its text, a status line ends with a line break, the reply's last piece with ■.
 // send() sends one command and resolves to an error message, or undefined once every part was delivered.
 const openGateway = async (onText: (text: string) => void) => {
-  const { radio } = await open();
-  const gw = await findContact(radio, GATEWAY.slice(0, 12));
-  await radio.drain(); // older messages are not answers to this session's commands
+  const radio = await Radio.open();
+  let gw;
+  try {
+    await radio.start();
+    gw = (await radio.contacts()).find((c) => c.key === GATEWAY);
+    if (!gw) throw new Error("this radio does not know the asus gateway (mesh contacts; asus runs mesh advert)");
+    await radio.drain(); // older messages are not answers to this session's commands
+  } catch (e) {
+    radio.close(); // frees the radio's lock, so the next try can take it
+    throw e;
+  }
   let showing = Promise.resolve();
   const show = () => (showing = showing.then(async () => {
     for (const m of await radio.drain()) if (gw.key.startsWith(m.from)) onText(m.text);
@@ -111,6 +119,7 @@ const chat = async () => {
         g.radio.onClose(() => {
           if (t3 !== g) return;
           t3 = undefined;
+          g.radio.close(); // the lock is this process's own until closed
           print("mesh: rádio sa odpojilo, čakám, kým ho znova zapojíš…\n");
           taking = take();
         });
