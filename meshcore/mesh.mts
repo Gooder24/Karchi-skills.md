@@ -56,78 +56,113 @@ process.on("unhandledRejection", oneLine);
 
 const seconds = (s: string | undefined, d: number) => (s ? Number(s) : d) * 1000;
 
-// T3 Code on asus through its gateway (mesh-t3). ask() sends one command and prints the reply as it comes; the
-// reply's last message ends with ■. Gateway messages that come between commands (the end of a reply that timed out)
-// are printed too.
-const openGateway = async () => {
+// T3 Code on asus through its gateway (mesh-t3). onText gets every piece of the gateway's replies as it comes: the
+// pieces of one reply joined give its text, a status line ends with a line break, the reply's last piece with ■.
+// send() sends one command and resolves to an error message, or undefined once every part was delivered.
+const openGateway = async (onText: (text: string) => void) => {
   const { radio } = await open();
   const gw = await findContact(radio, GATEWAY.slice(0, 12));
   await radio.drain(); // older messages are not answers to this session's commands
-  let finish: ((ok: boolean) => void) | undefined;
   let showing = Promise.resolve();
   const show = () => (showing = showing.then(async () => {
-    for (const m of await radio.drain()) {
-      if (!gw.key.startsWith(m.from)) continue;
-      // The pieces of one reply joined give its text; the gateway ends a status line with a line break.
-      process.stdout.write(m.text);
-      if (m.text.endsWith("■")) { process.stdout.write("\n"); finish?.(true); }
-    }
-  }));
+    for (const m of await radio.drain()) if (gw.key.startsWith(m.from)) onText(m.text);
+  }).catch(() => {})); // a radio that went away is reported by onClose
   // The reply can start before the radio confirms the command's delivery, so listen before sending.
   radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
-  const ask = async (command: string) => {
-    const waitMs = Number(process.env.MESH_T3_WAIT ?? 1800) * 1000;
-    const done = new Promise<boolean>((resolve) => (finish = resolve));
-    // One message carries 160 B; a longer command goes as parts, all but the last starting with ».
-    const parts = chunks(command, MAX_TEXT - 2);
-    for (const [i, p] of parts.entries()) {
-      const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
-      if (!r.delivered) { finish = undefined; console.error(`mesh: part ${i + 1}/${parts.length} not delivered to ${gw.name}`); return false; }
+  let sending = Promise.resolve<string | undefined>(undefined);
+  const send = (command: string) => (sending = sending.then(async () => {
+    try {
+      // One message carries 160 B; a longer command goes as parts, all but the last starting with ».
+      const parts = chunks(command, MAX_TEXT - 2);
+      for (const [i, p] of parts.entries()) {
+        const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
+        if (!r.delivered) return `part ${i + 1}/${parts.length} not delivered to ${gw.name}`;
+      }
+      void show();
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
     }
-    void show();
-    const timer = setTimeout(() => { console.error(`mesh: no end of reply (■) in ${waitMs / 1000} s`); finish?.(false); }, waitMs);
-    const ok = await done;
-    clearTimeout(timer);
-    finish = undefined;
-    return ok;
-  };
-  return { radio, ask };
+  }));
+  return { radio, send };
 };
+type Gateway = Awaited<ReturnType<typeof openGateway>>;
 
-// mesh chat: the window mesh auto opens. Errors wait for Enter, so the window does not vanish before they are read.
+// mesh chat: the window mesh auto opens. A line goes to the gateway right away and replies are printed when they come,
+// so the prompt never waits for a reply (q always works, and a late reply cannot pass for the next one's). Without the
+// radio (unplugged, or held by another program) it says so and takes the radio again once it can.
 const chat = async () => {
   const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: "t3> " });
-  const stop = async (msg: string) => {
-    console.error(msg);
-    rl.setPrompt("");
-    rl.prompt();
-    await new Promise((r) => { rl.once("line", r); rl.once("close", r); });
-    process.exit(1);
+  let lineOpen = false; // a reply piece ended inside a line, so the prompt is not drawn under it yet
+  const print = (text: string) => {
+    process.stdout.write(lineOpen ? text : `\r\x1b[K${text}`);
+    lineOpen = !(text.endsWith("\n") || text.endsWith("■"));
+    if (!lineOpen) {
+      if (text.endsWith("■")) process.stdout.write("\n");
+      rl.prompt(true);
+    }
+  };
+  let t3: Gateway | undefined;
+  let lastError = "";
+  const take = async () => {
+    for (;;) {
+      try {
+        const g = await openGateway(print);
+        g.radio.onClose(() => {
+          if (t3 !== g) return;
+          t3 = undefined;
+          print("mesh: rádio sa odpojilo, čakám, kým ho znova zapojíš…\n");
+          taking = take();
+        });
+        t3 = g;
+        if (lastError) print("mesh: rádio je znova pripojené.\n");
+        lastError = "";
+        return;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg !== lastError) print(`mesh: ${msg}; skúšam znova…\n`);
+        lastError = msg;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  };
+  let taking = Promise.resolve();
+  // A command typed while the radio is away (or still opening) goes once the radio is back.
+  const sendLine = (command: string): Promise<void> =>
+    t3 ? t3.send(command).then((err) => { if (err) print(`mesh: ${err}\n`); }) : taking.then(() => sendLine(command));
+  const quit = () => { t3?.radio.close(); process.exit(); };
+  // Anything else unexpected: say it and keep the window until Enter, so it is read.
+  const fatal = (e: unknown) => {
+    rl.removeAllListeners("line");
+    rl.removeAllListeners("close");
+    process.stdout.write(`\nmesh: ${e instanceof Error ? e.message : String(e)}\nEnter zavrie okno.\n`);
+    rl.once("line", () => process.exit(1));
+    rl.once("close", () => process.exit(1));
   };
   process.off("uncaughtException", oneLine);
   process.off("unhandledRejection", oneLine);
-  const fatal = (e: unknown) => void stop(`mesh: ${e instanceof Error ? e.message : String(e)}\nEnter zavrie okno.`);
   process.on("uncaughtException", fatal);
   process.on("unhandledRejection", fatal);
   console.log("T3 na asuse cez mesh rádio (bez internetu). Píš príkazy bez „mesh t3“:");
   console.log("  ls [projekt] · new [projekt] <text> · <id> <text> · s <id> · v [id] · ? pomoc · q koniec");
-  console.log("Odpoveď končí ■, jedna správa ide asi sekundu, dlhšia práca vlákna môže trvať minúty.");
-  const t3 = await openGateway();
-  t3.radio.onClose(() => void stop("mesh: rádio sa odpojilo. Enter zavrie okno."));
-  rl.prompt();
-  for await (const line of rl) {
+  console.log("Odpoveď končí ■ a príde, keď príde: jedna správa ide asi sekundu, práca vlákna môže trvať minúty.");
+  rl.on("close", quit);
+  rl.on("line", (line) => {
     const command = line.trim();
-    if (command === "q" || command === "exit") break;
-    if (command) await t3.ask(command);
-    rl.prompt();
-  }
-  t3.radio.close();
-  process.exit();
+    if (command === "q" || command === "exit") quit();
+    if (command && !t3 && lastError) print("mesh: rádio nie je pripojené, príkaz odíde, keď bude.\n");
+    if (command) void sendLine(command);
+    if (!lineOpen) rl.prompt();
+  });
+  taking = take();
+  await taking;
+  rl.prompt();
 };
 
 // mesh auto (x270, karchi-mesh-auto.service): every 20 s it tries asus over the tailnet (T3 reaches it by ssh,
-// MESH_AUTO_PROBE=host:port, default asus:22). Out of reach twice in a row with the radio plugged in: a notification
-// and the mesh chat window, once per outage. Back in reach: a notification.
+// MESH_AUTO_PROBE=host:port, default asus:22; MESH_AUTO_RADIO=<path> instead of /dev/meshcore). Out of reach three times in a row (about 40 s awake) with the radio
+// plugged in: a notification and the mesh chat window, once per outage and again when the radio is plugged back in.
+// Back in reach: a notification.
 const reachable = (target: string) =>
   new Promise<boolean>((resolve) => {
     const i = target.lastIndexOf(":");
@@ -151,26 +186,28 @@ const chatWindowOpen = () => {
 const auto = async () => {
   const target = process.env.MESH_AUTO_PROBE ?? "100.110.180.15:22";
   const step = 20_000;
-  let misses = 0, onMesh = false, last = Date.now();
+  let misses = 0, onMesh = false, radioWas = false, last = Date.now();
   for (;;) {
     const up = await reachable(target);
-    // After a suspend the network needs a moment: a gap longer than two steps starts counting again.
+    // A suspend shows as a long gap (the wall clock runs on): the network needs a moment after it, so count anew.
     const now = Date.now();
-    if (now - last > 2 * step + 5000) misses = 0;
+    if (now - last > step + 10_000) misses = 0;
     last = now;
     misses = up ? 0 : misses + 1;
+    const radio = existsSync(process.env.MESH_AUTO_RADIO ?? "/dev/meshcore");
     if (up && onMesh) {
       onMesh = false;
       notify("T3 je späť cez internet", "Okno T3 cez mesh môžeš zavrieť (q).");
-    } else if (!onMesh && misses >= 2 && existsSync("/dev/meshcore")) {
+    } else if (misses >= 3 && radio && (!onMesh || !radioWas)) {
+      if (!onMesh) notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: ls, new <text>, ? pomoc.");
       onMesh = true;
-      notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: ls, new <text>, ? pomoc.");
       // Started by Hyprland (its config is Lua in KarchiOS), so restarting this service does not close the window.
       if (!chatWindowOpen()) {
         const window = `uwsm-app -- foot --app-id karchi-mesh-chat --title "T3 cez mesh" ${process.argv[1]} chat`;
         execFile("hyprctl", ["dispatch", `hl.dsp.exec_cmd(${JSON.stringify(window)})`], () => {});
       }
     }
+    radioWas = radio;
     await new Promise((r) => setTimeout(r, step));
   }
 };
@@ -284,8 +321,17 @@ switch (cmd) {
   case "t3": {
     const command = args.join(" ").trim();
     if (!command) fail("mesh t3 <command>  (mesh t3 ? for help)");
-    const t3 = await openGateway();
-    const ok = await t3.ask(command);
+    let finish = (_ok: boolean) => {};
+    const done = new Promise<boolean>((resolve) => (finish = resolve));
+    const t3 = await openGateway((text) => {
+      process.stdout.write(text);
+      if (text.endsWith("■")) { process.stdout.write("\n"); finish(true); }
+    });
+    const err = await t3.send(command);
+    if (err) { t3.radio.close(); fail(err); }
+    const waitMs = Number(process.env.MESH_T3_WAIT ?? 1800) * 1000;
+    setTimeout(() => { console.error(`mesh: no end of reply (■) in ${waitMs / 1000} s`); finish(false); }, waitMs);
+    const ok = await done;
     t3.radio.close();
     process.exit(ok ? 0 : 1);
   }

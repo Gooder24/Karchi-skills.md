@@ -36,11 +36,13 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 `mesh chat` is the same typed line by line (`q` or Ctrl-D ends it), the radio held for the whole session.
 
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
-runs `mesh auto` on x270. When asus is out of reach over the tailnet (T3 reaches it by ssh, so it probes
-`100.110.180.15:22` every 20 s) twice in a row and the radio is plugged in, a notification says
-„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) opens with `mesh chat`,
-once per outage. Back in reach: „T3 je späť cez internet“; the window stays until closed. `MESH_AUTO_PROBE=host:port`
-points the probe elsewhere (a closed port simulates an outage).
+runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes `100.110.180.15:22` every 20 s. Out of reach three
+times in a row (about 40 s awake; a suspend starts the count anew) with the radio plugged in: a notification
+„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) with `mesh chat`,
+once per outage and again when the radio is plugged back in. Back in reach: „T3 je späť cez internet“; the window
+stays until closed. In the window a line goes right away and replies print when they come, so `q` always works;
+without the radio it waits for it and sends then. `MESH_AUTO_PROBE=host:port` points the probe elsewhere (a closed
+port simulates an outage), `MESH_AUTO_RADIO=<file>` stands in for the radio.
 
 | ⚪ Command | 🔵 Does |
 |---|---|
