@@ -3,7 +3,7 @@
 // `touch` first opens the port at 1200 baud: a running Arduino-style app (MeshCore, Meshtastic) then reboots
 // into the serial bootloader.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, realpathSync, writeSync } from "node:fs";
 import { u32 } from "./radio.mts";
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
@@ -20,13 +20,16 @@ const crc16 = (data: Uint8Array) => {
   return crc & 0xffff;
 };
 
-export const flash = (dev: string, firmware: Uint8Array, init: Uint8Array, touch: boolean, log = console.log) => {
+export const flash = (device: string, firmware: Uint8Array, init: Uint8Array, touch: boolean, log = console.log) => {
+  // /dev/meshcore names only the app; the bootloader comes back on the same ttyACM without it.
+  const dev = realpathSync(device);
   const stty = (...args: string[]) => {
     const r = spawnSync("stty", ["-F", dev, ...args]);
     if (r.status !== 0) throw new Error(`stty ${dev}: ${r.stderr.toString().trim()}`);
   };
   if (touch) {
-    stty("1200");
+    // The app reboots when the port closes at 1200 baud with DTR dropped; `mesh` and mesh-t3 leave -hupcl set.
+    stty("1200", "hupcl");
     for (let i = 0; i < 40 && existsSync(dev); i++) sleep(100);
     for (let i = 0; i < 100 && !existsSync(dev); i++) sleep(100);
     sleep(1500);
