@@ -62,3 +62,16 @@ test("stop removes the watch", () => {
   expect(sleduj("stop", "gh").status).toBe(0);
   expect(sleduj("list").stdout).toContain("nič nesledujem");
 });
+
+test("a change in the first line of a long output is in the message", () => {
+  const { sleduj, posts, vstup } = sandbox();
+  const chvost = Array.from({ length: 200 }, (_, i) => `riadok ${i} ${"x".repeat(30)}`).join("\n");
+  writeFileSync(vstup, `commit: je\n${chvost}\n`);
+  sleduj("add", "gh", "--vlakno", "T1", "--", "cat", vstup);
+  sleduj("run", "gh");
+  writeFileSync(vstup, `commit: zmazaný\n${chvost}\n`);
+  sleduj("run", "gh");
+  expect(posts().length).toBe(1);
+  expect(posts()[0]).toContain("Zmizlo: ```\ncommit: je\n```");
+  expect(posts()[0]).toContain("Pribudlo: ```\ncommit: zmazaný\n```");
+});
