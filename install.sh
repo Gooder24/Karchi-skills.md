@@ -83,6 +83,8 @@ ln -sfn "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 ln -sfn "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
 # helium: Claude in Chrome does a task in Karchi's signed-in Helium on x270, from any machine (pocitac/SKILL.md).
 ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
+# sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
+ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
