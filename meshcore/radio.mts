@@ -7,7 +7,7 @@ import { basename } from "node:path";
 import { ReadStream } from "node:tty";
 
 export const CMD = {
-  appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
+  appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setOtherParams: 38, setPathHashMode: 61, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
   syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22,
 } as const;
 export const RESP = {
@@ -41,6 +41,16 @@ export const lockRadio = async (device: string) => {
   });
   server.unref();
   return () => void server.close();
+};
+
+// How many repeaters passed on a packet the radio heard (push LOG_RX_DATA: [0x88, snr*4, rssi, raw packet]).
+// Raw packet: header (route type in bits 0-1; types 0 and 3 carry 4 bytes of transport codes), then path length
+// (hop count in bits 0-5, hash size - 1 in bits 6-7). A flood packet with hops > 0 came through the mesh, not
+// straight from a radio in direct range.
+export const relayHops = (frame: Uint8Array) => {
+  const route = frame[3]! & 3;
+  const at = 4 + (route === 0 || route === 3 ? 4 : 0);
+  return route <= 1 && frame.length > at ? frame[at]! & 63 : 0;
 };
 
 export const u32 = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff];
@@ -190,6 +200,8 @@ export class Radio {
       bwKHz: v.getUint32(52, true) / 1000,
       sf: f[56]!,
       cr: f[57]!,
+      // CMD_SET_OTHER_PARAMS takes these back in this order: manual add, telemetry, location policy, multi acks.
+      other: { manualAdd: f[47]!, telemetry: f[46]!, locPolicy: f[45]!, multiAcks: f[44]! },
     };
   }
 
@@ -208,6 +220,19 @@ export class Radio {
   }
 
   // Zero hops: only radios in direct range hear it, repeaters do not pass it on.
+  // What the Slovak network asks of clients (mesh.om3kff.sk/settings.html, December 2026): 2-byte path hashes
+  // and a second acknowledgement of direct messages (multi acks).
+  async setSlovakClient() {
+    await this.request([CMD.setPathHashMode, 0, 1], [RESP.ok]);
+    const { other } = await this.start();
+    await this.request([CMD.setOtherParams, other.manualAdd, other.telemetry, other.locPolicy, 1], [RESP.ok]);
+  }
+
+  // Through the whole mesh: every repeater that hears it sends it on, and they add this radio to their lists.
+  advertFlood() {
+    return this.request([CMD.sendSelfAdvert, 1], [RESP.ok]);
+  }
+
   advertZeroHop() {
     return this.request([CMD.sendSelfAdvert, 0], [RESP.ok]);
   }

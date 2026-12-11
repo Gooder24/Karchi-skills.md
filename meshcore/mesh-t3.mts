@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { PUSH, Radio, chunks, type Message } from "./radio.mts";
+import { PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
 
 const HOME = homedir();
 const configPath = join(HOME, ".config/mesh-t3/config.json");
@@ -30,7 +30,10 @@ const config: Config = {
 };
 const projectPath = (alias: string) => config.projects[alias]!.replace(/^~/, HOME);
 
-type State = { ids: Record<string, string>; more: Record<string, string>; last?: string };
+// network: whether this radio hears the mesh beyond the x270 radio, i.e. a packet a repeater passed on
+// (`sleduj` watch mesh-siet reads `heard`).
+type Network = { heard: boolean; since?: string; hops?: number; heardFrom?: string[]; lastAdvert?: string };
+type State = { ids: Record<string, string>; more: Record<string, string>; last?: string; network?: Network };
 const state: State = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : { ids: {}, more: {} };
 const save = () => {
   mkdirSync(join(HOME, ".local/state/mesh-t3"), { recursive: true });
@@ -242,6 +245,41 @@ const drain = async () => {
 };
 
 radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void drain().catch((e: Error) => console.error(`drain: ${e.message}`)); });
+
+// Looking for the mesh: the first packet a repeater passed on means this radio is in the network (an antenna or a
+// repeater got connected). Until then, once a day a flood advert asks every repeater in reach to pass this radio on,
+// so the echo shows up even when the mesh is quiet. The network asks repeaters for one advert per 47 h; one a day from
+// one client is light.
+const network: Network = (state.network ??= { heard: false });
+radio.onPush((f) => {
+  if (f[0] !== PUSH.logRxData || network.heard) return;
+  const hops = relayHops(f);
+  if (hops === 0) return;
+  network.heard = true;
+  network.since = new Date().toISOString();
+  network.hops = hops;
+  save();
+  console.log(`hears the mesh: a packet passed on by ${hops} repeater(s)`);
+  // Who it is: adverts heard from now on add repeaters and people as contacts.
+  setTimeout(() => void sending.then(async () => {
+    network.heardFrom = (await radio.contacts()).filter((c) => !config.allow.includes(c.key)).map((c) => c.name);
+    save();
+  }).catch((e: Error) => console.error(`contacts: ${e.message}`)), 5 * 60_000);
+});
+// The service starts again when the radio is plugged back in, often in a new place or with a new antenna: then an
+// advert goes out at once unless one went out in the last hour.
+const advertAfter = (hours: number) => {
+  if (network.heard) return;
+  if (network.lastAdvert && Date.now() - Date.parse(network.lastAdvert) < hours * 3600_000) return;
+  sending = sending.then(async () => {
+    await radio.advertFlood();
+    network.lastAdvert = new Date().toISOString();
+    save();
+    console.log("flood advert sent");
+  }).catch((e: Error) => console.error(`advert: ${e.message}`));
+};
+advertAfter(1);
+setInterval(() => advertAfter(23), 3600_000);
 radio.onClose(() => {
   console.error("radio gone (unplugged?), exiting so systemd restarts the service");
   process.exit(1);
