@@ -38,17 +38,19 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 |---|---|
 | `?` | help |
 | `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
-| `new [projekt] <text>` | new thread, its reply comes back |
+| `new [projekt] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends) |
 | `<id> <text>` | the next message to that thread (a waiting question gets it as the answer) |
 | `s <id>` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
 
 Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus
 (`{"projects": {...}, "allow": [...]}` overrides the defaults in `mesh-t3.mts`). A reply is at most 3 messages
-of 140 B, the rest waits for `v`. A run longer than 20 s first sends `▶ beží`. The agent is asked to answer in 300
-characters. The gateway answers only radios whose full public key is in `allow` (the x270 radio); others are
-logged and dropped. MeshCore direct messages are end-to-end encrypted between the two keys.
-`journalctl --user -u mesh-t3` on asus shows every command and every dropped sender.
+of 140 B, the rest waits for `v`. A run longer than 20 s first sends `▶ beží`; the gateway waits until the thread
+is at rest (a run that waited for background work goes on as the next run), at most 30 min, then says to ask
+`s <id>` later. The agent is asked to answer in 300 characters. The gateway answers only radios whose full public
+key is in `allow` (the x270 radio); others are logged and dropped. MeshCore direct messages are end-to-end
+encrypted between the two keys. `sudo journalctl _SYSTEMD_USER_UNIT=mesh-t3.service` on asus shows every command,
+every reply and every dropped sender (`journalctl --user` there reads no user journal since 29. 11.).
 
 ## What it carries (measured 2026-12-11, radio to radio, 0 hops)
 
