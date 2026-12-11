@@ -75,3 +75,14 @@ test("a change in the first line of a long output is in the message", () => {
   expect(posts()[0]).toContain("Zmizlo: ```\ncommit: je\n```");
   expect(posts()[0]).toContain("Pribudlo: ```\ncommit: zmazaný\n```");
 });
+
+test("a replaced line shows even when both values also stand further down", () => {
+  const { sleduj, posts, vstup } = sandbox();
+  writeFileSync(vstup, "stav: A\nstav: A\nstav: B\n");
+  sleduj("add", "gh", "--vlakno", "T1", "--", "cat", vstup);
+  sleduj("run", "gh");
+  writeFileSync(vstup, "stav: B\nstav: A\nstav: B\n");
+  sleduj("run", "gh");
+  expect(posts()[0]).toContain("Zmizlo: ```\nstav: A\n```");
+  expect(posts()[0]).toContain("Pribudlo: ```\nstav: B\n```");
+});
