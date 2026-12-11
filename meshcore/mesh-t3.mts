@@ -72,7 +72,7 @@ const resolveId = async (short: string) => {
 };
 
 const mark = (t: ThreadRow) =>
-  t.waitingForInput ? "?" : t.status === "running" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
+  t.waitingForInput ? "?" : t.status === "running" || t.status === "waiting" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
 
 // Radio
 
@@ -142,31 +142,65 @@ const handle = async (from: string, text: string) => {
     return reply(from, `${shown.thread?.status ?? "?"}: ${last}`, shortId(full));
   }
 
-  let args: string[];
-  let id: string | undefined;
-  let input = rest;
   if (lw === "new") {
     const alias = restWords[0] && config.projects[restWords[0]] ? restWords[0] : config.defaultProject;
     const body = alias === restWords[0] ? rest.slice(alias.length).trim() : rest;
     if (!body) return reply(from, "new [proj] <text>");
-    input = body;
-    args = ["thread", "start", projectPath(alias), "-", "--title", body.slice(0, 60), "--wait", "--json"];
-  } else {
-    const full = await resolveId(word);
-    if (!full || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
-    id = shortId(full);
-    args = ["thread", "send", full, "-", "--wait", "--json"];
+    // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
+    const r = await run(["thread", "start", projectPath(alias), "-", "--title", body.slice(0, 60), "--json"], body + PROMPT_SUFFIX);
+    let started: { threadId?: string; runId?: string } = {};
+    try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
+    if (!started.threadId || !started.runId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
+    const id = shortId(started.threadId);
+    save();
+    return answer(from, id, started.threadId, started.runId);
   }
-  // A run that takes long gets a short "it is running" first, so the sender knows the message arrived.
-  const slow = setTimeout(() => void sendQueued(from, id ? `▶ ${id} beží\n` : "▶ beží\n"), 20_000);
-  const r = await run(args, input + PROMPT_SUFFIX);
-  clearTimeout(slow);
-  let out: { threadId?: string; status?: string; reply?: string | null; error?: string | null } = {};
-  try { out = JSON.parse(r.out); } catch { /* error text in stderr */ }
-  if (!out.threadId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
-  id = shortId(out.threadId);
-  const head = `${id} ${out.status === "completed" ? "✓" : out.status ?? "?"}${r.code === 2 ? " ? čaká" : ""}: `;
-  return reply(from, head + (out.reply ?? out.error ?? ""), id);
+  const full = await resolveId(word);
+  if (!full || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
+  const id = shortId(full);
+  const r = await run(["thread", "send", full, "-", "--json"], rest + PROMPT_SUFFIX);
+  let sent: { runId?: string } = {};
+  try { sent = JSON.parse(r.out); } catch { /* error text in stderr */ }
+  if (!sent.runId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
+  return answer(from, id, full, sent.runId);
+};
+
+// "waiting" is a thread whose run waits for its own background work, not for Karchi; it goes on by itself.
+const FINAL = ["completed", "failed", "interrupted", "cancelled", "idle"];
+const ordinal = (runId: string | null) => Number(runId?.match(/:ordinal:(\d+)$/)?.[1] ?? -1);
+
+type Shown = {
+  thread?: { status: string; latestRunId: string | null; activeRunId: string | null; waitingForInput: boolean | null };
+  messages?: { role: string; runId: string | null; text: string }[];
+};
+
+// Waits for the run to end (or to ask a question) and sends its reply. A run longer than 20 s first gets a short
+// "it is running", so the sender knows the message arrived.
+const answer = async (to: string, id: string, threadId: string, runId: string) => {
+  const t0 = Date.now();
+  let told = false;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const r = await run(["thread", "show", threadId, "--messages", "6", "--json"]);
+    let shown: Shown = {};
+    try { shown = JSON.parse(r.out); } catch { continue; }
+    const t = shown.thread;
+    if (!t) continue;
+    // Runs are numbered (`…:ordinal:N`). A message to a busy thread waits until the runs before it end, and a run
+    // that waited for background work goes on as the next run, so the answer is the thread at rest after ours.
+    const ours = ordinal(runId);
+    const ended = ordinal(t.latestRunId) >= ours && t.activeRunId === null && FINAL.includes(t.status);
+    if (ended || t.waitingForInput) {
+      const text = shown.messages?.filter((m) => m.role === "assistant" && ordinal(m.runId) >= ours).at(-1)?.text ?? "";
+      const mark = t.waitingForInput ? "? čaká" : t.status === "completed" ? "✓" : t.status;
+      return reply(to, `${id} ${mark}: ${text || "(bez odpovede)"}`, id);
+    }
+    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${id} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
+    if (!told && Date.now() - t0 > 20_000) {
+      told = true;
+      void sendQueued(to, `▶ ${id} beží\n`);
+    }
+  }
 };
 
 // Incoming
