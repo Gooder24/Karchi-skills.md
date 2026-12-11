@@ -1,0 +1,4 @@
+# MeshCore radio (Seeed XIAO nRF52840): stays awake on USB, /dev/meshcore, the plugdev group may use it (karchi-skills meshcore).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2886", ATTR{idProduct}=="8044|0045", ATTR{power/control}="on"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2886", ATTRS{idProduct}=="8044|0045", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2886", ATTRS{idProduct}=="8044", SYMLINK+="meshcore"

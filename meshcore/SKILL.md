@@ -1,0 +1,60 @@
+---
+name: meshcore
+description: Karchi's MeshCore LoRa radios (Seeed XIAO nRF52840 + Wio-SX1262 on USB of asus and x270) and T3 Code over them, with the `mesh` command. Use when he talks about the mesh, MeshCore, LoRa, the radio or antenna on asus or x270, controlling T3 over the mesh, flashing or setting up a radio, or what the mesh can carry.
+---
+
+# MeshCore radios
+
+Two Seeed XIAO nRF52840 + Wio-SX1262 kits (AliExpress, December 2026), one on USB of each machine, on MeshCore
+companion USB firmware 1.19.0 and the Slovak network settings (869.618 MHz, 62.5 kHz, SF7, CR5, since 8. 8. 2026;
+mesh.om3kff.sk, 868.sk).
+
+| ⚪ Machine | 🔵 Radio name | 🟣 Public key | 🟤 Role |
+|---|---|---|---|
+| asus | CE216F02 | `ce216f0242236736…441cbaf3` | `mesh-t3.service` owns it, answers T3 commands |
+| x270 | 0B01CDBE | `0b01cdbed0ddcc25…46386259` | `mesh t3 …` client |
+
+Both machines give the radio `/dev/meshcore`, keep it out of USB autosuspend (it hangs otherwise, 2026-12-11) and
+let the user open it without sudo: x270 through karchi-os `packages/karchi-x270` (udev rule + TLP `USB_DENYLIST`),
+asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-meshcore.rules /etc/udev/rules.d/`).
+
+## mesh
+
+`mesh` (every machine, node) talks to the radio on this machine's USB: `info`, `setup [name]`, `advert`,
+`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`; `mesh` alone prints the usage. On asus stop
+`mesh-t3` first (`systemctl --user stop mesh-t3`, then `start`): only one program can hold the radio.
+
+- `mesh flash --touch` puts MeshCore on a radio that runs any Arduino-style firmware (Meshtastic included): a
+  1200-baud touch reboots it into the serial bootloader, and `dfu.mts` speaks the Nordic serial DFU itself. No
+  RST button (Karchi could not find it) and no nrfutil. Then `mesh setup`.
+- `mesh listen 1800` shows whether the Slovak network is in range: every packet heard, with SNR and RSSI.
+
+## T3 Code over the mesh
+
+`mesh t3 <command>` on x270 sends one command to asus and prints the reply as it arrives (up to 30 min,
+`MESH_T3_WAIT=<s>`); the reply's last message ends with ■.
+
+| ⚪ Command | 🔵 Does |
+|---|---|
+| `?` | help |
+| `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
+| `new [projekt] <text>` | new thread, its reply comes back |
+| `<id> <text>` | the next message to that thread (a waiting question gets it as the answer) |
+| `s <id>` | that thread's last reply again |
+| `v [id]` | the rest of a long reply |
+
+Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus
+(`{"projects": {...}, "allow": [...]}` overrides the defaults in `mesh-t3.mts`). A reply is at most 3 messages
+of 140 B, the rest waits for `v`. A run longer than 20 s first sends `▶ beží`. The agent is asked to answer in 300
+characters. The gateway answers only radios whose full public key is in `allow` (the x270 radio); others are
+logged and dropped. MeshCore direct messages are end-to-end encrypted between the two keys.
+`journalctl --user -u mesh-t3` on asus shows every command and every dropped sender.
+
+## What it carries (measured 2026-12-11, radio to radio, 0 hops)
+
+- A 160 B message is delivered with its ack in about 0.98 s, a 40 B one in about 0.6 s: about 160 B/s in a burst.
+- The EU sub-band allows 10 % airtime, so sustained traffic is about 25–30 B/s. Each repeater hop adds about
+  a second and the chance of a lost message.
+- At asus (home) the radio heard 0 packets of the Slovak network in 30 minutes with the stock antenna: the two
+  radios hear each other (SNR 11.5 dB), nothing else does. T3 over the mesh away from home needs a repeater in
+  range of both, or an 868 MHz antenna outside a window or on the roof at asus (u.FL to SMA pigtail).

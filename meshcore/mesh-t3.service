@@ -1,0 +1,13 @@
+[Unit]
+Description=mesh-t3: T3 Code over the MeshCore radio (karchi-skills meshcore)
+After=t3code.service
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/node %h/.work/karchi-skills/meshcore/mesh-t3.mts
+# Unplugged radio: the service exits and comes back when it is plugged in again.
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
