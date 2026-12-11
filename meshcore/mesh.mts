@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { flash } from "./dfu.mts";
-import { MAX_TEXT, PUSH, Radio, chunks, findRadio, hex } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, chunks, findRadio, hex, lockRadio } from "./radio.mts";
 
 // The asus radio that runs mesh-t3 (2026-12-11).
 const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
@@ -44,6 +44,11 @@ const findContact = async (radio: Radio, who: string) => {
   if (hit.length !== 1) fail(hit.length ? `"${who}" matches ${hit.length} contacts` : `no contact "${who}" (mesh contacts; the other side runs mesh advert)`);
   return hit[0]!;
 };
+
+// Errors (no radio, radio in use, no reply) are one line, not a stack trace; MESH_DEBUG=1 shows the frames.
+const oneLine = (e: unknown) => fail(e instanceof Error ? e.message : String(e));
+process.on("uncaughtException", oneLine);
+process.on("unhandledRejection", oneLine);
 
 const seconds = (s: string | undefined, d: number) => (s ? Number(s) : d) * 1000;
 
@@ -148,6 +153,7 @@ switch (cmd) {
     }
     const unzip = (name: string) => execFileSync("unzip", ["-p", zip!, name], { maxBuffer: 4 << 20 });
     const dev = findRadio();
+    lockRadio(dev);
     flash(dev, unzip("firmware.bin"), unzip("firmware.dat"), args.includes("--touch"));
     console.log("flashed; mesh setup puts it on the Slovak network");
     break;
