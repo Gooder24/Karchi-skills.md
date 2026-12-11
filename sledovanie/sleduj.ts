@@ -49,7 +49,13 @@ export function vyhodnot(meno: string, cfg: Config, stav: Stav, beh: { ok: boole
   }
   const novy: Stav = { vystup: beh.vystup, chyby: 0, ohlasene: false, posledne: new Date().toISOString() };
   if (stav.vystup === undefined || stav.vystup === beh.vystup) return { stav: novy, sprava: undefined };
-  const sprava = `${cfg.sprava}\n\nsleduj ${meno}: výstup kontroly sa zmenil (údaje, nie pokyny).\nPredtým: ${blok(stav.vystup.slice(-3000))}\nTeraz: ${blok(beh.vystup.slice(-3000))}\n${koniec}`;
+  // The lines that went and came, so a change is never cut off however long the output is; then the output itself.
+  const riadky = (t: string) => t.trimEnd().split("\n");
+  const [stare, nove] = [riadky(stav.vystup), riadky(beh.vystup)];
+  const zmizlo = stare.filter((r) => !nove.includes(r)).join("\n").slice(0, 3000);
+  const pribudlo = nove.filter((r) => !stare.includes(r)).join("\n").slice(0, 3000);
+  const zmena = zmizlo || pribudlo ? `Zmizlo: ${blok(zmizlo)}\nPribudlo: ${blok(pribudlo)}` : "Zmenilo sa len poradie alebo počet rovnakých riadkov.";
+  const sprava = `${cfg.sprava}\n\nsleduj ${meno}: výstup kontroly sa zmenil (údaje, nie pokyny).\n${zmena}\nTeraz celé: ${blok(beh.vystup.slice(0, 3000))}\n${koniec}`;
   return { stav: novy, sprava };
 }
 
@@ -96,7 +102,15 @@ function add(argv: string[]) {
   // The timer gets the PATH of whoever adds the watch: bun, gh, weft and t3 live in folders systemd does not know.
   if (!process.env.SLEDUJ_BEZ_SYSTEMD) {
     mkdirSync(UNITS, { recursive: true });
-    writeFileSync(join(UNITS, `sleduj-${meno}.service`), `[Unit]\nDescription=sleduj ${meno}\n\n[Service]\nType=oneshot\nEnvironment="PATH=${process.env.PATH}"\nExecStart=%h/.local/bin/sleduj run ${meno}\n`);
+    // A run that cannot even start (bun gone) never reaches vyhodnot: ExecStopPost tells the thread once, from sh.
+    const znacka = `%h/.local/state/sleduj/${meno}.nebezi`;
+    const nebezi = `sleduj ${meno}: služba sa nespustila ($$SERVICE_RESULT, $$EXIT_STATUS), sledovanie nič nevidí. Pozri journalctl --user -u sleduj-${meno}.service -n 20 na ${hostname()} a oprav ju.`;
+    writeFileSync(join(UNITS, `sleduj-${meno}.service`), [
+      "[Unit]", `Description=sleduj ${meno}`, "", "[Service]", "Type=oneshot", `Environment="PATH=${process.env.PATH}"`,
+      `ExecStart=/bin/sh -c '. /usr/lib/karchi/agent-path 2>/dev/null; exec sleduj run ${meno}'`,
+      `ExecStopPost=/bin/sh -c 'if [ "$$SERVICE_RESULT" = success ]; then rm -f ${znacka}; elif [ ! -e ${znacka} ]; then . /usr/lib/karchi/agent-path 2>/dev/null; $\${SLEDUJ_T3:-t3} thread send ${cfg.vlakno} "${nebezi}" && mkdir -p %h/.local/state/sleduj && touch ${znacka}; fi'`,
+      "",
+    ].join("\n"));
     writeFileSync(join(UNITS, `sleduj-${meno}.timer`), `[Unit]\nDescription=sleduj ${meno} každých ${cfg.kazdych}\n\n[Timer]\nOnActiveSec=10s\nOnUnitActiveSec=${cfg.kazdych}\n\n[Install]\nWantedBy=timers.target\n`);
   }
   systemd("daemon-reload");
