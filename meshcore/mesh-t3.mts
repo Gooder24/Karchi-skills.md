@@ -83,13 +83,14 @@ console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.dev
 let sending = Promise.resolve();
 const sendQueued = (to: string, text: string) => {
   const job = sending.then(async () => {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // sendText already falls back to a flood once; a second round covers a flood that met a busy channel.
+    for (let attempt = 0; attempt < 2; attempt++) {
       const t0 = Date.now();
       const r = await radio.sendText(to, text, attempt).catch((e: Error) => (console.error(`send: ${e.message}`), null));
       console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
       if (r?.delivered) return true;
     }
-    console.error(`send to ${to} failed 3×: ${text.slice(0, 40)}`);
+    console.error(`send to ${to.slice(0, 12)} failed: ${text.slice(0, 40)}`);
     return false;
   });
   sending = job.then(() => undefined);
@@ -227,9 +228,11 @@ const drain = async () => {
         const text = (partial.get(m.from) ?? "") + m.text;
         partial.delete(m.from);
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
-        handle(m.from, text).catch((e: Error) => {
+        // Replies go to the full key, so a lost route can be forgotten and the reply flooded.
+        const sender = who[0]!.key;
+        handle(sender, text).catch((e: Error) => {
           console.error(`command failed: ${e.message}`);
-          return reply(m.from, `! ${e.message.slice(0, 140)}`);
+          return reply(sender, `! ${e.message.slice(0, 140)}`);
         });
       }
     }

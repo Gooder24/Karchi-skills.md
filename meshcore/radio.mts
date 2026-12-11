@@ -7,7 +7,7 @@ import { basename } from "node:path";
 import { ReadStream } from "node:tty";
 
 export const CMD = {
-  appStart: 1, sendText: 2, getContacts: 4, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
+  appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
   syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22,
 } as const;
 export const RESP = {
@@ -228,7 +228,22 @@ export class Radio {
   }
 
   // Sends a direct message and resolves when its delivery ack arrives (or false after the radio's own timeout).
-  async sendText(toKeyPrefix: string, text: string, attempt = 0) {
+  // Forget the stored route to a contact: the next message to it floods through every repeater and learns a new one.
+  resetPath(key: string) {
+    return this.request([CMD.resetPath, ...Buffer.from(key, "hex")], [RESP.ok]);
+  }
+
+  // Sends a direct message and resolves when its delivery ack arrives. The radio sends along the route it learned
+  // last; when that route is gone (one side moved, a repeater went down) and `toKey` is a full 64-hex key, it forgets
+  // the route and floods the message once through the whole mesh, which also learns the new route.
+  async sendText(toKey: string, text: string, attempt = 0) {
+    const r = await this.sendOnce(toKey, text, attempt);
+    if (r.delivered || r.flood || toKey.length !== 64) return r;
+    await this.resetPath(toKey);
+    return this.sendOnce(toKey, text, attempt + 1);
+  }
+
+  private async sendOnce(toKeyPrefix: string, text: string, attempt: number) {
     const body = utf8(text);
     if (body.length > MAX_TEXT) throw new Error(`message is ${body.length} B, at most ${MAX_TEXT}`);
     const s = await this.request(
