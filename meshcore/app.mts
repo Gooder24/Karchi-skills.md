@@ -163,9 +163,13 @@ export const app = async () => {
 
     const net = online === undefined ? "internet: ?" : online ? green("internet: áno") : red("internet: nie");
     const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: zatiaľ nič neposlané";
+    // The copy is as old as the last time the machines answered; a machine that did not answer the last time is named.
+    const when = (iso?: string) => iso ? new Date(iso).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "nikdy";
     const copies = Object.entries(mirror.machines);
-    const copy = copies.length
-      ? `kópia: ${copies.map(([m, c]) => `${m} ${c.at ? new Date(c.at).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}${c.error ? "!" : ""}`).join(" · ")}`
+    const newest = copies.map(([, c]) => c.ok ?? c.at ?? "").sort().at(-1);
+    const missed = copies.filter(([, c]) => c.error).map(([m, c]) => `${m} z ${when(c.ok ?? c.at)}`);
+    const copy = newest
+      ? `kópia vlákien z ${when(newest)}${missed.length ? `, bez ${missed.join(", ")}` : ""}`
       : "kópia vlákien: žiadna (pripoj internet, /sync)";
     out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${dim(copy)}`);
 
