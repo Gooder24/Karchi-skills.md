@@ -86,7 +86,8 @@ files it under the thread; the messages of one reply never mix with another's.
 
 Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus
 (`{"projects": {...}, "allow": [...]}` overrides the defaults in `mesh-t3.mts`). A reply is at most 3 messages
-of 140 B, the rest waits for `v`. A run longer than 20 s first sends `▶ beží`; the gateway waits until the thread
+of 140 B (every one but the first starts with », so `mesh app` never takes a reply whose end got lost for the start
+of the next one; it files such a reply marked „koniec sa stratil“), the rest waits for `v`. A run longer than 20 s first sends `▶ beží`; the gateway waits until the thread
 is at rest (a run that waited for background work goes on as the next run), at most 30 min, then says to ask
 `s <id>` later. The agent is asked to answer in 300 characters. The gateway answers only radios whose full public
 key is in `allow` (the x270 radio); others are logged and dropped. MeshCore direct messages are end-to-end

@@ -8,7 +8,7 @@ export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263
 // T3 reaches asus by ssh, so its ssh port says whether asus is in reach (MESH_AUTO_PROBE=host:port).
 export const PROBE = process.env.MESH_AUTO_PROBE ?? "100.110.180.15:22";
 
-// onText gets every piece of the gateway's replies as it comes: the pieces of one reply joined give its text, a
+// onText gets every piece of the gateway's replies as it comes (every piece of a reply but the first starts with »): the pieces of one reply joined give its text, a
 // status line ends with a line break, the reply's last piece with ■. send() sends one command and resolves to an
 // error message, or undefined once every part was delivered.
 export const openGateway = async (onText: (text: string, m: Message) => void, onError?: (e: Error) => void) => {

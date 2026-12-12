@@ -10,8 +10,9 @@
 //   v [id]                 the next part of a long reply
 // <id> is a thread's short id; a thread of another machine is <short id>@<machine> (dell, e540, x270): the gateway
 // runs `t3` there over ssh.
-// A reply is at most 3 messages; the last one ends with ■. A command longer than one message comes as parts,
-// every part but the last starting with ».
+// A reply is at most 3 messages; the last one ends with ■ and every one but the first starts with », so a reply whose
+// end got lost cannot be taken for the start of the next. A command longer than one message comes as parts, every
+// part but the last starting with ».
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -139,7 +140,7 @@ const reply = async (to: string, text: string, id?: string) => {
     save();
   }
   now[now.length - 1] += rest ? ` [+${parts.length - 3}, v ${id ?? ""}] ■` : " ■";
-  await sendQueued(to, ...now);
+  await sendQueued(to, ...now.map((p, i) => (i ? `»${p}` : p)));
 };
 
 const HELP =
