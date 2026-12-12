@@ -188,20 +188,31 @@ export const app = async () => {
     const msgH = bodyH - nodesH - 1;
     const out: string[] = [];
 
-    const net = online === undefined ? "internet: ?" : online ? green("internet: áno") : red("internet: nie");
-    const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: nič neposlané";
-    // The copy is as old as the last time the machines answered; a machine that did not answer the last time is named
-    // with the time of its copy. Short, so that it fits a 100-column window.
-    const when = (iso?: string) => {
-      if (!iso) return "nikdy";
-      const d = new Date(iso);
-      return d.toDateString() === new Date().toDateString() ? time(d.getTime()) : d.toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-    };
+    // The copy is as old as the last time the machines answered; the machines that did not answer the last time are
+    // named with the day of the oldest copy among them. In a narrow window (100 columns) the header drops its title and
+    // the radio's name.
+    const day = (d: Date) => `${d.getDate()}.${d.getMonth() + 1}.`;
+    const today = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+    const when = (iso: string) => (today(iso) ? time(Date.parse(iso)) : `${day(new Date(iso))} ${time(Date.parse(iso))}`);
     const copies = Object.entries(mirror.machines);
     const newest = copies.map(([, c]) => c.ok ?? c.at ?? "").sort().at(-1);
-    const missed = copies.filter(([, c]) => c.error).map(([m, c]) => `${m} z ${when(c.ok ?? c.at).replace(/^(\d+)\. (\d+)\..*/, "$1.$2.")}`);
-    const copy = newest ? `kópia ${when(newest)}${missed.length ? `, ${missed.join(", ")}` : ""}` : "kópia: žiadna (/sync)";
-    out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${missed.length ? yellow(copy) : dim(copy)}`);
+    const missed = copies.filter(([, c]) => c.error);
+    const oldest = missed.map(([, c]) => c.ok ?? c.at ?? "").sort()[0];
+    const since = oldest ? ` (z ${today(oldest) ? time(Date.parse(oldest)) : day(new Date(oldest))})` : " (nikdy)";
+    const copy = newest
+      ? `kópia ${when(newest)}${missed.length ? `, bez ${missed.map(([m]) => m).join(" ")}${since}` : ""}`
+      : "kópia: žiadna (/sync)";
+    const net = online === undefined ? "internet: ?" : online ? "internet: áno" : "internet: nie";
+    const gw = delivery ? `asus: ${delivery.ok ? "" : "ne"}doručené ${time(delivery.at)}` : "asus: nič neposlané";
+    const radioText = t3 ? `rádio ${t3.self.name}` : radioState;
+    const narrow = width(` T3 cez mesh  ${net} │ ${radioText} │ ${gw} │ ${copy}`) > W;
+    const paint = (s: string, ok: boolean | undefined) => (ok === undefined ? s : ok ? green(s) : red(s));
+    out.push([
+      `${narrow ? "" : `${inv(" T3 cez mesh ")} `}${paint(narrow ? net.replace("internet", "net") : net, online)}`,
+      t3 ? (narrow ? "rádio ✓" : radioText) : yellow(radioText),
+      paint(gw, delivery?.ok),
+      missed.length ? yellow(copy) : dim(copy),
+    ].join(" │ "));
 
     // Left: threads
     const list = threads();

@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
 import { GATEWAY_MACHINE, MACHINES, findThread, shortId as short6, t3bin } from "./zrkadlo.mts";
 
 const HOME = homedir();
@@ -129,8 +129,11 @@ const sendQueued = (to: string, ...texts: string[]) => {
 };
 
 // A reply: at most 3 messages, the rest waits for `v <id>`.
+// Every piece fits one message with what is added to it: » and the tail " [+N, v <id>] ■". ■ ends a reply, so one in
+// the text itself becomes ▪.
 const reply = async (to: string, text: string, id?: string) => {
-  const parts = chunks(text.trim() || "(prázdna odpoveď)", 140);
+  const room = MAX_TEXT - Buffer.byteLength(`» [+999, v ${id ?? ""}] ■`);
+  const parts = chunks(text.trim().replace(/■/g, "▪") || "(prázdna odpoveď)", room);
   const now = parts.slice(0, 3);
   const rest = parts.slice(3).join("");
   if (id) {
