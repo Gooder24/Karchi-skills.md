@@ -206,12 +206,25 @@ export const app = async () => {
 
   // Replies from asus
 
+  let routeRead = 0;
   const say = (text: string) => { systemLog.push({ text, at: Date.now() }); systemLog.splice(0, systemLog.length - 50); };
   const assemble = replies();
   const onText = (text: string, msg: Message) => {
-    // The gateway straight in range (a flood with no hops, or its learned route has none) is a node the radio reaches.
-    if (t3 && msg.snr !== null && (msg.pathLen === 0 || (msg.pathLen === 255 && t3.gateway.pathLen === 0)))
-      nodes.direct(t3.gateway.key, `asus ${t3.gateway.name}`, msg.snr);
+    // The gateway straight in range is a node the radio reaches: a flood with no hops (path length: hops in bits 0-5,
+    // hash size in bits 6-7), or a message along a learned route that has none. The route can be learned after the
+    // window opened (from the path asus sends back), so it is read again, at most once a minute.
+    const g = t3, snr = msg.snr;
+    if (g && snr !== null) {
+      const direct = () => nodes.direct(g.gateway.key, `asus ${g.gateway.name}`, snr);
+      if (msg.pathLen !== 255) { if ((msg.pathLen & 63) === 0) direct(); }
+      else if (Date.now() - routeRead > 60_000) {
+        routeRead = Date.now();
+        void g.radio.contacts().then((cs) => {
+          g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
+          if (g.gateway.pathLen === 0) { direct(); render(); }
+        }, () => {});
+      } else if (g.gateway.pathLen === 0) direct();
+    }
     const r = assemble(text);
     if (!r) return;
     const th = r.short ? findShort(r.short) ?? newStub(r.short) : undefined;
@@ -290,6 +303,7 @@ export const app = async () => {
         return;
       case "/ohlas": {
         if (!t3) { status = "rádio nie je pripojené"; break; }
+        try { lastAdvert = Math.max(lastAdvert, Number(readFileSync(advertFile, "utf8")) || 0); } catch { /* none yet */ } // another window
         if (Date.now() - lastAdvert < ADVERT_EVERY) { status = `ohlásenie ide celou sieťou, ďalšie o ${Math.ceil((lastAdvert + ADVERT_EVERY - Date.now()) / 60_000)} min`; break; }
         lastAdvert = Date.now();
         mkdirSync(dirname(advertFile), { recursive: true });
