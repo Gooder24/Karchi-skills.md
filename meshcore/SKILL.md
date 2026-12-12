@@ -21,7 +21,7 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 ## mesh
 
 `mesh` (every machine, node) talks to the radio on this machine's USB: `info`, `setup [name]`, `advert`,
-`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `app`, `sync`, `zrkadlo`, `auto`; `mesh` alone
+`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `app`, `sync`, `zrkadlo`, `najdi`, `auto`; `mesh` alone
 prints the usage. On asus stop
 `mesh-t3` first (`systemctl --user stop mesh-t3`, then `start`): only one program can hold the radio.
 
@@ -37,19 +37,24 @@ prints the usage. On asus stop
 `mesh chat` is the same typed line by line (`q` or Ctrl-D ends it), the radio held for the whole session.
 
 `mesh app` is the window for it (Karchi, 2026-12-12: "využiť state, v ktorom je aplikácia, a zobraziť to v termináli",
-"v jednej aplikácii aj na ktoré nodes dočiahne"). Left the threads of asus, right the selected thread's messages,
-below the nodes the radio hears:
+"v jednej aplikácii aj na ktoré nodes dočiahne", "všetky vlákna, nie iba z asusu"). Left the threads of asus, x270,
+dell and e540, right the selected thread's messages, below the nodes the radio hears:
 
-- The threads come from a copy on x270, `~/.local/state/mesh/zrkadlo.json`: every thread of every T3 project on asus
-  changed in the last 30 days (subagents left out), with its latest 12 messages (each cut at 6000 characters). It is
-  T3's own data, read on asus by `mesh zrkadlo` through the `t3` CLI (project roots from T3's database, read-only:
-  the CLI has no project list), fetched over ssh by `mesh sync`. `mesh auto` refreshes it every 3 minutes while asus
-  is in reach (a few seconds when something changed, one query when nothing did), so without internet the window shows
-  what T3 showed until then. The whole history and tool output stay on asus: at 25–30 B/s they would take hours.
-- A line typed goes over the radio to the selected thread (`<id> <text>` for the gateway, any project) and the reply
-  is added to it, marked „cez mesh“. `/new [projekt] <text>` starts a thread, `/s` asks for the selected thread's
+- The threads come from a copy on x270, `~/.local/state/mesh/zrkadlo.json`: every thread T3 shows in its sidebar on
+  each of the four machines changed in the last 30 days (no archived, subagent, delegated or side-chat threads), with
+  its latest 12 messages (each cut at 6000 characters). Each machine's `mesh zrkadlo` reads them from its own T3
+  database, read-only, in well under a second (the `t3` CLI only when that fails: on x270 the desktop T3 refuses a CLI
+  of another version while it runs). `mesh sync` fetches all four at once over ssh, x270's own directly; a machine
+  out of reach keeps its threads from the last copy and shows `!` after its time in the header. `mesh auto` refreshes
+  it every 3 minutes while asus is in reach, so without internet the window shows what T3 showed until then. The whole
+  history and tool output stay on their machine: at 25–30 B/s they would take hours.
+- A line typed goes over the radio to the selected thread (`<id> <text>` for the gateway, any project; a thread of
+  dell, e540 or x270 is `<id>@<stroj>`, the gateway runs `t3` there over ssh and finds the thread with that machine's
+  `mesh najdi`) and the reply is added to it, marked „cez mesh“. x270's own threads are only to read in the window:
+  without internet asus cannot reach x270 and their agents need the internet anyway. `/new [projekt] <text>` starts a thread, `/s` asks for the selected thread's
   last reply, `/v` for the rest of a long one, `/sync` refreshes the copy, `/q` quits. On the first entry („asus“) a
-  line goes to the gateway as typed (`ls weft`, `?`). ↑↓ thread, PgUp/PgDn messages, Tab project.
+  line goes to the gateway as typed (`ls weft`, `?`). ↑↓ thread, PgUp/PgDn messages, Tab goes through all machines,
+  each machine and each project. A thread of another machine than asus has its name before the title (`dell · …`).
 - Nodes: who sent each packet the radio caught (LOG_RX_DATA): the last repeater of a flood packet's path, or the
   sender of an advert heard straight. Names come from adverts, the radio's contacts and the map (map.meshcore.io,
   Slovakia's repeaters and rooms, refreshed weekly into `~/.cache/meshcore/uzly.json`); a 1-byte hash shared by
@@ -72,11 +77,11 @@ port simulates an outage, also for `mesh app`), `MESH_AUTO_RADIO=<file>` stands 
 | `?` | help |
 | `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
 | `new [projekt] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends) |
-| `<id> <text>` | the next message to that thread (a waiting question gets it as the answer); any thread on asus |
-| `s <id>` | that thread's last reply again |
+| `<id>[@stroj] <text>` | the next message to that thread (a waiting question gets it as the answer); any thread on asus, `@dell`, `@e540` or `@x270` for theirs |
+| `s <id>[@stroj]` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
 
-A reply about a thread starts with its id and state (`03598d ✓: …`, `+` for the rest of a long one), so `mesh app`
+A reply about a thread starts with its id and state (`03598d ✓: …`, `9f2c1a@dell ✓: …`, `+` for the rest of a long one), so `mesh app`
 files it under the thread; the messages of one reply never mix with another's.
 
 Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus

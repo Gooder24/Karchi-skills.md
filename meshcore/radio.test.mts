@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { replies } from "./app.mts";
 import { NodeLog, nameOf } from "./uzly.mts";
-import { shortId } from "./zrkadlo.mts";
+import { address, shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -98,7 +98,7 @@ test("a node is named by its advert, by the map from its path hash, and an echo 
 
 test("the gateway's reply pieces join until ■, a run status stands alone", () => {
   const r = replies();
-  assert.deepEqual(r("▶ 03598d beží\n"), { kind: "running", short: "03598d", raw: "▶ 03598d beží", body: "", status: "running" });
+  assert.deepEqual(r("▶ 03598d beží\n"), { kind: "running", short: "03598d", machine: "asus", raw: "▶ 03598d beží", body: "", status: "running" });
   assert.equal(r("03598d ✓: prvá časť\n"), undefined); // a piece of a reply may end with a line break too
   const done = r("druhá [+2, v 03598d] ■");
   assert.equal(done?.short, "03598d");
@@ -106,6 +106,16 @@ test("the gateway's reply pieces join until ■, a run status stands alone", () 
   assert.equal(done?.body, "prvá časť\ndruhá [+2, v 03598d]");
   assert.equal(r("? | ls [proj] ■")?.short, undefined);
   assert.equal(r("530c90 failed: boom ■")?.status, "failed");
+  // a thread of another machine
+  assert.equal(r("▶ 9f2c1a@dell beží\n")?.machine, "dell");
+  const dell = r("9f2c1a@dell ? čaká: otázka ■");
+  assert.deepEqual([dell?.short, dell?.machine, dell?.status, dell?.body], ["9f2c1a", "dell", "waiting-input", "otázka"]);
+});
+
+test("a thread of another machine than asus goes over the radio as <short id>@<machine>", () => {
+  assert.equal(address({ id: "530c904b-251f-449e-b4a1-000000000000" }), "530c90"); // a copy from before machines
+  assert.equal(address({ id: "530c904b-251f-449e-b4a1-000000000000", machine: "asus" }), "530c90");
+  assert.equal(address({ id: "mcp:launch:fa423c0a13f6", machine: "e540" }), "fa423c@e540");
 });
 
 test("every kind of T3 thread id gives a distinct 6-digit short id", () => {

@@ -1,5 +1,5 @@
 // mesh app: T3 over the mesh in one terminal window (the one mesh auto opens without internet). Left the threads of
-// asus from the mirror (zrkadlo.mts, copied while online), right the selected thread's messages, below the nodes the
+// asus, x270, dell and e540 from the mirror (zrkadlo.mts, copied while online), right the selected thread's messages, below the nodes the
 // radio hears. A line typed goes over the radio to the selected thread; the reply is added to it.
 import { emitKeypressEvents } from "node:readline";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
-import { MIRROR, addMessage, loadMirror, shortId, sync, type Mirror, type Thread } from "./zrkadlo.mts";
+import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Thread } from "./zrkadlo.mts";
 
 const SYSTEM = "asus"; // the first entry: replies that belong to no thread (ls, ?, errors)
 const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
@@ -72,20 +72,20 @@ const red = (s: string) => `${ESC}31m${s}${ESC}39m`;
 const yellow = (s: string) => `${ESC}33m${s}${ESC}39m`;
 
 // The gateway's replies, joined from their pieces: "▶ <id> beží" alone, else everything up to ■. A reply about a
-// thread starts with "<id> <mark>: ".
+// thread starts with "<id> <mark>: "; <id> is the short id, with @<machine> for a thread of another machine than asus.
 export const replies = () => {
   let piece = "";
   return (text: string) => {
-    const run = piece ? null : text.match(/^▶ ([0-9a-f]{6}) beží\n$/);
-    if (run) return { kind: "running" as const, short: run[1]!, raw: text.trim(), body: "", status: "running" };
+    const run = piece ? null : text.match(/^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/);
+    if (run) return { kind: "running" as const, short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" };
     piece += text;
     if (!piece.trimEnd().endsWith("■")) return undefined;
     const raw = piece.trimEnd().replace(/\s*■$/, "");
     piece = "";
-    const m = raw.match(/^([0-9a-f]{6}) ([^:\n]{1,40}): ([\s\S]*)$/);
-    if (!m) return { kind: "reply" as const, short: undefined, raw, body: raw, status: undefined };
-    const status = statusOf[m[2]!] ?? (/^[a-z]+$/.test(m[2]!) ? m[2]! : undefined);
-    return { kind: "reply" as const, short: m[1]!, raw, body: m[3]!, status };
+    const m = raw.match(/^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/);
+    if (!m) return { kind: "reply" as const, short: undefined, machine: undefined, raw, body: raw, status: undefined };
+    const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
+    return { kind: "reply" as const, short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status };
   };
 };
 
@@ -100,11 +100,12 @@ export const app = async () => {
   };
   reload();
 
-  let projectFilter = -1; // -1: all projects
+  const here = thisMachine();
+  let filterAt = 0; // filters()[0]: every thread
   let selected = SYSTEM;
   let scroll = 0; // message lines scrolled up from the bottom
   let input = "";
-  let status = "↑↓ vlákno · PgUp/PgDn správy · Tab projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q";
+  let status = "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q";
   let online: boolean | undefined;
   let t3: Gateway | undefined;
   let radioState = "hľadám rádio…";
@@ -118,13 +119,29 @@ export const app = async () => {
   let directory = loadDirectory();
   const nodes = new NodeLog(() => [...contactsKnown, ...directory], () => t3?.self.key);
 
+  // Tab goes through: every thread, each machine, each project (of a machine) that has threads in the copy.
+  type Filter = { name: string; machine?: string; project?: string };
+  const filters = (): Filter[] => {
+    const all = Object.values(mirror.threads);
+    const machines = [...new Set(all.map(machineOf))];
+    const projects = [...new Set(all.filter((t) => t.project).map((t) => `${machineOf(t)}\0${t.project}`))].sort();
+    return [
+      { name: "všetky stroje" },
+      ...machines.map((machine) => ({ name: machine, machine })),
+      ...projects.map((k) => { const [machine, project] = k.split("\0") as [string, string]; return { name: `${project} · ${machine}`, machine, project }; }),
+    ];
+  };
+  const filter = () => filters()[filterAt] ?? { name: "všetky stroje" };
   const threads = () => {
-    const all = Object.values(mirror.threads).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-    const p = mirror.projects[projectFilter]?.title;
-    return projectFilter < 0 ? all : all.filter((t) => t.project === p);
+    const f = filter();
+    return Object.values(mirror.threads)
+      .filter((t) => (!f.machine || machineOf(t) === f.machine) && (!f.project || t.project === f.project))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   };
   const shortOf = shortId;
-  const findShort = (short: string) => Object.values(mirror.threads).find((t) => shortOf(t.id) === short);
+  const tag = (t: Thread) => (machineOf(t) === GATEWAY_MACHINE ? "" : `${machineOf(t)} · `);
+  const findShort = (short: string, machine: string) =>
+    Object.values(mirror.threads).find((t) => shortOf(t.id) === short && machineOf(t) === machine);
 
   // Drawing
 
@@ -146,13 +163,16 @@ export const app = async () => {
 
     const net = online === undefined ? "internet: ?" : online ? green("internet: áno") : red("internet: nie");
     const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: zatiaľ nič neposlané";
-    const copy = mirror.at ? `kópia vlákien z ${new Date(mirror.at).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}` : "kópia vlákien: žiadna (pripoj internet, /sync)";
+    const copies = Object.entries(mirror.machines);
+    const copy = copies.length
+      ? `kópia: ${copies.map(([m, c]) => `${m} ${c.at ? new Date(c.at).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}${c.error ? "!" : ""}`).join(" · ")}`
+      : "kópia vlákien: žiadna (pripoj internet, /sync)";
     out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${dim(copy)}`);
 
     // Left: threads
     const list = threads();
-    const entries = [{ id: SYSTEM, line: `${systemLog.length ? "•" : " "} asus: odpovede bez vlákna` }, ...list.map((t) => ({ id: t.id, line: `${mark(t)} ${t.title || shortOf(t.id)}`, t }))];
-    const filterName = projectFilter < 0 ? "všetky projekty" : mirror.projects[projectFilter]?.title ?? "";
+    const entries = [{ id: SYSTEM, line: `${systemLog.length ? "•" : " "} asus: odpovede bez vlákna` }, ...list.map((t) => ({ id: t.id, line: `${mark(t)} ${tag(t)}${t.title || shortOf(t.id)}`, t }))];
+    const filterName = filter().name;
     const left: string[] = [bold(fit(`Vlákna · ${filterName} (${list.length})`, listW))];
     let at = Math.max(0, entries.findIndex((e) => e.id === selected));
     const rows = bodyH - 1;
@@ -171,7 +191,7 @@ export const app = async () => {
       right.push(bold(fit("asus cez rádio: ls, ?, chyby · píš príkazy priamo (ls weft, ?)", rightW)));
       for (const m of systemLog) lines.push(dim(time(m.at)), ...wrap(m.text, rightW), "");
     } else if (t) {
-      right.push(bold(fit(`${t.title} · ${t.project || "?"} · ${shortOf(t.id)} · ${t.status}`, rightW)));
+      right.push(bold(fit(`${t.title} · ${machineOf(t)} · ${t.project || "?"} · ${address(t)} · ${t.status}`, rightW)));
       for (const m of t.messages) {
         const who = m.role === "user" ? cyan("Ty") : green("T3");
         lines.push(`${who}${m.via ? dim(` · cez mesh ${m.at ? time(Date.parse(m.at)) : ""}`) : ""}`, ...wrap(m.text, rightW), "");
@@ -197,7 +217,8 @@ export const app = async () => {
       out.push(`${l}${ESC}${listW + 1}G${dim("│")}${ESC}K${right[i] ?? ""}`);
     }
     out.push(dim(fit(status, W)));
-    const prompt = selected === SYSTEM ? "asus> " : `${shortOf(selected)}> `;
+    const sel = mirror.threads[selected];
+    const prompt = !sel ? "asus> " : `${address(sel)}> `;
     let shownInput = input;
     while (width(prompt + shownInput) >= W) shownInput = shownInput.slice(1);
     out.push(`${prompt}${shownInput}`);
@@ -239,7 +260,7 @@ export const app = async () => {
     }
     const r = assemble(text);
     if (!r) return;
-    const th = r.short ? findShort(r.short) ?? newStub(r.short) : undefined;
+    const th = r.short && r.machine ? findShort(r.short, r.machine) ?? (r.machine === GATEWAY_MACHINE ? newStub(r.short) : undefined) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -298,6 +319,14 @@ export const app = async () => {
     return !err;
   };
 
+  // A thread of this very machine: the gateway reaches it only over the internet, which is down when the radio is
+  // needed, and its agent needs the internet anyway.
+  const local = (t: Thread) => {
+    if (machineOf(t) !== here || here === GATEWAY_MACHINE) return false;
+    status = `vlákno je na tomto počítači (${here}); bez internetu jeho agent nebeží, napíš mu v T3`;
+    return true;
+  };
+
   const submit = async (line: string) => {
     const [word = ""] = line.split(/\s+/);
     const arg = line.slice(word.length).trim();
@@ -311,7 +340,8 @@ export const app = async () => {
       }
       case "/s": case "/v":
         if (!sel) { status = "vyber vlákno (↑↓)"; render(); return; }
-        await send(`${word.slice(1)} ${shortOf(sel.id)}`);
+        if (local(sel)) break;
+        await send(`${word.slice(1)} ${address(sel)}`);
         return;
       case "/ohlas": {
         if (!t3) { status = "rádio nie je pripojené"; break; }
@@ -325,18 +355,20 @@ export const app = async () => {
         break;
       }
       case "/sync":
-        status = "sťahujem vlákna z asusu…";
+        status = "sťahujem vlákna zo strojov…";
         render();
         try {
           const r = await sync();
           reload();
-          status = `kópia vlákien obnovená: ${r.changed} zmenených, spolu ${r.total}`;
+          const missed = Object.entries(r.machines).filter(([, c]) => c.error).map(([m]) => m);
+          status = `kópia vlákien obnovená: ${r.changed} zmenených, spolu ${r.total}${missed.length ? `; nedostupné: ${missed.join(", ")}` : ""}`;
         } catch (e) { status = `kópia vlákien: ${e instanceof Error ? e.message : String(e)}`; }
         break;
       default:
         if (word.startsWith("/")) { status = `neznámy príkaz ${word}`; break; }
         if (!sel) { await send(line); return; } // asus entry: a gateway command as typed
-        if (await send(`${shortOf(sel.id)} ${line}`)) mirror = addMessage(sel.id, { role: "user", text: line, via: "mesh" });
+        if (local(sel)) break;
+        if (await send(`${address(sel)} ${line}`)) mirror = addMessage(sel.id, { role: "user", text: line, via: "mesh" });
         return;
     }
     render();
@@ -365,7 +397,7 @@ export const app = async () => {
     else if (key.name === "pageup") scroll += page;
     else if (key.name === "pagedown") scroll = Math.max(0, scroll - page);
     else if (key.name === "tab") {
-      projectFilter = projectFilter + 1 >= mirror.projects.length ? -1 : projectFilter + 1;
+      filterAt = filterAt + 1 >= filters().length ? 0 : filterAt + 1;
       selected = SYSTEM;
       scroll = 0;
     } else if (key.name === "return" || key.name === "enter") {
@@ -394,7 +426,8 @@ export const app = async () => {
   const probe = async () => {
     online = await reachable();
     render();
-    if (online && !syncing && (!mirror.at || Date.now() - Date.parse(mirror.at) > 10 * 60_000)) {
+    const tried = Object.values(mirror.machines).map((c) => Date.parse(c.tried ?? c.at ?? "") || 0);
+    if (online && !syncing && (!tried.length || Date.now() - Math.min(...tried) > 10 * 60_000)) {
       syncing = true;
       try { await sync(); reload(); render(); } catch { /* mesh auto or /sync tries again */ } finally { syncing = false; }
     }

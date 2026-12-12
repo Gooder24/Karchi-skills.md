@@ -8,6 +8,8 @@
 //   <id> <text>            the next message to a thread; its reply comes back
 //   s <id>                 the thread's last reply again
 //   v [id]                 the next part of a long reply
+// <id> is a thread's short id; a thread of another machine is <short id>@<machine> (dell, e540, x270): the gateway
+// runs `t3` there over ssh.
 // A reply is at most 3 messages; the last one ends with ■. A command longer than one message comes as parts,
 // every part but the last starting with ».
 import { spawn } from "node:child_process";
@@ -15,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
-import { listThreads as listProject, shortId as short6, t3Projects } from "./zrkadlo.mts";
+import { GATEWAY_MACHINE, MACHINES, findThread, shortId as short6, t3bin } from "./zrkadlo.mts";
 
 const HOME = homedir();
 const configPath = join(HOME, ".config/mesh-t3/config.json");
@@ -41,19 +43,32 @@ const save = () => {
   writeFileSync(statePath, JSON.stringify(state));
 };
 
-// Short ids: the first 6 hex digits of the thread's uuid.
-const shortId = (threadId: string) => {
-  const s = short6(threadId);
+// The address the radio carries: the short id, with @<machine> for a thread of another machine than asus.
+const shortId = (threadId: string, machine = GATEWAY_MACHINE) => {
+  const s = machine === GATEWAY_MACHINE ? short6(threadId) : `${short6(threadId)}@${machine}`;
   state.ids[s] = threadId;
   return s;
+};
+const parseAddress = (addr: string) => {
+  const m = addr.match(/^([0-9a-f]{6})(?:@([a-z0-9]+))?$/);
+  if (!m || (m[2] && !MACHINES.includes(m[2]))) return undefined;
+  return { short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE };
 };
 
 const PROMPT_SUFFIX =
   "\n\n(Správa prišla cez LoRa rádio MeshCore, odpoveď sa číta po ~150 B správach. Odpovedz čo najstručnejšie, ideálne do 300 znakov, bez markdownu a tabuliek.)";
 
-const run = (args: string[], input?: string) =>
+// `t3` here, or on another machine over ssh (stdin goes along). The other machine's own `mesh` stands in for
+// what this one reads from its database.
+const shq = (a: string) => `'${a.replace(/'/g, `'\\''`)}'`;
+const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3" | "mesh" = "t3") =>
   new Promise<{ code: number; out: string; err: string }>((resolve) => {
-    const p = spawn("t3", args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    const remote = cmd === "mesh" ? "$HOME/.local/bin/mesh" : `"$T"`;
+    const p = machine === GATEWAY_MACHINE
+      ? spawn(t3bin(), args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })
+      : spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine,
+        `T=$HOME/.local/bin/t3; [ -x "$T" ] || T=$HOME/.t3/bin/t3; ${remote} ${args.map(shq).join(" ")}`],
+      { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     let out = "", err = "";
     p.stdout!.on("data", (d: Buffer) => (out += d));
     p.stderr!.on("data", (d: Buffer) => (err += d));
@@ -68,21 +83,18 @@ const listThreads = async (alias: string) => {
   return JSON.parse(r.out) as ThreadRow[];
 };
 
-// A short id from `ls`, or from mesh app, which knows every project's threads from its copy: first the aliases' projects,
-// then every T3 project on asus.
-const resolveId = async (short: string) => {
-  if (state.ids[short]) return state.ids[short];
-  const match = (rows: { threadId: string }[]) => rows.find((t) => short6(t.threadId) === short.slice(0, 6))?.threadId;
-  for (const alias of Object.keys(config.projects)) {
-    const hit = match(await listThreads(alias).catch(() => []));
-    if (hit) return hit;
-  }
-  for (const p of await t3Projects()) {
-    const hit = match(await listProject(p.path).catch(() => []));
-    if (hit) return hit;
-  }
-  return undefined;
+// A thread from its address (from `ls`, or from mesh app, which knows every machine's threads from its copy):
+// asus's from its T3 database, another machine's by asking it.
+const resolveId = async (addr: string) => {
+  const a = parseAddress(addr);
+  if (!a) return undefined;
+  const id = state.ids[addr] ?? (a.machine === GATEWAY_MACHINE
+    ? await findThread(a.short)
+    : (await run(["najdi", a.short], undefined, a.machine, "mesh")).out.trim() || undefined);
+  return id ? { id, machine: a.machine } : undefined;
 };
+const t3Error = (r: { code: number; err: string }, machine: string) =>
+  `! ${machine === GATEWAY_MACHINE ? "" : `${machine}: `}${(r.err.trim().split("\n").at(-1) || `t3 exit ${r.code}`).slice(0, 130)}`;
 
 const mark = (t: ThreadRow) =>
   t.waitingForInput ? "?" : t.status === "running" || t.status === "waiting" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
@@ -131,7 +143,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] text | <id> text | s <id> | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -153,13 +165,14 @@ const handle = async (from: string, text: string) => {
   }
 
   if (lw === "s") {
-    const full = restWords[0] && (await resolveId(restWords[0]));
-    if (!full) return reply(from, "neznáme vlákno");
-    const r = await run(["thread", "show", full, "--messages", "6", "--json"]);
+    const found = restWords[0] ? await resolveId(restWords[0]) : undefined;
+    if (!found) return reply(from, "neznáme vlákno");
+    const r = await run(["thread", "show", found.id, "--messages", "6", "--json"], undefined, found.machine);
+    if (r.code !== 0) return reply(from, t3Error(r, found.machine));
     const shown = JSON.parse(r.out || "{}") as { messages?: { role: string; text: string }[]; thread?: { status: string; waitingForInput: boolean | null } };
     const last = shown.messages?.filter((m) => m.role === "assistant").at(-1)?.text ?? "(bez odpovede)";
     const t = shown.thread;
-    const id = shortId(full);
+    const id = shortId(found.id, found.machine);
     return reply(from, `${id} ${t?.waitingForInput ? "? čaká" : t?.status === "completed" ? "✓" : t?.status ?? "?"}: ${last}`, id);
   }
 
@@ -171,19 +184,20 @@ const handle = async (from: string, text: string) => {
     const r = await run(["thread", "start", projectPath(alias), "-", "--title", body.slice(0, 60), "--json"], body + PROMPT_SUFFIX);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
-    if (!started.threadId || !started.runId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
+    if (!started.threadId || !started.runId) return reply(from, t3Error(r, GATEWAY_MACHINE));
     const id = shortId(started.threadId);
     save();
-    return answer(from, id, started.threadId, started.runId);
+    return answer(from, id, started.threadId, started.runId, GATEWAY_MACHINE);
   }
-  const full = await resolveId(word);
-  if (!full || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
-  const id = shortId(full);
-  const r = await run(["thread", "send", full, "-", "--json"], rest + PROMPT_SUFFIX);
+  const found = parseAddress(word) ? await resolveId(word) : undefined;
+  if (!found || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
+  const id = shortId(found.id, found.machine);
+  save();
+  const r = await run(["thread", "send", found.id, "-", "--json"], rest + PROMPT_SUFFIX, found.machine);
   let sent: { runId?: string } = {};
   try { sent = JSON.parse(r.out); } catch { /* error text in stderr */ }
-  if (!sent.runId) return reply(from, `! ${(r.err.trim() || `t3 exit ${r.code}`).slice(0, 140)}`);
-  return answer(from, id, full, sent.runId);
+  if (!sent.runId) return reply(from, t3Error(r, found.machine));
+  return answer(from, id, found.id, sent.runId, found.machine);
 };
 
 // "waiting" is a thread whose run waits for its own background work, not for Karchi; it goes on by itself.
@@ -197,12 +211,12 @@ type Shown = {
 
 // Waits for the run to end (or to ask a question) and sends its reply. A run longer than 20 s first gets a short
 // "it is running", so the sender knows the message arrived.
-const answer = async (to: string, id: string, threadId: string, runId: string) => {
+const answer = async (to: string, id: string, threadId: string, runId: string, machine: string) => {
   const t0 = Date.now();
   let told = false;
   for (;;) {
-    await new Promise((r) => setTimeout(r, 3000));
-    const r = await run(["thread", "show", threadId, "--messages", "6", "--json"]);
+    await new Promise((r) => setTimeout(r, machine === GATEWAY_MACHINE ? 3000 : 6000)); // over ssh: a login each time
+    const r = await run(["thread", "show", threadId, "--messages", "6", "--json"], undefined, machine);
     let shown: Shown = {};
     try { shown = JSON.parse(r.out); } catch { continue; }
     const t = shown.thread;

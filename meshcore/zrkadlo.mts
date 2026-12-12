@@ -1,23 +1,35 @@
-// The mirror (zrkadlo): a copy of asus's T3 threads on x270, so `mesh app` shows them without internet.
-// asus: `mesh zrkadlo [--since <iso>]` prints the threads changed since then, read through the `t3` CLI.
-// x270: `mesh sync` (and mesh auto every few minutes while asus is in reach) fetches that over ssh and merges it into
+// The mirror (zrkadlo): a copy of the T3 threads of every machine on x270, so `mesh app` shows them without internet.
+// Every machine: `mesh zrkadlo [--since <iso>]` prints its threads changed since then, read from its own T3 database
+// (read-only; the `t3` CLI when the database cannot be read). x270: `mesh sync` (and mesh auto every few minutes while
+// online) fetches that from each machine over ssh, its own threads directly, and merges it into
 // ~/.local/state/mesh/zrkadlo.json; `mesh app` reads it and adds what comes over the radio.
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
 const HOME = homedir();
 export const MIRROR = join(HOME, ".local/state/mesh/zrkadlo.json");
-const ASUS = process.env.MESH_ASUS ?? "asus";
+const DB = join(HOME, ".t3/userdata/statev2.sqlite");
+
+// Karchi's machines with T3, by their ssh alias; the gateway (mesh-t3) runs on asus.
+export const MACHINES = ["asus", "x270", "dell", "e540"];
+export const GATEWAY_MACHINE = "asus";
+const HOSTS: Record<string, string> = { "asus-vivobook-x1504v": "asus", karchi: "x270", "dell-latitude-e5440": "dell", "thinkpad-e540": "e540" };
+export const thisMachine = () => HOSTS[hostname()] ?? hostname();
 
 // The short id the radio carries: the first 6 hex digits of the id's last part. T3 ids come as <uuid>, mcp:<uuid>,
 // mcp:launch:<64 hex> and thread:project:<project>:<uuid>; a thread known only from the radio is mesh:<short id>.
+// A thread of another machine than asus goes as <short id>@<machine>.
 export const shortId = (id: string) => id.slice(id.lastIndexOf(":") + 1).slice(0, 6);
+export const machineOf = (t: { machine?: string }) => t.machine ?? GATEWAY_MACHINE;
+export const address = (t: { id: string; machine?: string }) =>
+  machineOf(t) === GATEWAY_MACHINE ? shortId(t.id) : `${shortId(t.id)}@${machineOf(t)}`;
 
 export type Msg = { role: string; text: string; via?: "mesh"; at?: string };
 export type Thread = {
   id: string;
+  machine?: string; // missing in copies from before 2026-12-12: asus
   project: string;
   title: string;
   status: string;
@@ -26,28 +38,29 @@ export type Thread = {
   updatedAt: string;
   messages: Msg[];
 };
-export type Mirror = { at?: string; projects: { title: string; path: string }[]; threads: Record<string, Thread> };
-type Snapshot = { at: string; projects: { title: string; path: string }[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
+type Project = { title: string; path: string };
+export type Copy = { at?: string; error?: string; tried?: string };
+export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
+type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
 
 const run = (cmd: string, args: string[], timeoutMs = 60_000) =>
   new Promise<string>((resolve, reject) => {
     execFile(cmd, args, { maxBuffer: 256 << 20, timeout: timeoutMs }, (e, out, err) =>
       e ? reject(new Error(`${cmd} ${args[0]}: ${String(err).trim() || e.message}`)) : resolve(out));
   });
+const sql = async <T,>(query: string) => JSON.parse((await run("sqlite3", ["-json", `file:${DB}?mode=ro`, query])) || "[]") as T[];
+const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-// asus: T3's projects. The `t3` CLI lists threads only per project and has no project list, so the project roots
-// come from T3's own database, opened read-only (`fallback` when that fails, e.g. after T3 renames its tables).
+// The `t3` CLI: on PATH on asus, in ~/.local/bin on dell and e540, in ~/.t3/bin on x270.
+export const t3bin = () => process.env.PATH?.split(":").some((d) => existsSync(join(d, "t3"))) ? "t3" : [join(HOME, ".local/bin/t3"), join(HOME, ".t3/bin/t3")].find(existsSync) ?? "t3";
+
+// T3's projects. The `t3` CLI has no project list, so the project roots come from T3's own database, opened
+// read-only (`fallback` when that fails, e.g. after T3 renames its tables).
 export const t3Projects = async (fallback: Record<string, string> = {}) => {
-  for (const name of ["statev2.sqlite", "state.sqlite"]) {
-    const db = join(HOME, ".t3/userdata", name);
-    if (!existsSync(db)) continue;
-    try {
-      const out = await run("sqlite3", ["-json", `file:${db}?mode=ro`,
-        "select title, workspace_root as path from projection_projects where deleted_at is null order by updated_at desc"]);
-      const rows = JSON.parse(out || "[]") as { title: string; path: string }[];
-      if (rows.length) return rows.filter((r) => existsSync(r.path));
-    } catch { /* next */ }
-  }
+  try {
+    const rows = await sql<Project>("select title, workspace_root as path from projection_projects where deleted_at is null order by updated_at desc");
+    if (rows.length) return rows.filter((r) => existsSync(r.path));
+  } catch { /* below */ }
   return Object.entries(fallback).map(([title, path]) => ({ title, path: path.replace(/^~/, HOME) }));
 };
 
@@ -63,54 +76,106 @@ const pool = async <T, R>(items: T[], n: number, fn: (t: T) => Promise<R>) => {
 
 type Row = { threadId: string; title: string; status: string; waitingForInput: boolean; settled?: boolean; updatedAt: string; parentThreadId?: string | null };
 export const listThreads = async (path: string) =>
-  (JSON.parse(await run("t3", ["thread", "list", "--project", path, "--json"])) as Row[]).filter((r) => !r.parentThreadId);
+  (JSON.parse(await run(t3bin(), ["thread", "list", "--project", path, "--json"])) as Row[]).filter((r) => !r.parentThreadId);
 
-const MAX_TEXT = 6000; // one message in the mirror; the rest is on asus
+const MAX_TEXT = 6000; // one message in the mirror; the rest is on its machine
 const MESSAGES = 12; // the latest messages of each thread
-const FIRST_DAYS = 30; // the first copy takes threads changed in this many days
+const FIRST_DAYS = 30; // the copy holds the threads changed in this many days
 
-// asus: the threads changed since `since` (all of the last FIRST_DAYS days without it) and the ids of all threads,
-// so the copy drops the ones archived or deleted since.
-// Has any thread changed since then? One read-only query instead of a `t3` process per project (each costs about
-// a second of CPU); undefined when the database cannot say.
-const changedSince = async (since: string) => {
-  try {
-    const db = join(HOME, ".t3/userdata/statev2.sqlite");
-    const out = await run("sqlite3", [`file:${db}?mode=ro`,
-      `select count(*) from orchestration_v2_projection_threads where updated_at > '${since.replace(/'/g, "")}'`]);
-    return Number(out.trim()) > 0;
-  } catch { return undefined; }
+// The threads T3 shows in its sidebar: not archived or deleted, not a subagent, side chat, workflow step, delegated
+// child or a thread handed off to another machine (T3's own rule for its message search), and no child threads.
+const VISIBLE = `t.deleted_at is null and t.archived_at is null and json_valid(t.payload_json)
+  and json_extract(t.payload_json, '$.lineage.parentThreadId') is null
+  and json_extract(t.payload_json, '$.lineage.relationshipToParent') is not 'subagent'
+  and json_extract(t.payload_json, '$.lineage.sideChat') is not 1
+  and json_extract(t.payload_json, '$.lineage.workflowStep') is not 1
+  and json_type(t.payload_json, '$.delegatedFrom') is not 'object'
+  and json_extract(t.payload_json, '$.handoff.state') is not 'departed'`;
+
+// Straight from T3's database: one query of milliseconds instead of a `t3` process per project and thread (the first
+// copy of asus took 57 s that way), and it works where the CLI cannot (x270's desktop T3 refuses a CLI of another
+// version while it runs).
+const fromDatabase = async (from: string, keepFrom: string) => {
+  const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number }>(`
+    select t.thread_id id, coalesce(p.title, '') project, t.title, t.updated_at updatedAt,
+      (select r.status from orchestration_v2_projection_runs r where r.thread_id = t.thread_id order by r.ordinal desc limit 1) status,
+      exists(select 1 from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) waiting,
+      json_extract(t.payload_json, '$.settledOverride') is 'settled' settled
+    from orchestration_v2_projection_threads t left join projection_projects p on p.project_id = t.project_id
+    where ${VISIBLE} and t.updated_at > ${q(keepFrom)}`);
+  const changed = rows.filter((r) => r.updatedAt > from);
+  const messages = changed.length ? await sql<{ thread: string; role: string; text: string }>(`
+    select thread, role, text from (
+      select m.thread_id thread, m.role, substr(json_extract(m.payload_json, '$.text'), 1, ${MAX_TEXT + 1}) text, m.created_at,
+        row_number() over (partition by m.thread_id order by m.created_at desc) n
+      from orchestration_v2_projection_messages m
+      where m.thread_id in (${changed.map((r) => q(r.id)).join(",")}) and m.role in ('user', 'assistant')
+        and json_extract(m.payload_json, '$.text') is not null and json_extract(m.payload_json, '$.text') != '')
+    where n <= ${MESSAGES} order by created_at`) : [];
+  const threads = changed.map((r): Thread => ({
+    id: r.id, project: r.project, title: r.title, status: r.status ?? "idle", waiting: !!r.waiting, settled: !!r.settled, updatedAt: r.updatedAt,
+    messages: messages.filter((m) => m.thread === r.id).map((m) => ({ role: m.role, text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text })),
+  }));
+  return { ids: rows.map((r) => r.id), threads };
 };
 
-export const snapshot = async (since?: string): Promise<Snapshot> => {
-  if (since && (await changedSince(since)) === false) return { at: since, projects: [], ids: [], threads: [], unchanged: true };
-  const at = new Date().toISOString();
-  const from = since ?? new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString();
-  const projects = await t3Projects();
+// Through the `t3` CLI, when the database cannot be read (T3 changed its tables).
+const fromCli = async (projects: Project[], from: string, keepFrom: string) => {
   const lists = await pool(projects, 4, (p) => listThreads(p.path).catch(() => [] as Row[]));
   const rows = lists.flatMap((l, i) => l.map((r) => ({ ...r, project: projects[i]!.title })));
-  const changed = rows.filter((r) => r.updatedAt > from);
-  const threads = await pool(changed, 4, async (r): Promise<Thread> => {
+  const threads = await pool(rows.filter((r) => r.updatedAt > from), 4, async (r): Promise<Thread> => {
     let messages: Msg[] = [];
     try {
-      const shown = JSON.parse(await run("t3", ["thread", "show", r.threadId, "--messages", String(MESSAGES), "--json"])) as { messages?: Msg[] };
-      messages = (shown.messages ?? []).map((m) => ({
-        role: m.role,
-        text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text,
-      }));
+      const shown = JSON.parse(await run(t3bin(), ["thread", "show", r.threadId, "--messages", String(MESSAGES), "--json"])) as { messages?: Msg[] };
+      messages = (shown.messages ?? []).map((m) => ({ role: m.role, text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text }));
     } catch { /* the thread went away meanwhile */ }
     return {
       id: r.threadId, project: r.project, title: r.title, status: r.status, waiting: r.waitingForInput,
       settled: r.settled ?? false, updatedAt: r.updatedAt, messages,
     };
   });
-  return { at, projects, ids: rows.filter((r) => r.updatedAt > new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString()).map((r) => r.threadId), threads };
+  return { ids: rows.filter((r) => r.updatedAt > keepFrom).map((r) => r.threadId), threads };
+};
+
+// This machine's threads changed since `since` (all of the last FIRST_DAYS days without it) and the ids of all its
+// threads in those days, so the copy drops the ones archived or deleted since.
+export const snapshot = async (since?: string): Promise<Snapshot> => {
+  const at = new Date().toISOString();
+  const keepFrom = new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString();
+  const from = since ?? keepFrom;
+  try {
+    // Has any thread changed since then? Nothing to send when not.
+    if (since && !(await sql<{ n: number }>(`select count(*) n from orchestration_v2_projection_threads where updated_at > ${q(since)}`))[0]?.n)
+      return { at: since, projects: [], ids: [], threads: [], unchanged: true };
+    const projects = await t3Projects();
+    return { at, projects, ...(await fromDatabase(from, keepFrom)) };
+  } catch {
+    const projects = await t3Projects();
+    return { at, projects, ...(await fromCli(projects, from, keepFrom)) };
+  }
+};
+
+// The full id of a thread of this machine from its short id (the gateway asks other machines with `mesh najdi`).
+export const findThread = async (short: string) => {
+  try {
+    const rows = await sql<{ id: string }>(`select thread_id id from orchestration_v2_projection_threads where deleted_at is null and thread_id like ${q(`%${short.replace(/[^0-9a-f]/g, "")}%`)} order by updated_at desc`);
+    return rows.find((r) => shortId(r.id) === short)?.id;
+  } catch {
+    for (const p of await t3Projects()) {
+      const hit = (await listThreads(p.path).catch(() => [])).find((t) => shortId(t.threadId) === short);
+      if (hit) return hit.threadId;
+    }
+    return undefined;
+  }
 };
 
 // x270
 
 export const loadMirror = (): Mirror => {
-  try { return JSON.parse(readFileSync(MIRROR, "utf8")) as Mirror; } catch { return { projects: [], threads: {} }; }
+  let m: Partial<Mirror> = {};
+  try { m = JSON.parse(readFileSync(MIRROR, "utf8")) as Partial<Mirror>; } catch { /* none yet */ }
+  // A copy from before 2026-12-12 held asus alone.
+  return { machines: m.machines ?? (m.at ? { [GATEWAY_MACHINE]: { at: m.at } } : {}), threads: m.threads ?? {} };
 };
 
 export const saveMirror = (m: Mirror) => {
@@ -119,7 +184,7 @@ export const saveMirror = (m: Mirror) => {
   renameSync(`${MIRROR}.tmp`, MIRROR); // mesh app and mesh auto both write it: never half a file
 };
 
-// What came over the radio, kept until the next copy from asus (which has it too).
+// What came over the radio, kept until the next copy from its machine (which has it too).
 export const addMessage = (threadId: string, msg: Msg, stub?: Partial<Thread>) => {
   const m = loadMirror();
   const t = (m.threads[threadId] ??= {
@@ -133,31 +198,49 @@ export const addMessage = (threadId: string, msg: Msg, stub?: Partial<Thread>) =
   return m;
 };
 
-// Fetches the changes from asus over ssh and merges them. Threads that came only over the radio (`mesh:<short id>`)
-// give way to the real ones.
-export const sync = async () => {
-  const before = loadMirror();
-  const since = before.at && Object.keys(before.threads).length ? before.at : undefined;
+// One machine's changes: its own directly, another's over ssh.
+const fetchSnapshot = async (machine: string, since?: string): Promise<Snapshot> => {
+  if (machine === thisMachine()) return snapshot(since);
   const out = await new Promise<string>((resolve, reject) => {
-    const p = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", ASUS,
+    const p = spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine,
       `$HOME/.local/bin/mesh zrkadlo${since ? ` --since ${since}` : ""}`], { stdio: ["ignore", "pipe", "pipe"] });
     let o = "", e = "";
     p.stdout.on("data", (d: Buffer) => (o += d));
     p.stderr.on("data", (d: Buffer) => (e += d));
     const timer = setTimeout(() => p.kill(), 10 * 60_000);
-    p.on("close", (code) => { clearTimeout(timer); code === 0 ? resolve(o) : reject(new Error(e.trim() || `ssh exit ${code}`)); });
+    p.on("close", (code) => { clearTimeout(timer); code === 0 ? resolve(o) : reject(new Error(e.trim().split("\n").at(-1) || `ssh exit ${code}`)); });
   });
-  const snap = JSON.parse(out) as Snapshot;
+  return JSON.parse(out) as Snapshot;
+};
+
+// Fetches the changes of every machine at once and merges them. A machine out of reach keeps its threads from the
+// last copy. Threads that came only over the radio (`mesh:<short id>`, started on asus) give way to the real ones.
+export const sync = async () => {
+  const before = loadMirror();
+  const results = await Promise.allSettled(MACHINES.map((machine) => {
+    const since = before.machines[machine]?.at;
+    const has = Object.values(before.threads).some((t) => machineOf(t) === machine && !t.id.startsWith("mesh:"));
+    return fetchSnapshot(machine, has ? since : undefined);
+  }));
   const m = loadMirror(); // again: mesh app may have added a message meanwhile
-  if (!snap.unchanged) {
+  let changed = 0, dirty = false;
+  const now = new Date().toISOString();
+  results.forEach((r, i) => {
+    const machine = MACHINES[i]!;
+    const copy = (m.machines[machine] ??= {});
+    copy.tried = now;
+    dirty = true;
+    if (r.status === "rejected") { copy.error = r.reason instanceof Error ? r.reason.message : String(r.reason); return; }
+    delete copy.error;
+    const snap = r.value;
+    if (snap.unchanged) return;
     const keep = new Set(snap.ids);
-    for (const id of Object.keys(m.threads)) if (!id.startsWith("mesh:") && !keep.has(id)) delete m.threads[id];
-    for (const t of snap.threads) m.threads[t.id] = t;
-    m.at = snap.at;
-    m.projects = snap.projects;
-  }
-  const stubs = Object.keys(m.threads).filter((id) => id.startsWith("mesh:"));
-  for (const id of Object.keys(m.threads)) if (!id.startsWith("mesh:")) delete m.threads[`mesh:${shortId(id)}`];
-  if (!snap.unchanged || stubs.some((id) => !m.threads[id])) saveMirror(m);
-  return { changed: snap.threads.length, total: Object.keys(m.threads).length };
+    for (const [id, t] of Object.entries(m.threads)) if (machineOf(t) === machine && !id.startsWith("mesh:") && !keep.has(id)) delete m.threads[id];
+    for (const t of snap.threads) m.threads[t.id] = { ...t, machine };
+    copy.at = snap.at;
+    changed += snap.threads.length;
+  });
+  for (const t of Object.values(m.threads)) if (!t.id.startsWith("mesh:") && machineOf(t) === GATEWAY_MACHINE) delete m.threads[`mesh:${shortId(t.id)}`];
+  if (dirty) saveMirror(m);
+  return { changed, total: Object.keys(m.threads).length, machines: m.machines };
 };
