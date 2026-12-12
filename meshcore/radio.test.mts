@@ -1,6 +1,6 @@
 // node --test meshcore/radio.test.mts
 import assert from "node:assert/strict";
-import { replies } from "./app.mts";
+import { LOST_END, replies } from "./app.mts";
 import { NodeLog, nameOf } from "./uzly.mts";
 import { address, shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
@@ -98,18 +98,32 @@ test("a node is named by its advert, by the map from its path hash, and an echo 
 
 test("the gateway's reply pieces join until ■, a run status stands alone", () => {
   const r = replies();
-  assert.deepEqual(r("▶ 03598d beží\n"), { kind: "running", short: "03598d", machine: "asus", raw: "▶ 03598d beží", body: "", status: "running" });
-  assert.equal(r("03598d ✓: prvá časť\n"), undefined); // a piece of a reply may end with a line break too
-  const done = r("druhá [+2, v 03598d] ■");
+  const one = (text: string, now?: number) => { const out = r(text, now); assert.ok(out.length <= 1, JSON.stringify(out)); return out[0]; };
+  assert.deepEqual(one("▶ 03598d beží\n"), { kind: "running", short: "03598d", machine: "asus", raw: "▶ 03598d beží", body: "", status: "running" });
+  assert.equal(one("03598d ✓: prvá časť\n"), undefined); // a piece of a reply may end with a line break too
+  const done = one("druhá [+2, v 03598d] ■");
   assert.equal(done?.short, "03598d");
   assert.equal(done?.status, "completed");
   assert.equal(done?.body, "prvá časť\ndruhá [+2, v 03598d]");
-  assert.equal(r("? | ls [proj] ■")?.short, undefined);
-  assert.equal(r("530c90 failed: boom ■")?.status, "failed");
+  assert.equal(one("? | ls [proj] ■")?.short, undefined);
+  assert.equal(one("530c90 failed: boom ■")?.status, "failed");
   // a thread of another machine
-  assert.equal(r("▶ 9f2c1a@dell beží\n")?.machine, "dell");
-  const dell = r("9f2c1a@dell ? čaká: otázka ■");
+  assert.equal(one("▶ 9f2c1a@dell beží\n")?.machine, "dell");
+  const dell = one("9f2c1a@dell ? čaká: otázka ■");
   assert.deepEqual([dell?.short, dell?.machine, dell?.status, dell?.body], ["9f2c1a", "dell", "waiting-input", "otázka"]);
+});
+
+test("a reply whose last piece got lost does not swallow the next one", () => {
+  const r = replies();
+  assert.deepEqual(r("67bf6f@dell ✓: začiatok, "), []);
+  const [lost, next] = r("d3b9d0@e540 ✓: celá odpoveď ■");
+  assert.deepEqual([lost?.short, lost?.machine, lost?.status, lost?.body], ["67bf6f", "dell", undefined, `začiatok,${LOST_END}`]);
+  assert.deepEqual([next?.short, next?.machine, next?.body], ["d3b9d0", "e540", "celá odpoveď"]);
+  // a run status in between, and a long silence
+  r("530c90 ✓: a", 0);
+  assert.deepEqual(r("▶ 530c90 beží\n", 1000).map((x) => x.kind), ["reply", "running"]);
+  r("530c90 ✓: a", 0);
+  assert.deepEqual(r("? | ls ■", 10 * 60_000).map((x) => x.body), [`a${LOST_END}`, "? | ls"]);
 });
 
 test("a thread of another machine than asus goes over the radio as <short id>@<machine>", () => {

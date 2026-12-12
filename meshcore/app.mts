@@ -73,19 +73,35 @@ const yellow = (s: string) => `${ESC}33m${s}${ESC}39m`;
 
 // The gateway's replies, joined from their pieces: "▶ <id> beží" alone, else everything up to ■. A reply about a
 // thread starts with "<id> <mark>: "; <id> is the short id, with @<machine> for a thread of another machine than asus.
+// A reply whose last piece got lost ends when the next reply starts (or after GAP of silence): it is given as it is,
+// marked, so the next reply is not glued to it and filed under the wrong thread.
+const HEAD = /^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/;
+const RUN = /^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/;
+const GAP = 3 * 60_000; // the pieces of one reply go one right after another
+export const LOST_END = " … (koniec sa stratil: /s)";
+type Reply = { kind: "running" | "reply"; short?: string; machine?: string; raw: string; body: string; status?: string };
 export const replies = () => {
-  let piece = "";
-  return (text: string) => {
-    const run = piece ? null : text.match(/^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/);
-    if (run) return { kind: "running" as const, short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" };
+  let piece = "", last = 0;
+  const done = (raw: string): Reply => {
+    const m = raw.match(HEAD);
+    if (!m) return { kind: "reply", raw, body: raw };
+    const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
+    return { kind: "reply", short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status };
+  };
+  return (text: string, now = Date.now()): Reply[] => {
+    const out: Reply[] = [];
+    if (piece && (RUN.test(text) || HEAD.test(text) || now - last > GAP)) {
+      out.push({ ...done(piece.trimEnd() + LOST_END), status: undefined });
+      piece = "";
+    }
+    last = now;
+    const run = piece ? null : text.match(RUN);
+    if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" }];
     piece += text;
-    if (!piece.trimEnd().endsWith("■")) return undefined;
+    if (!piece.trimEnd().endsWith("■")) return out;
     const raw = piece.trimEnd().replace(/\s*■$/, "");
     piece = "";
-    const m = raw.match(/^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/);
-    if (!m) return { kind: "reply" as const, short: undefined, machine: undefined, raw, body: raw, status: undefined };
-    const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
-    return { kind: "reply" as const, short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status };
+    return [...out, done(raw)];
   };
 };
 
@@ -162,16 +178,19 @@ export const app = async () => {
     const out: string[] = [];
 
     const net = online === undefined ? "internet: ?" : online ? green("internet: áno") : red("internet: nie");
-    const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: zatiaľ nič neposlané";
-    // The copy is as old as the last time the machines answered; a machine that did not answer the last time is named.
-    const when = (iso?: string) => iso ? new Date(iso).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "nikdy";
+    const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: nič neposlané";
+    // The copy is as old as the last time the machines answered; a machine that did not answer the last time is named
+    // with the time of its copy. Short, so that it fits a 100-column window.
+    const when = (iso?: string) => {
+      if (!iso) return "nikdy";
+      const d = new Date(iso);
+      return d.toDateString() === new Date().toDateString() ? time(d.getTime()) : d.toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+    };
     const copies = Object.entries(mirror.machines);
     const newest = copies.map(([, c]) => c.ok ?? c.at ?? "").sort().at(-1);
     const missed = copies.filter(([, c]) => c.error).map(([m, c]) => `${m} z ${when(c.ok ?? c.at)}`);
-    const copy = newest
-      ? `kópia vlákien z ${when(newest)}${missed.length ? `, bez ${missed.join(", ")}` : ""}`
-      : "kópia vlákien: žiadna (pripoj internet, /sync)";
-    out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${dim(copy)}`);
+    const copy = newest ? `kópia ${when(newest)}${missed.length ? `, ${missed.join(", ")}` : ""}` : "kópia: žiadna (/sync)";
+    out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${missed.length ? yellow(copy) : dim(copy)}`);
 
     // Left: threads
     const list = threads();
@@ -262,8 +281,10 @@ export const app = async () => {
       if (msg.pathLen !== 255) { if ((msg.pathLen & 63) === 0) direct(); }
       else readRoute(direct);
     }
-    const r = assemble(text);
-    if (!r) return;
+    for (const r of assemble(text)) onReply(r);
+    render();
+  };
+  const onReply = (r: ReturnType<ReturnType<typeof replies>>[number]) => {
     const th = r.short && r.machine ? findShort(r.short, r.machine) ?? (r.machine === GATEWAY_MACHINE ? newStub(r.short) : undefined) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
@@ -275,7 +296,6 @@ export const app = async () => {
       say(r.raw);
       status = r.raw.split("\n")[0]!.slice(0, 200);
     }
-    render();
   };
   // A reply about a thread not in the copy: the one `new` just started.
   const newStub = (short: string) => {

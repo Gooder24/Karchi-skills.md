@@ -40,8 +40,9 @@ export type Thread = {
 };
 type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
-// tried: the last try; error: why the last try failed.
-export type Copy = { at?: string; ok?: string; error?: string; tried?: string };
+// tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
+export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
+const COPY = 2; // 2: the sidebar's threads from T3's database (1 came through the CLI, with delegated threads and without some others)
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
 
@@ -219,10 +220,11 @@ const fetchSnapshot = async (machine: string, since?: string): Promise<Snapshot>
 // last copy. Threads that came only over the radio (`mesh:<short id>`, started on asus) give way to the real ones.
 export const sync = async () => {
   const before = loadMirror();
+  // Only changes when this machine's copy is whole: of this kind and its threads still there.
   const results = await Promise.allSettled(MACHINES.map((machine) => {
-    const since = before.machines[machine]?.at;
+    const c = before.machines[machine];
     const has = Object.values(before.threads).some((t) => machineOf(t) === machine && !t.id.startsWith("mesh:"));
-    return fetchSnapshot(machine, has ? since : undefined);
+    return fetchSnapshot(machine, has && c?.v === COPY ? c.at : undefined);
   }));
   const m = loadMirror(); // again: mesh app may have added a message meanwhile
   let changed = 0, dirty = false;
@@ -241,9 +243,13 @@ export const sync = async () => {
     for (const [id, t] of Object.entries(m.threads)) if (machineOf(t) === machine && !id.startsWith("mesh:") && !keep.has(id)) delete m.threads[id];
     for (const t of snap.threads) m.threads[t.id] = { ...t, machine };
     copy.at = snap.at;
+    copy.v = COPY;
     changed += snap.threads.length;
   });
   for (const t of Object.values(m.threads)) if (!t.id.startsWith("mesh:") && machineOf(t) === GATEWAY_MACHINE) delete m.threads[`mesh:${shortId(t.id)}`];
+  // A machine with no changes sends nothing, so the copy itself lets go of what is older than FIRST_DAYS.
+  const keepFrom = new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString();
+  for (const [id, t] of Object.entries(m.threads)) if (t.updatedAt <= keepFrom) delete m.threads[id];
   if (dirty) saveMirror(m);
   return { changed, total: Object.keys(m.threads).length, machines: m.machines };
 };
