@@ -267,7 +267,8 @@ export const app = async () => {
     let shownInput = input;
     while (width(prompt + shownInput) >= W) shownInput = shownInput.slice(1);
     out.push(`${prompt}${shownInput}`);
-    process.stdout.write(`${ESC}H${out.map((l) => `${l}${ESC}K`).join("\r\n")}${ESC}J`);
+    // Each line is cleared before it is written: a clear after a line as wide as the window would erase its last column.
+    process.stdout.write(`${ESC}H${out.map((l) => `${ESC}2K${l}`).join("\r\n")}${ESC}J`);
   };
 
   // Replies from asus
