@@ -190,7 +190,7 @@ export const app = async () => {
 
     // The copy is as old as the last time the machines answered; the machines that did not answer the last time are
     // named with the day of the oldest copy among them. In a narrow window (100 columns) the header drops its title and
-    // the radio's name.
+    // the radio's name or error (a line as wide as the window loses its last column).
     const day = (d: Date) => `${d.getDate()}.${d.getMonth() + 1}.`;
     const today = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
     const when = (iso: string) => (today(iso) ? time(Date.parse(iso)) : `${day(new Date(iso))} ${time(Date.parse(iso))}`);
@@ -205,11 +205,11 @@ export const app = async () => {
     const net = online === undefined ? "internet: ?" : online ? "internet: áno" : "internet: nie";
     const gw = delivery ? `asus: ${delivery.ok ? "" : "ne"}doručené ${time(delivery.at)}` : "asus: nič neposlané";
     const radioText = t3 ? `rádio ${t3.self.name}` : radioState;
-    const narrow = width(` T3 cez mesh  ${net} │ ${radioText} │ ${gw} │ ${copy}`) > W;
+    const narrow = width(` T3 cez mesh  ${net} │ ${radioText} │ ${gw} │ ${copy}`) >= W;
     const paint = (s: string, ok: boolean | undefined) => (ok === undefined ? s : ok ? green(s) : red(s));
     out.push([
       `${narrow ? "" : `${inv(" T3 cez mesh ")} `}${paint(narrow ? net.replace("internet", "net") : net, online)}`,
-      t3 ? (narrow ? "rádio ✓" : radioText) : yellow(radioText),
+      t3 ? (narrow ? "rádio ✓" : radioText) : yellow(narrow ? "rádio ✗" : radioText),
       paint(gw, delivery?.ok),
       missed.length ? yellow(copy) : dim(copy),
     ].join(" │ "));

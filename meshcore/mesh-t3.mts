@@ -132,7 +132,7 @@ const sendQueued = (to: string, ...texts: string[]) => {
 // Every piece fits one message with what is added to it: » and the tail " [+N, v <id>] ■". ■ ends a reply, so one in
 // the text itself becomes ▪.
 const reply = async (to: string, text: string, id?: string) => {
-  const room = MAX_TEXT - Buffer.byteLength(`» [+999, v ${id ?? ""}] ■`);
+  const room = MAX_TEXT - Buffer.byteLength(`» [+99999, v ${id ?? ""}] ■`); // up to 13 MB of text
   const parts = chunks(text.trim().replace(/■/g, "▪") || "(prázdna odpoveď)", room);
   const now = parts.slice(0, 3);
   const rest = parts.slice(3).join("");
