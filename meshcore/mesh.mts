@@ -69,7 +69,8 @@ const seconds = (s: string | undefined, d: number) => (s ? Number(s) : d) * 1000
 const chat = async () => {
   const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: "t3> " });
   let lineOpen = false; // a reply piece ended inside a line, so the prompt is not drawn under it yet
-  const print = (text: string) => {
+  const print = (piece: string) => {
+    const text = piece.replace(/^»/, ""); // » starts the next piece of the same reply
     process.stdout.write(lineOpen ? text : `\r\x1b[K${text}`);
     lineOpen = !(text.endsWith("\n") || text.endsWith("■"));
     if (!lineOpen) {
@@ -297,7 +298,7 @@ switch (cmd) {
     let finish = (_ok: boolean) => {};
     const done = new Promise<boolean>((resolve) => (finish = resolve));
     const t3 = await openGateway((text) => {
-      process.stdout.write(text);
+      process.stdout.write(text.replace(/^»/, ""));
       if (text.endsWith("■")) { process.stdout.write("\n"); finish(true); }
     });
     const err = await t3.send(command);

@@ -1,6 +1,6 @@
 // node --test meshcore/radio.test.mts
 import assert from "node:assert/strict";
-import { LOST_END, replies } from "./app.mts";
+import { LOST_END, LOST_START, replies } from "./app.mts";
 import { NodeLog, nameOf } from "./uzly.mts";
 import { address, shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
@@ -101,7 +101,7 @@ test("the gateway's reply pieces join until ■, a run status stands alone", () 
   const one = (text: string, now?: number) => { const out = r(text, now); assert.ok(out.length <= 1, JSON.stringify(out)); return out[0]; };
   assert.deepEqual(one("▶ 03598d beží\n"), { kind: "running", short: "03598d", machine: "asus", raw: "▶ 03598d beží", body: "", status: "running" });
   assert.equal(one("03598d ✓: prvá časť\n"), undefined); // a piece of a reply may end with a line break too
-  const done = one("druhá [+2, v 03598d] ■");
+  const done = one("»druhá [+2, v 03598d] ■");
   assert.equal(done?.short, "03598d");
   assert.equal(done?.status, "completed");
   assert.equal(done?.body, "prvá časť\ndruhá [+2, v 03598d]");
@@ -116,14 +116,23 @@ test("the gateway's reply pieces join until ■, a run status stands alone", () 
 test("a reply whose last piece got lost does not swallow the next one", () => {
   const r = replies();
   assert.deepEqual(r("67bf6f@dell ✓: začiatok, "), []);
+  // a continuation may begin with what looks like another reply's start: » says it belongs here
+  assert.deepEqual(r("»d3b9d0@e540 ✓: citovaný riadok, "), []);
   const [lost, next] = r("d3b9d0@e540 ✓: celá odpoveď ■");
-  assert.deepEqual([lost?.short, lost?.machine, lost?.status, lost?.body], ["67bf6f", "dell", undefined, `začiatok,${LOST_END}`]);
+  assert.deepEqual([lost?.short, lost?.machine, lost?.status, lost?.body], ["67bf6f", "dell", undefined, `začiatok, d3b9d0@e540 ✓: citovaný riadok,${LOST_END}`]);
   assert.deepEqual([next?.short, next?.machine, next?.body], ["d3b9d0", "e540", "celá odpoveď"]);
-  // a run status in between, and a long silence
+  // a reply without a thread, a run status
+  r("530c90 ✓: a");
+  assert.deepEqual(r("nič ďalšie ■").map((x) => [x.short, x.body]), [["530c90", `a${LOST_END}`], [undefined, "nič ďalšie"]]);
+  r("530c90 ✓: a");
+  assert.deepEqual(r("▶ 530c90 beží\n").map((x) => x.kind), ["reply", "running"]);
+  // a continuation whose start got lost has no thread
+  assert.deepEqual(r("»koniec ■").map((x) => [x.short, x.body]), [[undefined, `${LOST_START}koniec`]]);
+  // silence: flush gives the unfinished reply after GAP, not before
   r("530c90 ✓: a", 0);
-  assert.deepEqual(r("▶ 530c90 beží\n", 1000).map((x) => x.kind), ["reply", "running"]);
-  r("530c90 ✓: a", 0);
-  assert.deepEqual(r("? | ls ■", 10 * 60_000).map((x) => x.body), [`a${LOST_END}`, "? | ls"]);
+  assert.deepEqual(r.flush(60_000), []);
+  assert.deepEqual(r.flush(4 * 60_000).map((x) => x.body), [`a${LOST_END}`]);
+  assert.deepEqual(r.flush(10 * 60_000), []);
 });
 
 test("a thread of another machine than asus goes over the radio as <short id>@<machine>", () => {

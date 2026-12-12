@@ -73,12 +73,14 @@ const yellow = (s: string) => `${ESC}33m${s}${ESC}39m`;
 
 // The gateway's replies, joined from their pieces: "▶ <id> beží" alone, else everything up to ■. A reply about a
 // thread starts with "<id> <mark>: "; <id> is the short id, with @<machine> for a thread of another machine than asus.
-// A reply whose last piece got lost ends when the next reply starts (or after GAP of silence): it is given as it is,
-// marked, so the next reply is not glued to it and filed under the wrong thread.
+// Every piece but a reply's first starts with », so a piece without it starts a new reply: a reply whose last piece got
+// lost ends there (or after GAP of silence, `flush`) and is given as it is, marked, so the next reply is not glued to
+// it and filed under the wrong thread. A continuation whose start got lost is given without a thread.
 const HEAD = /^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/;
 const RUN = /^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/;
 const GAP = 3 * 60_000; // the pieces of one reply go one right after another
 export const LOST_END = " … (koniec sa stratil: /s)";
+export const LOST_START = "(začiatok sa stratil) … ";
 type Reply = { kind: "running" | "reply"; short?: string; machine?: string; raw: string; body: string; status?: string };
 export const replies = () => {
   let piece = "", last = 0;
@@ -88,21 +90,30 @@ export const replies = () => {
     const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
     return { kind: "reply", short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status };
   };
-  return (text: string, now = Date.now()): Reply[] => {
-    const out: Reply[] = [];
-    if (piece && (RUN.test(text) || HEAD.test(text) || now - last > GAP)) {
-      out.push({ ...done(piece.trimEnd() + LOST_END), status: undefined });
-      piece = "";
-    }
+  const lost = (): Reply[] => {
+    if (!piece) return [];
+    const r = { ...done(piece.trimEnd() + LOST_END), status: undefined };
+    piece = "";
+    return [r];
+  };
+  const add = (text: string, now = Date.now()): Reply[] => {
     last = now;
-    const run = piece ? null : text.match(RUN);
-    if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" }];
-    piece += text;
+    let out: Reply[] = [];
+    if (text.startsWith("»")) piece = piece ? piece + text.slice(1) : LOST_START + text.slice(1);
+    else {
+      out = lost();
+      const run = text.match(RUN);
+      if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" }];
+      piece = text;
+    }
     if (!piece.trimEnd().endsWith("■")) return out;
     const raw = piece.trimEnd().replace(/\s*■$/, "");
     piece = "";
     return [...out, done(raw)];
   };
+  // Called now and then: a reply that has waited GAP for its next piece will not get it.
+  const flush = (now = Date.now()) => (piece && now - last > GAP ? lost() : []);
+  return Object.assign(add, { flush });
 };
 
 export const app = async () => {
@@ -188,7 +199,7 @@ export const app = async () => {
     };
     const copies = Object.entries(mirror.machines);
     const newest = copies.map(([, c]) => c.ok ?? c.at ?? "").sort().at(-1);
-    const missed = copies.filter(([, c]) => c.error).map(([m, c]) => `${m} z ${when(c.ok ?? c.at)}`);
+    const missed = copies.filter(([, c]) => c.error).map(([m, c]) => `${m} z ${when(c.ok ?? c.at).replace(/^(\d+)\. (\d+)\..*/, "$1.$2.")}`);
     const copy = newest ? `kópia ${when(newest)}${missed.length ? `, ${missed.join(", ")}` : ""}` : "kópia: žiadna (/sync)";
     out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${missed.length ? yellow(copy) : dim(copy)}`);
 
@@ -460,5 +471,5 @@ export const app = async () => {
   void probe();
   setInterval(() => void probe(), 20_000);
   setInterval(() => { const before = mirrorTime; reload(); if (mirrorTime !== before) render(); }, 5000);
-  setInterval(render, 30_000); // "pred N min"
+  setInterval(() => { for (const r of assemble.flush()) onReply(r); render(); }, 30_000); // "pred N min", a lost end
 };
