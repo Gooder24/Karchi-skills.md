@@ -206,7 +206,25 @@ export const app = async () => {
 
   // Replies from asus
 
+  // One read at a time; a message that comes during a read gets a read of its own after it, since the route may
+  // have changed meanwhile.
   let readingRoute = false;
+  let readAgain: (() => void) | undefined;
+  const readRoute = (direct: () => void): void => {
+    const g = t3;
+    if (!g) return;
+    if (readingRoute) { readAgain = direct; return; }
+    readingRoute = true;
+    void g.radio.contacts().then((cs) => {
+      g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
+      if (g.gateway.pathLen === 0) { direct(); render(); }
+    }, () => {}).finally(() => {
+      readingRoute = false;
+      const next = readAgain;
+      readAgain = undefined;
+      if (next) readRoute(next);
+    });
+  };
   const say = (text: string) => { systemLog.push({ text, at: Date.now() }); systemLog.splice(0, systemLog.length - 50); };
   const assemble = replies();
   const onText = (text: string, msg: Message) => {
@@ -217,13 +235,7 @@ export const app = async () => {
     if (g && snr !== null) {
       const direct = () => nodes.direct(g.gateway.key, `asus ${g.gateway.name}`, snr);
       if (msg.pathLen !== 255) { if ((msg.pathLen & 63) === 0) direct(); }
-      else if (!readingRoute) {
-        readingRoute = true;
-        void g.radio.contacts().then((cs) => {
-          g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
-          if (g.gateway.pathLen === 0) { direct(); render(); }
-        }, () => {}).finally(() => { readingRoute = false; });
-      }
+      else readRoute(direct);
     }
     const r = assemble(text);
     if (!r) return;
