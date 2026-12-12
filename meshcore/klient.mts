@@ -1,0 +1,59 @@
+// The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
+// in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
+import { connect } from "node:net";
+import { MAX_TEXT, PUSH, Radio, chunks, type Message } from "./radio.mts";
+
+// The asus radio that runs mesh-t3 (2026-12-11).
+export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
+// T3 reaches asus by ssh, so its ssh port says whether asus is in reach (MESH_AUTO_PROBE=host:port).
+export const PROBE = process.env.MESH_AUTO_PROBE ?? "100.110.180.15:22";
+
+// onText gets every piece of the gateway's replies as it comes: the pieces of one reply joined give its text, a
+// status line ends with a line break, the reply's last piece with ■. send() sends one command and resolves to an
+// error message, or undefined once every part was delivered.
+export const openGateway = async (onText: (text: string, m: Message) => void, onError?: (e: Error) => void) => {
+  const radio = await Radio.open();
+  let gw, self;
+  try {
+    self = await radio.start();
+    gw = (await radio.contacts()).find((c) => c.key === GATEWAY);
+    if (!gw) throw new Error("this radio does not know the asus gateway (mesh contacts; asus runs mesh advert)");
+    await radio.drain(); // older messages are not answers to this session's commands
+  } catch (e) {
+    radio.close(); // frees the radio's lock, so the next try can take it
+    throw e;
+  }
+  let showing = Promise.resolve();
+  const show = () => (showing = showing.then(async () => {
+    for (const m of await radio.drain()) if (gw.key.startsWith(m.from)) onText(m.text, m);
+  }).catch((e: Error) => onError?.(e))); // a radio that went away is also reported by onClose
+  // The reply can start before the radio confirms the command's delivery, so listen before sending.
+  radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
+  let sending = Promise.resolve<string | undefined>(undefined);
+  const send = (command: string) => (sending = sending.then(async () => {
+    try {
+      // One message carries 160 B; a longer command goes as parts, all but the last starting with ».
+      const parts = chunks(command, MAX_TEXT - 2);
+      for (const [i, p] of parts.entries()) {
+        const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
+        if (!r.delivered) return `part ${i + 1}/${parts.length} not delivered to ${gw.name}`;
+      }
+      void show();
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }));
+  return { radio, send, self, gateway: gw };
+};
+export type Gateway = Awaited<ReturnType<typeof openGateway>>;
+
+export const reachable = (target = PROBE) =>
+  new Promise<boolean>((resolve) => {
+    const i = target.lastIndexOf(":");
+    const s = connect({ host: target.slice(0, i), port: Number(target.slice(i + 1)), timeout: 3000 });
+    const end = (ok: boolean) => { s.destroy(); resolve(ok); };
+    s.once("connect", () => end(true));
+    s.once("timeout", () => end(false));
+    s.once("error", () => end(false));
+  });

@@ -1,5 +1,8 @@
 // node --test meshcore/radio.test.mts
 import assert from "node:assert/strict";
+import { replies } from "./app.mts";
+import { NodeLog, nameOf } from "./uzly.mts";
+import { shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -65,4 +68,50 @@ test("a flood packet passed on by repeaters counts its hops, whatever the hash s
   assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x10, 7, 7, 7, 7, 0x01, 5, 9])), 1); // transport flood
   assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x11, 0x00, 9])), 0); // straight from a radio in range
   assert.equal(relayHops(Uint8Array.from([0x88, 40, 200, 0x12, 0x03, 1, 2, 3, 9])), 0); // direct: the path is the way ahead
+});
+
+// An advert's payload: public key 32, timestamp 4, signature 64, flags (type in bits 0-3, 0x80 a name follows), name.
+const advert = (key: string, name: string, hops: string[]) => {
+  const payload = [...Buffer.from(key, "hex"), 0, 0, 0, 0, ...new Array(64).fill(0), 0x82, ...Buffer.from(name)];
+  return Uint8Array.from([0x88, 20, -90 & 0xff, 0x11, hops.length | (1 << 6), ...hops.flatMap((h) => [...Buffer.from(h, "hex")]), ...payload]);
+};
+const K = (b: string) => b.repeat(32);
+
+test("a node is named by its advert, by the map from its path hash, and an echo of our advert marks who heard us", () => {
+  const known = [{ key: `ccdd${"0".repeat(60)}`, name: "SK-ZA-Vlky", type: 2 }];
+  const log = new NodeLog(() => known, () => K("0b"));
+  const direct = log.add(advert(K("ab"), "SK-ZA-Test", []));
+  assert.equal(direct.heardFrom, K("ab"));
+  assert.equal(direct.snr, 5);
+  assert.equal(direct.rssi, -90);
+  const relayed = log.add(advert(K("ef"), "someone", ["aabb", "ccdd"]));
+  assert.deepEqual(relayed.path, ["aabb", "ccdd"]);
+  log.add(advert(K("0b"), "0B01CDBE", ["ccdd"]));
+  const byId = new Map(log.list().map((n) => [n.id, n]));
+  assert.equal(byId.get(K("ab"))?.name, "SK-ZA-Test");
+  assert.equal(byId.get("ccdd")?.name, "SK-ZA-Vlky");
+  assert.equal(byId.get("ccdd")?.count, 2);
+  assert.ok(byId.get("ccdd")?.heardMe);
+  assert.equal(log.packets, 3);
+  assert.equal(nameOf("aa", [{ key: K("aa"), name: "A", type: 2 }, { key: `aa${K("bb").slice(2)}`, name: "B", type: 2 }]), "A?");
+});
+
+test("the gateway's reply pieces join until ■, a run status stands alone", () => {
+  const r = replies();
+  assert.deepEqual(r("▶ 03598d beží\n"), { kind: "running", short: "03598d", raw: "▶ 03598d beží", body: "", status: "running" });
+  assert.equal(r("03598d ✓: prvá časť\n"), undefined); // a piece of a reply may end with a line break too
+  const done = r("druhá [+2, v 03598d] ■");
+  assert.equal(done?.short, "03598d");
+  assert.equal(done?.status, "completed");
+  assert.equal(done?.body, "prvá časť\ndruhá [+2, v 03598d]");
+  assert.equal(r("? | ls [proj] ■")?.short, undefined);
+  assert.equal(r("530c90 failed: boom ■")?.status, "failed");
+});
+
+test("every kind of T3 thread id gives a distinct 6-digit short id", () => {
+  assert.equal(shortId("530c904b-251f-449e-b4a1-000000000000"), "530c90");
+  assert.equal(shortId("mcp:03598d51-0000-4000-8000-000000000000"), "03598d");
+  assert.equal(shortId("mcp:launch:fa423c0a13f64cdbea1b00255dc5fcf0c13075e99c63b35c676b2e0ca31886a5"), "fa423c");
+  assert.equal(shortId("thread:project:mcp%3A06a8821f-ef97-443a-b049-6194029e0efb:407ebd95-4bc3-47cd-94f1-5705d34a4b20"), "407ebd");
+  assert.equal(shortId("mesh:03598d"), "03598d");
 });

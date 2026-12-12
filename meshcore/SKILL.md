@@ -21,7 +21,8 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 ## mesh
 
 `mesh` (every machine, node) talks to the radio on this machine's USB: `info`, `setup [name]`, `advert`,
-`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `auto`; `mesh` alone prints the usage. On asus stop
+`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `app`, `sync`, `zrkadlo`, `auto`; `mesh` alone
+prints the usage. On asus stop
 `mesh-t3` first (`systemctl --user stop mesh-t3`, then `start`): only one program can hold the radio.
 
 - `mesh flash --touch` puts MeshCore on a radio that runs any Arduino-style firmware (Meshtastic included): a
@@ -35,23 +36,48 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 `MESH_T3_WAIT=<s>`); the reply's last message ends with ■.
 `mesh chat` is the same typed line by line (`q` or Ctrl-D ends it), the radio held for the whole session.
 
+`mesh app` is the window for it (Karchi, 2026-12-12: "využiť state, v ktorom je aplikácia, a zobraziť to v termináli",
+"v jednej aplikácii aj na ktoré nodes dočiahne"). Left the threads of asus, right the selected thread's messages,
+below the nodes the radio hears:
+
+- The threads come from a copy on x270, `~/.local/state/mesh/zrkadlo.json`: every thread of every T3 project on asus
+  changed in the last 30 days (subagents left out), with its latest 12 messages (each cut at 6000 characters). It is
+  T3's own data, read on asus by `mesh zrkadlo` through the `t3` CLI (project roots from T3's database, read-only:
+  the CLI has no project list), fetched over ssh by `mesh sync`. `mesh auto` refreshes it every 3 minutes while asus
+  is in reach (a few seconds when something changed, one query when nothing did), so without internet the window shows
+  what T3 showed until then. The whole history and tool output stay on asus: at 25–30 B/s they would take hours.
+- A line typed goes over the radio to the selected thread (`<id> <text>` for the gateway, any project) and the reply
+  is added to it, marked „cez mesh“. `/new [projekt] <text>` starts a thread, `/s` asks for the selected thread's
+  last reply, `/v` for the rest of a long one, `/sync` refreshes the copy, `/q` quits. On the first entry („asus“) a
+  line goes to the gateway as typed (`ls weft`, `?`). ↑↓ thread, PgUp/PgDn messages, Tab project.
+- Nodes: who sent each packet the radio caught (LOG_RX_DATA): the last repeater of a flood packet's path, or the
+  sender of an advert heard straight. Names come from adverts, the radio's contacts and the map (map.meshcore.io,
+  Slovakia's repeaters and rooms, refreshed weekly into `~/.cache/meshcore/uzly.json`); a 1-byte hash shared by
+  several nodes ends with „?“. `/ohlas` sends a flood advert (at most every 5 minutes): the repeater that heard it
+  first is on its path when it comes back, marked „počul ťa“, so the panel shows what x270's own signal reaches.
+- The header says whether asus is in reach over the internet, the radio, whether the last message reached asus and
+  how old the copy is.
+
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
 runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes `100.110.180.15:22` every 20 s. Out of reach three
 times in a row (about 40 s awake; a suspend starts the count anew) with the radio plugged in: a notification
-„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) with `mesh chat`,
+„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) with `mesh app`,
 once per outage and again when the radio is plugged back in. Back in reach: „T3 je späť cez internet“; the window
-stays until closed. In the window a line goes right away and replies print when they come, so `q` always works;
-without the radio it waits for it and sends then. `MESH_AUTO_PROBE=host:port` points the probe elsewhere (a closed
-port simulates an outage), `MESH_AUTO_RADIO=<file>` stands in for the radio.
+stays until closed. Without the radio the window waits for it and takes it when it comes. `install.sh` restarts the
+service on x270 when the meshcore code changes. `MESH_AUTO_PROBE=host:port` points the probe elsewhere (a closed
+port simulates an outage, also for `mesh app`), `MESH_AUTO_RADIO=<file>` stands in for the radio.
 
 | ⚪ Command | 🔵 Does |
 |---|---|
 | `?` | help |
 | `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
 | `new [projekt] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends) |
-| `<id> <text>` | the next message to that thread (a waiting question gets it as the answer) |
+| `<id> <text>` | the next message to that thread (a waiting question gets it as the answer); any thread on asus |
 | `s <id>` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
+
+A reply about a thread starts with its id and state (`03598d ✓: …`, `+` for the rest of a long one), so `mesh app`
+files it under the thread; the messages of one reply never mix with another's.
 
 Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus
 (`{"projects": {...}, "allow": [...]}` overrides the defaults in `mesh-t3.mts`). A reply is at most 3 messages

@@ -232,12 +232,20 @@ fi
 # mesh-t3: len na asuse odpovedá T3 Code cez rádio MeshCore rádiu z x270 (meshcore/SKILL.md).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.config/systemd/user"
-  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,mesh-t3.service} | sha256sum)
+  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,zrkadlo.mts,mesh-t3.service} | sha256sum)
   if [ "$v" != "$(cat "$HOME/.config/mesh-t3.verzia" 2>/dev/null)" ] ||
      ! systemctl --user is-enabled -q mesh-t3.service 2>/dev/null; then
     cp "$R/meshcore/mesh-t3.service" "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable mesh-t3.service && systemctl --user restart mesh-t3.service &&
       echo "$v" > "$HOME/.config/mesh-t3.verzia" && echo "ok mesh-t3.service"
+  fi
+fi
+# mesh auto (karchi-mesh-auto.service z KarchiOS) na x270: nový kód meshcore začne platiť reštartom služby; okno
+# T3 cez mesh spúšťa Hyprland, takže reštart ho nezavrie.
+if [ "$(uname -n)" = karchi ] && systemctl --user is-active -q karchi-mesh-auto.service 2>/dev/null; then
+  v=$(cat "$R"/meshcore/*.mts | sha256sum)
+  if [ "$v" != "$(cat "$HOME/.config/mesh-auto.verzia" 2>/dev/null)" ]; then
+    systemctl --user restart karchi-mesh-auto.service && echo "$v" > "$HOME/.config/mesh-auto.verzia" && echo "ok karchi-mesh-auto.service"
   fi
 fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).

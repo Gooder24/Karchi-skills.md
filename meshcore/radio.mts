@@ -59,7 +59,8 @@ export const cstr = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*
 const utf8 = (s: string) => [...new TextEncoder().encode(s)];
 
 export type Contact = { key: string; name: string; pathLen: number };
-export type Message = { from: string; text: string; snr: number | null; timestamp: number };
+// pathLen: hops of a flood-routed message, 255 for one that came along a learned route.
+export type Message = { from: string; text: string; snr: number | null; timestamp: number; pathLen: number };
 
 type Waiter = { codes: readonly number[]; resolve: (f: Uint8Array) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
@@ -181,15 +182,18 @@ export class Radio {
     await new Promise((r) => setTimeout(r, 300));
     this.pending = Buffer.alloc(0);
     this.unclaimed = [];
-    // The first command after opening the port is sometimes lost, so it is tried 3 times.
+    // The first command after opening the port is sometimes lost, so it is tried 3 times. The radio refuses to set its
+    // clock back (error 6) when its own clock ran ahead; any answer means it listens.
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.request([CMD.setDeviceTime, ...u32(Math.floor(Date.now() / 1000))], [RESP.ok], 2000);
+        await this.request([CMD.setDeviceTime, ...u32(Math.floor(Date.now() / 1000))], [RESP.ok, RESP.err], 2000);
         break;
       } catch (e) {
         if (attempt === 3) throw e;
       }
     }
+    // Which frame layout this program reads: without it a radio fresh from a replug sends messages in the old one.
+    await this.request([CMD.deviceQuery, 3], [RESP.deviceInfo]);
     const f = await this.request([CMD.appStart, 3, 0, 0, 0, 0, 0, 0, ...utf8("karchi-mesh")], [RESP.selfInfo]);
     const v = new DataView(f.buffer);
     return {
@@ -295,12 +299,15 @@ export class Radio {
     for (;;) {
       const m = await this.request([CMD.syncNextMessage], [RESP.contactMsg, RESP.contactMsgV2, RESP.noMoreMessages]);
       if (m[0] === RESP.noMoreMessages) return out;
-      if (m[0] !== RESP.contactMsg) continue; // older frame layout, never sent to a v3 app
+      // v3: [16, snr, 2 reserved, sender prefix 6, path length, text type, timestamp 4, text]; the older layout
+      // (7, a radio that was not told the app reads v3) has no snr and no reserved bytes.
+      const v3 = m[0] === RESP.contactMsg ? 3 : 0;
       out.push({
-        snr: new Int8Array(m.buffer)[1]! / 4,
-        from: hex(m.subarray(4, 10)),
-        timestamp: new DataView(m.buffer).getUint32(12, true),
-        text: cstr(m.subarray(16)),
+        snr: v3 ? new Int8Array(m.buffer)[1]! / 4 : null,
+        from: hex(m.subarray(1 + v3, 7 + v3)),
+        pathLen: m[7 + v3]!,
+        timestamp: new DataView(m.buffer).getUint32(9 + v3, true),
+        text: cstr(m.subarray(13 + v3)),
       });
     }
   }

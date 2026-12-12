@@ -4,14 +4,14 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { connect } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { app } from "./app.mts";
 import { flash } from "./dfu.mts";
-import { MAX_TEXT, PUSH, Radio, chunks, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
-
-// The asus radio that runs mesh-t3 (2026-12-11).
-const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
+import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
+import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
+import { refreshDirectory } from "./uzly.mts";
+import { snapshot, sync } from "./zrkadlo.mts";
 const FIRMWARE =
   "https://github.com/meshcore-dev/MeshCore/releases/download/companion-v1.19.0/Xiao_nrf52_companion_radio_usb-v1.19.0-a292187.zip";
 
@@ -28,7 +28,11 @@ mesh flash [zip] [--touch]    MeshCore companion USB firmware (default ${FIRMWAR
                               --touch reboots a running app into the bootloader first
 mesh t3 <command>             T3 Code on asus over the radio (mesh t3 ? for help)
 mesh chat                     mesh t3 typed line by line, the radio held for the whole session
-mesh auto                     x270 service: asus out of reach and the radio plugged in opens mesh chat`;
+mesh app                      one window: asus's threads (from the copy, also offline), messages over the radio,
+                              the nodes the radio hears
+mesh sync                     copy asus's threads to this machine for mesh app (needs asus in reach)
+mesh zrkadlo [--since iso]    asus: the threads changed since then as JSON (what mesh sync fetches)
+mesh auto                     x270 service: keeps the copy fresh, opens mesh app when asus is out of reach`;
 
 const [cmd, ...args] = process.argv.slice(2);
 const fail = (msg: string): never => {
@@ -57,45 +61,6 @@ process.on("unhandledRejection", oneLine);
 
 const seconds = (s: string | undefined, d: number) => (s ? Number(s) : d) * 1000;
 
-// T3 Code on asus through its gateway (mesh-t3). onText gets every piece of the gateway's replies as it comes: the
-// pieces of one reply joined give its text, a status line ends with a line break, the reply's last piece with ■.
-// send() sends one command and resolves to an error message, or undefined once every part was delivered.
-const openGateway = async (onText: (text: string) => void) => {
-  const radio = await Radio.open();
-  let gw;
-  try {
-    await radio.start();
-    gw = (await radio.contacts()).find((c) => c.key === GATEWAY);
-    if (!gw) throw new Error("this radio does not know the asus gateway (mesh contacts; asus runs mesh advert)");
-    await radio.drain(); // older messages are not answers to this session's commands
-  } catch (e) {
-    radio.close(); // frees the radio's lock, so the next try can take it
-    throw e;
-  }
-  let showing = Promise.resolve();
-  const show = () => (showing = showing.then(async () => {
-    for (const m of await radio.drain()) if (gw.key.startsWith(m.from)) onText(m.text);
-  }).catch(() => {})); // a radio that went away is reported by onClose
-  // The reply can start before the radio confirms the command's delivery, so listen before sending.
-  radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
-  let sending = Promise.resolve<string | undefined>(undefined);
-  const send = (command: string) => (sending = sending.then(async () => {
-    try {
-      // One message carries 160 B; a longer command goes as parts, all but the last starting with ».
-      const parts = chunks(command, MAX_TEXT - 2);
-      for (const [i, p] of parts.entries()) {
-        const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
-        if (!r.delivered) return `part ${i + 1}/${parts.length} not delivered to ${gw.name}`;
-      }
-      void show();
-      return undefined;
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
-    }
-  }));
-  return { radio, send };
-};
-type Gateway = Awaited<ReturnType<typeof openGateway>>;
 
 // mesh chat: the window mesh auto opens. A line goes to the gateway right away and replies are printed when they come,
 // so the prompt never waits for a reply (q always works, and a late reply cannot pass for the next one's). Without the
@@ -170,19 +135,10 @@ const chat = async () => {
 };
 
 // mesh auto (x270, karchi-mesh-auto.service): every 20 s it tries asus over the tailnet (T3 reaches it by ssh,
-// MESH_AUTO_PROBE=host:port, default asus:22; MESH_AUTO_RADIO=<path> instead of /dev/meshcore). Out of reach three times in a row (about 40 s awake) with the radio
-// plugged in: a notification and the mesh chat window, once per outage and again when the radio is plugged back in.
-// Back in reach: a notification.
-const reachable = (target: string) =>
-  new Promise<boolean>((resolve) => {
-    const i = target.lastIndexOf(":");
-    const s = connect({ host: target.slice(0, i), port: Number(target.slice(i + 1)), timeout: 3000 });
-    const end = (ok: boolean) => { s.destroy(); resolve(ok); };
-    s.once("connect", () => end(true));
-    s.once("timeout", () => end(false));
-    s.once("error", () => end(false));
-  });
-
+// MESH_AUTO_PROBE=host:port, default asus:22; MESH_AUTO_RADIO=<path> instead of /dev/meshcore). In reach: the copy of
+// asus's threads is refreshed every 3 minutes and the node names weekly. Out of reach three times in a row (about 40 s
+// awake) with the radio plugged in: a notification and the mesh app window, once per outage and again when the radio
+// is plugged back in. Back in reach: a notification.
 const notify = (title: string, body: string) =>
   execFile("notify-send", ["-a", "T3 cez mesh", "-i", "network-wireless-disconnected", title, body], () => {});
 
@@ -194,11 +150,15 @@ const chatWindowOpen = () => {
 };
 
 const auto = async () => {
-  const target = process.env.MESH_AUTO_PROBE ?? "100.110.180.15:22";
   const step = 20_000;
-  let misses = 0, onMesh = false, radioWas = false, last = Date.now();
+  let misses = 0, onMesh = false, radioWas = false, last = Date.now(), synced = 0, syncing = false;
   for (;;) {
-    const up = await reachable(target);
+    const up = await reachable(PROBE);
+    if (up && !syncing && Date.now() - synced > 3 * 60_000) {
+      syncing = true;
+      sync().then(() => { synced = Date.now(); }, (e: Error) => console.error(`sync: ${e.message}`)).finally(() => { syncing = false; });
+      refreshDirectory().catch((e: Error) => console.error(`node names: ${e.message}`));
+    }
     // A suspend shows as a long gap (the wall clock runs on): the network needs a moment after it, so count anew.
     const now = Date.now();
     if (now - last > step + 10_000) misses = 0;
@@ -209,11 +169,11 @@ const auto = async () => {
       onMesh = false;
       notify("T3 je späť cez internet", "Okno T3 cez mesh môžeš zavrieť (q).");
     } else if (misses >= 3 && radio && (!onMesh || !radioWas)) {
-      if (!onMesh) notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: ls, new <text>, ? pomoc.");
+      if (!onMesh) notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: vlákna z kópie, správy idú rádiom.");
       onMesh = true;
       // Started by Hyprland (its config is Lua in KarchiOS), so restarting this service does not close the window.
       if (!chatWindowOpen()) {
-        const window = `uwsm-app -- foot --app-id karchi-mesh-chat --title "T3 cez mesh" ${process.argv[1]} chat`;
+        const window = `uwsm-app -- foot --app-id karchi-mesh-chat --title "T3 cez mesh" ${process.argv[1]} app`;
         execFile("hyprctl", ["dispatch", `hl.dsp.exec_cmd(${JSON.stringify(window)})`], () => {});
       }
     }
@@ -353,6 +313,19 @@ switch (cmd) {
   case "auto":
     await auto();
     break;
+  case "app":
+    await app();
+    break;
+  case "sync": {
+    const r = await sync();
+    console.log(`${r.changed} threads changed, ${r.total} in the copy`);
+    break;
+  }
+  case "zrkadlo": {
+    const i = args.indexOf("--since");
+    process.stdout.write(JSON.stringify(await snapshot(i >= 0 ? args[i + 1] : undefined)));
+    break;
+  }
   default:
     console.log(USAGE);
     process.exitCode = cmd && cmd !== "help" && cmd !== "-h" && cmd !== "--help" ? 2 : 0;
