@@ -12,6 +12,7 @@ import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, sh
 
 const SYSTEM = "asus"; // the first entry: replies that belong to no thread (ls, ?, errors)
 const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
+const NARROW = 100; // columns: below, one pane at a time (the launcher's window on a 1366 screen is about 175)
 
 // Terminal text: width of a string (emoji and CJK take two cells), cut or padded to a width, wrapped.
 const cellWidth = (ch: string) => (/\p{Emoji_Presentation}|[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u.test(ch) ? 2 : /\p{Mn}|‍|️/u.test(ch) ? 0 : 1);
@@ -132,7 +133,10 @@ export const app = async () => {
   let selected = SYSTEM;
   let scroll = 0; // message lines scrolled up from the bottom
   let input = "";
-  let status = "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q";
+  let status: string | undefined; // the last event; until there is one, the keys of the current view
+  // A window narrower than NARROW shows one pane at a time, like a phone: the thread list, or the open thread.
+  let view: "list" | "thread" = "list";
+  let single = false;
   let online: boolean | undefined;
   let t3: Gateway | undefined;
   let radioState = "hľadám rádio…";
@@ -181,8 +185,9 @@ export const app = async () => {
   const draw = () => {
     drawing = false;
     const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
-    const listW = Math.max(20, Math.min(40, Math.floor(W * 0.32)));
-    const rightW = W - listW - 1;
+    single = W < NARROW;
+    const listW = single ? W : Math.max(20, Math.min(56, Math.floor(W * 0.32)));
+    const rightW = single ? W : W - listW - 1;
     const nodesH = Math.max(4, Math.min(10, Math.floor((H - 3) * 0.3)));
     const bodyH = H - 3; // header, status line, input line
     const msgH = bodyH - nodesH - 1;
@@ -216,7 +221,10 @@ export const app = async () => {
 
     // Left: threads
     const list = threads();
-    const entries = [{ id: SYSTEM, line: `${systemLog.length ? "•" : " "} asus: odpovede bez vlákna` }, ...list.map((t) => ({ id: t.id, line: `${mark(t)} ${tag(t)}${t.title || shortOf(t.id)}`, t }))];
+    // A list wide enough shows how long ago each thread changed, as in T3's sidebar.
+    const age = (t: Thread) => { const s = (Date.now() - Date.parse(t.updatedAt)) / 1000; return !(s >= 0) ? "" : s < 3600 ? `${Math.max(1, Math.floor(s / 60))}m` : s < 86_400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86_400)}d`; };
+    const line = (t: Thread) => { const l = `${mark(t)} ${tag(t)}${t.title || shortOf(t.id)}`; return listW >= 44 ? `${fit(l, listW - 5)} ${age(t).padStart(4)}` : l; };
+    const entries = [{ id: SYSTEM, line: `${systemLog.length ? "•" : " "} asus: odpovede bez vlákna` }, ...list.map((t) => ({ id: t.id, line: line(t), t }))];
     const filterName = filter().name;
     const left: string[] = [bold(fit(`Vlákna · ${filterName} (${list.length})`, listW))];
     let at = Math.max(0, entries.findIndex((e) => e.id === selected));
@@ -235,15 +243,19 @@ export const app = async () => {
     if (selected === SYSTEM) {
       right.push(bold(fit("asus cez rádio: ls, ?, chyby · píš príkazy priamo (ls weft, ?)", rightW)));
       for (const m of systemLog) lines.push(dim(time(m.at)), ...wrap(m.text, rightW), "");
+    } else if (t && single) { // the title on lines of its own, the rest under it
+      right.push(...wrap(t.title || address(t), rightW).slice(0, 2).map((l) => bold(l)), dim(fit(`${machineOf(t)} · ${t.project || "bez projektu"} · ${address(t)} · ${t.status}`, rightW)));
     } else if (t) {
       right.push(bold(fit(`${t.title} · ${machineOf(t)} · ${t.project || "?"} · ${address(t)} · ${t.status}`, rightW)));
+    }
+    if (t) {
       for (const m of t.messages) {
         const who = m.role === "user" ? cyan("Ty") : green("T3");
         lines.push(`${who}${m.via ? dim(` · cez mesh ${m.at ? time(Date.parse(m.at)) : ""}`) : ""}`, ...wrap(m.text, rightW), "");
       }
       if (!t.messages.length) lines.push(dim("(v kópii nie sú správy; /s si vypýta poslednú odpoveď cez rádio)"));
     }
-    const shown = msgH - 1;
+    const shown = msgH - right.length;
     scroll = Math.max(0, Math.min(scroll, lines.length - shown));
     const end = lines.length - scroll;
     right.push(...lines.slice(Math.max(0, end - shown), end));
@@ -258,10 +270,16 @@ export const app = async () => {
     }
 
     for (let i = 0; i < bodyH; i++) {
+      if (single) { out.push((view === "list" ? left[i] : right[i]) ?? ""); continue; }
       const l = left[i] ?? " ".repeat(listW);
       out.push(`${l}${ESC}${listW + 1}G${dim("│")}${ESC}K${right[i] ?? ""}`);
     }
-    out.push(dim(fit(status, W)));
+    const keys = !single
+      ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q"
+      : view === "list"
+        ? "↑↓ vlákno · Enter otvorí · Tab stroj/projekt · /new text · /q"
+        : "Esc späť na zoznam · ↑↓ ďalšie vlákno · PgUp/PgDn · Enter pošle · /s · /v";
+    out.push(dim(fit(status ?? keys, W)));
     const sel = mirror.threads[selected];
     const prompt = !sel ? "asus> " : `${address(sel)}> `;
     let shownInput = input;
@@ -450,8 +468,11 @@ export const app = async () => {
     } else if (key.name === "return" || key.name === "enter") {
       const line = input.trim();
       input = "";
+      if (line && single && !line.startsWith("/")) view = "thread"; // what is sent to a thread shows up in it
       if (line) void submit(line).catch((e: unknown) => { status = `chyba: ${e instanceof Error ? e.message : String(e)}`; render(); });
+      else if (single && view === "list") { view = "thread"; status = undefined; scroll = 0; } // an empty line opens the thread
     } else if (key.name === "backspace") input = [...input].slice(0, -1).join("");
+    else if (key.name === "escape" && !input && single && view === "thread") { view = "list"; status = undefined; }
     else if (key.name === "escape" || (key.ctrl && key.name === "u")) input = "";
     else if (str && !key.ctrl && !key.meta && str >= " ") input += str;
     render();
