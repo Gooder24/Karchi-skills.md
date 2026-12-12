@@ -246,7 +246,8 @@ export class Radio {
     const done = new Promise<void>((resolve, reject) => {
       const take = () => this.next([RESP.contact, RESP.endOfContacts]).then((f) => {
         if (f[0] === RESP.endOfContacts) return resolve();
-        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: new Int8Array(f.buffer)[35]! });
+        // Route length: 0xff no route yet (flood), else hops in bits 0-5 and hash size - 1 in bits 6-7.
+        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: f[35] === 0xff ? -1 : f[35]! & 63 });
         take();
       }, reject);
       take();
