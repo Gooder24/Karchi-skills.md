@@ -189,7 +189,7 @@ export const app = async () => {
     if (!heard.length) right.push(dim(fit(t3 ? "zatiaľ nič; /ohlas pošle ohlásenie celou sieťou a ukáže repeatery, ktoré ho zachytili" : "bez rádia", rightW)));
     for (const n of heard.slice(0, nodesH - 1)) {
       const me = n.heardMe ? green(` ← počul ťa ${ago(n.heardMe)}`) : "";
-      right.push(`${fit(n.name, 22)} ${fit(`snr ${n.snr} rssi ${n.rssi}`, 18)} ${fit(`${ago(n.last)} ×${n.count}`, 16)}${me}`);
+      right.push(`${fit(n.name, 22)} ${fit(`snr ${n.snr}${n.rssi ? ` rssi ${n.rssi}` : ""}`, 18)} ${fit(`${ago(n.last)} ×${n.count}`, 16)}${me}`);
     }
 
     for (let i = 0; i < bodyH; i++) {
