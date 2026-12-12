@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
+import { listThreads as listProject, shortId as short6, t3Projects } from "./zrkadlo.mts";
 
 const HOME = homedir();
 const configPath = join(HOME, ".config/mesh-t3/config.json");
@@ -42,7 +43,7 @@ const save = () => {
 
 // Short ids: the first 6 hex digits of the thread's uuid.
 const shortId = (threadId: string) => {
-  const s = threadId.replace(/^mcp:/, "").slice(0, 6);
+  const s = short6(threadId);
   state.ids[s] = threadId;
   return s;
 };
@@ -67,10 +68,19 @@ const listThreads = async (alias: string) => {
   return JSON.parse(r.out) as ThreadRow[];
 };
 
+// A short id from `ls`, or from mesh app, which knows every project's threads from its copy: first the aliases' projects,
+// then every T3 project on asus.
 const resolveId = async (short: string) => {
   if (state.ids[short]) return state.ids[short];
-  for (const alias of Object.keys(config.projects))
-    for (const t of await listThreads(alias)) if (t.threadId.replace(/^mcp:/, "").startsWith(short)) return t.threadId;
+  const match = (rows: { threadId: string }[]) => rows.find((t) => short6(t.threadId) === short.slice(0, 6))?.threadId;
+  for (const alias of Object.keys(config.projects)) {
+    const hit = match(await listThreads(alias).catch(() => []));
+    if (hit) return hit;
+  }
+  for (const p of await t3Projects()) {
+    const hit = match(await listProject(p.path).catch(() => []));
+    if (hit) return hit;
+  }
   return undefined;
 };
 
@@ -84,17 +94,22 @@ const self = await radio.start();
 console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.device}, ${self.freqMHz} MHz SF${self.sf}`);
 
 let sending = Promise.resolve();
-const sendQueued = (to: string, text: string) => {
+const sendOne = async (to: string, text: string) => {
+  // sendText already falls back to a flood once; a second round covers a flood that met a busy channel.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t0 = Date.now();
+    const r = await radio.sendText(to, text, attempt).catch((e: Error) => (console.error(`send: ${e.message}`), null));
+    console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
+    if (r?.delivered) return true;
+  }
+  console.error(`send to ${to.slice(0, 12)} failed: ${text.slice(0, 40)}`);
+  return false;
+};
+// The messages of one reply go one after another, never mixed with another reply's (mesh app joins them until ■).
+const sendQueued = (to: string, ...texts: string[]) => {
   const job = sending.then(async () => {
-    // sendText already falls back to a flood once; a second round covers a flood that met a busy channel.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const t0 = Date.now();
-      const r = await radio.sendText(to, text, attempt).catch((e: Error) => (console.error(`send: ${e.message}`), null));
-      console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
-      if (r?.delivered) return true;
-    }
-    console.error(`send to ${to.slice(0, 12)} failed: ${text.slice(0, 40)}`);
-    return false;
+    for (const t of texts) if (!(await sendOne(to, t))) return false;
+    return true;
   });
   sending = job.then(() => undefined);
   return job;
@@ -112,7 +127,7 @@ const reply = async (to: string, text: string, id?: string) => {
     save();
   }
   now[now.length - 1] += rest ? ` [+${parts.length - 3}, v ${id ?? ""}] ■` : " ■";
-  for (const p of now) await sendQueued(to, p);
+  await sendQueued(to, ...now);
 };
 
 const HELP =
@@ -134,16 +149,18 @@ const handle = async (from: string, text: string) => {
   if (lw === "v" || lw === "viac") {
     const id = restWords[0] ?? state.last;
     const more = id ? state.more[id] : undefined;
-    return more ? reply(from, more, id) : reply(from, "nič ďalšie");
+    return more ? reply(from, `${id} +: ${more}`, id) : reply(from, "nič ďalšie");
   }
 
   if (lw === "s") {
     const full = restWords[0] && (await resolveId(restWords[0]));
     if (!full) return reply(from, "neznáme vlákno");
     const r = await run(["thread", "show", full, "--messages", "6", "--json"]);
-    const shown = JSON.parse(r.out || "{}") as { messages?: { role: string; text: string }[]; thread?: { status: string } };
+    const shown = JSON.parse(r.out || "{}") as { messages?: { role: string; text: string }[]; thread?: { status: string; waitingForInput: boolean | null } };
     const last = shown.messages?.filter((m) => m.role === "assistant").at(-1)?.text ?? "(bez odpovede)";
-    return reply(from, `${shown.thread?.status ?? "?"}: ${last}`, shortId(full));
+    const t = shown.thread;
+    const id = shortId(full);
+    return reply(from, `${id} ${t?.waitingForInput ? "? čaká" : t?.status === "completed" ? "✓" : t?.status ?? "?"}: ${last}`, id);
   }
 
   if (lw === "new") {

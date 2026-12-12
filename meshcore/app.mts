@@ -1,0 +1,381 @@
+// mesh app: T3 over the mesh in one terminal window (the one mesh auto opens without internet). Left the threads of
+// asus from the mirror (zrkadlo.mts, copied while online), right the selected thread's messages, below the nodes the
+// radio hears. A line typed goes over the radio to the selected thread; the reply is added to it.
+import { emitKeypressEvents } from "node:readline";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { openGateway, reachable, type Gateway } from "./klient.mts";
+import { PUSH, type Message } from "./radio.mts";
+import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
+import { MIRROR, addMessage, loadMirror, shortId, sync, type Mirror, type Thread } from "./zrkadlo.mts";
+
+const SYSTEM = "asus"; // the first entry: replies that belong to no thread (ls, ?, errors)
+const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
+
+// Terminal text: width of a string (emoji and CJK take two cells), cut or padded to a width, wrapped.
+const cellWidth = (ch: string) => (/\p{Emoji_Presentation}|[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u.test(ch) ? 2 : /\p{Mn}|‍|️/u.test(ch) ? 0 : 1);
+const width = (s: string) => [...s].reduce((n, ch) => n + cellWidth(ch), 0);
+const fit = (s: string, w: number) => {
+  const out: string[] = [];
+  let n = 0;
+  for (const ch of s) {
+    const c = cellWidth(ch);
+    if (n + c > w) { // too long: cut so that "…" fits
+      while (out.length && n + 1 > w) n -= cellWidth(out.pop()!);
+      return `${out.join("")}${w > n ? "…" : ""}${" ".repeat(Math.max(0, w - n - 1))}`;
+    }
+    out.push(ch);
+    n += c;
+  }
+  return out.join("") + " ".repeat(Math.max(0, w - n));
+};
+const clean = (s: string) => s.replace(/\r/g, "").replace(/\t/g, "  ").replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "");
+const wrap = (text: string, w: number) => {
+  const lines: string[] = [];
+  for (const para of clean(text).split("\n")) {
+    let line = "";
+    for (const word of para.split(/(?<= )/)) {
+      if (width(line + word) <= w) { line += word; continue; }
+      if (line) lines.push(line.trimEnd());
+      line = "";
+      let rest = word;
+      while (width(rest) > w) { // a word longer than the line
+        let cut = "";
+        for (const ch of rest) { if (width(cut + ch) > w) break; cut += ch; }
+        lines.push(cut);
+        rest = rest.slice(cut.length);
+      }
+      line = rest;
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+};
+const time = (ms: number) => new Date(ms).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+const ago = (ms: number) => {
+  const s = Math.round((Date.now() - ms) / 1000);
+  return s < 60 ? `pred ${s} s` : s < 3600 ? `pred ${Math.round(s / 60)} min` : `pred ${Math.round(s / 3600)} h`;
+};
+const mark = (t: Thread) =>
+  t.waiting ? "?" : t.status === "running" || t.status === "waiting" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
+// The mark mesh-t3 puts after a thread's id ("<id> <mark>: <text>"); "+" is the rest of a long reply.
+const statusOf: Record<string, string> = { "✓": "completed", "? čaká": "waiting-input", "!": "failed", "▶": "running" };
+
+const ESC = "\x1b[";
+const dim = (s: string) => `${ESC}2m${s}${ESC}22m`;
+const bold = (s: string) => `${ESC}1m${s}${ESC}22m`;
+const inv = (s: string) => `${ESC}7m${s}${ESC}27m`;
+const cyan = (s: string) => `${ESC}36m${s}${ESC}39m`;
+const green = (s: string) => `${ESC}32m${s}${ESC}39m`;
+const red = (s: string) => `${ESC}31m${s}${ESC}39m`;
+const yellow = (s: string) => `${ESC}33m${s}${ESC}39m`;
+
+// The gateway's replies, joined from their pieces: "▶ <id> beží" alone, else everything up to ■. A reply about a
+// thread starts with "<id> <mark>: ".
+export const replies = () => {
+  let piece = "";
+  return (text: string) => {
+    const run = piece ? null : text.match(/^▶ ([0-9a-f]{6}) beží\n$/);
+    if (run) return { kind: "running" as const, short: run[1]!, raw: text.trim(), body: "", status: "running" };
+    piece += text;
+    if (!piece.trimEnd().endsWith("■")) return undefined;
+    const raw = piece.trimEnd().replace(/\s*■$/, "");
+    piece = "";
+    const m = raw.match(/^([0-9a-f]{6}) ([^:\n]{1,40}): ([\s\S]*)$/);
+    if (!m) return { kind: "reply" as const, short: undefined, raw, body: raw, status: undefined };
+    const status = statusOf[m[2]!] ?? (/^[a-z]+$/.test(m[2]!) ? m[2]! : undefined);
+    return { kind: "reply" as const, short: m[1]!, raw, body: m[3]!, status };
+  };
+};
+
+export const app = async () => {
+  let mirror: Mirror = loadMirror();
+  let mirrorTime = 0;
+  const reload = () => {
+    try {
+      const t = statSync(MIRROR).mtimeMs;
+      if (t !== mirrorTime) { mirrorTime = t; mirror = loadMirror(); }
+    } catch { /* no copy yet */ }
+  };
+  reload();
+
+  let projectFilter = -1; // -1: all projects
+  let selected = SYSTEM;
+  let scroll = 0; // message lines scrolled up from the bottom
+  let input = "";
+  let status = "↑↓ vlákno · PgUp/PgDn správy · Tab projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q";
+  let online: boolean | undefined;
+  let t3: Gateway | undefined;
+  let radioState = "hľadám rádio…";
+  let delivery: { ok: boolean; at: number } | undefined;
+  // A flood advert goes through the whole network: at most one per 5 minutes, also across closing and opening the window.
+  const advertFile = join(homedir(), ".local/state/mesh/ohlas");
+  let lastAdvert = (() => { try { return Number(readFileSync(advertFile, "utf8")) || 0; } catch { return 0; } })();
+  const systemLog: { text: string; at: number }[] = [];
+  const pendingNew: { project: string; text: string }[] = [];
+  let contactsKnown: Known[] = [];
+  let directory = loadDirectory();
+  const nodes = new NodeLog(() => [...contactsKnown, ...directory], () => t3?.self.key);
+
+  const threads = () => {
+    const all = Object.values(mirror.threads).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    const p = mirror.projects[projectFilter]?.title;
+    return projectFilter < 0 ? all : all.filter((t) => t.project === p);
+  };
+  const shortOf = shortId;
+  const findShort = (short: string) => Object.values(mirror.threads).find((t) => shortOf(t.id) === short);
+
+  // Drawing
+
+  let drawing = false;
+  const render = () => {
+    if (drawing) return;
+    drawing = true;
+    setImmediate(draw);
+  };
+  const draw = () => {
+    drawing = false;
+    const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
+    const listW = Math.max(20, Math.min(40, Math.floor(W * 0.32)));
+    const rightW = W - listW - 1;
+    const nodesH = Math.max(4, Math.min(10, Math.floor((H - 3) * 0.3)));
+    const bodyH = H - 3; // header, status line, input line
+    const msgH = bodyH - nodesH - 1;
+    const out: string[] = [];
+
+    const net = online === undefined ? "internet: ?" : online ? green("internet: áno") : red("internet: nie");
+    const gw = delivery ? (delivery.ok ? green(`asus: doručené ${time(delivery.at)}`) : red(`asus: nedoručené ${time(delivery.at)}`)) : "asus: zatiaľ nič neposlané";
+    const copy = mirror.at ? `kópia vlákien z ${new Date(mirror.at).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}` : "kópia vlákien: žiadna (pripoj internet, /sync)";
+    out.push(`${inv(" T3 cez mesh ")} ${net} │ ${t3 ? `rádio ${t3.self.name}` : yellow(radioState)} │ ${gw} │ ${dim(copy)}`);
+
+    // Left: threads
+    const list = threads();
+    const entries = [{ id: SYSTEM, line: `${systemLog.length ? "•" : " "} asus: odpovede bez vlákna` }, ...list.map((t) => ({ id: t.id, line: `${mark(t)} ${t.title || shortOf(t.id)}`, t }))];
+    const filterName = projectFilter < 0 ? "všetky projekty" : mirror.projects[projectFilter]?.title ?? "";
+    const left: string[] = [bold(fit(`Vlákna · ${filterName} (${list.length})`, listW))];
+    let at = Math.max(0, entries.findIndex((e) => e.id === selected));
+    const rows = bodyH - 1;
+    const top = Math.max(0, Math.min(at - Math.floor(rows / 2), entries.length - rows));
+    for (const e of entries.slice(top, top + rows)) {
+      const text = fit(e.line, listW);
+      const settled = "t" in e && e.t?.settled;
+      left.push(e.id === selected ? inv(text) : settled ? dim(text) : text);
+    }
+
+    // Right: the selected thread
+    const right: string[] = [];
+    const t = mirror.threads[selected];
+    const lines: string[] = [];
+    if (selected === SYSTEM) {
+      right.push(bold(fit("asus cez rádio: ls, ?, chyby · píš príkazy priamo (ls weft, ?)", rightW)));
+      for (const m of systemLog) lines.push(dim(time(m.at)), ...wrap(m.text, rightW), "");
+    } else if (t) {
+      right.push(bold(fit(`${t.title} · ${t.project || "?"} · ${shortOf(t.id)} · ${t.status}`, rightW)));
+      for (const m of t.messages) {
+        const who = m.role === "user" ? cyan("Ty") : green("T3");
+        lines.push(`${who}${m.via ? dim(` · cez mesh ${m.at ? time(Date.parse(m.at)) : ""}`) : ""}`, ...wrap(m.text, rightW), "");
+      }
+      if (!t.messages.length) lines.push(dim("(v kópii nie sú správy; /s si vypýta poslednú odpoveď cez rádio)"));
+    }
+    const shown = msgH - 1;
+    scroll = Math.max(0, Math.min(scroll, lines.length - shown));
+    const end = lines.length - scroll;
+    right.push(...lines.slice(Math.max(0, end - shown), end));
+    while (right.length < msgH) right.push("");
+    // Below: nodes
+    const heard = nodes.list();
+    right.push(bold(fit(`Uzly, ktoré rádio počuje (${nodes.packets} paketov, ${heard.length} uzlov)${lastAdvert ? ` · ohlásené ${ago(lastAdvert)}` : ""}`, rightW)));
+    if (!heard.length) right.push(dim(fit(t3 ? "zatiaľ nič; /ohlas pošle ohlásenie celou sieťou a ukáže repeatery, ktoré ho zachytili" : "bez rádia", rightW)));
+    for (const n of heard.slice(0, nodesH - 1)) {
+      const me = n.heardMe ? green(` ← počul ťa ${ago(n.heardMe)}`) : "";
+      right.push(`${fit(n.name, 22)} ${fit(`snr ${n.snr} rssi ${n.rssi}`, 18)} ${fit(`${ago(n.last)} ×${n.count}`, 16)}${me}`);
+    }
+
+    for (let i = 0; i < bodyH; i++) {
+      const l = left[i] ?? " ".repeat(listW);
+      out.push(`${l}${ESC}${listW + 1}G${dim("│")}${ESC}K${right[i] ?? ""}`);
+    }
+    out.push(dim(fit(status, W)));
+    const prompt = selected === SYSTEM ? "asus> " : `${shortOf(selected)}> `;
+    let shownInput = input;
+    while (width(prompt + shownInput) >= W) shownInput = shownInput.slice(1);
+    out.push(`${prompt}${shownInput}`);
+    process.stdout.write(`${ESC}H${out.map((l) => `${l}${ESC}K`).join("\r\n")}${ESC}J`);
+  };
+
+  // Replies from asus
+
+  const say = (text: string) => { systemLog.push({ text, at: Date.now() }); systemLog.splice(0, systemLog.length - 50); };
+  const assemble = replies();
+  const onText = (text: string, msg: Message) => {
+    // The gateway straight in range (a flood with no hops, or its learned route has none) is a node the radio reaches.
+    if (t3 && msg.snr !== null && (msg.pathLen === 0 || (msg.pathLen === 255 && t3.gateway.pathLen === 0)))
+      nodes.direct(t3.gateway.key, `asus ${t3.gateway.name}`, msg.snr);
+    const r = assemble(text);
+    if (!r) return;
+    const th = r.short ? findShort(r.short) ?? newStub(r.short) : undefined;
+    if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
+      if (th) th.status = "running";
+      status = `${th?.title || r.short} beží, odpoveď príde sama`;
+    } else if (th) {
+      mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh" }, { status: r.status ?? th.status });
+      status = `odpoveď v ${th.title || r.short}`;
+    } else {
+      say(r.raw);
+      status = r.raw.split("\n")[0]!.slice(0, 200);
+    }
+    render();
+  };
+  // A reply about a thread not in the copy: the one `new` just started.
+  const newStub = (short: string) => {
+    const n = pendingNew.shift();
+    if (!n) return undefined;
+    mirror = addMessage(`mesh:${short}`, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running" });
+    return mirror.threads[`mesh:${short}`];
+  };
+
+  // The radio: taken again after a replug or when another program lets it go
+
+  const take = async () => {
+    for (;;) {
+      try {
+        const g = await openGateway(onText, (e) => { status = `chyba pri čítaní odpovede: ${e.message}`; render(); });
+        g.radio.onPush((f) => { if (f[0] === PUSH.logRxData) { nodes.add(f); render(); } });
+        g.radio.onClose(() => {
+          if (t3 !== g) return;
+          t3 = undefined;
+          g.radio.close();
+          radioState = "rádio sa odpojilo, čakám…";
+          render();
+          void take();
+        });
+        t3 = g;
+        try { contactsKnown = (await g.radio.contacts()).map((c) => ({ key: c.key, name: c.name, type: 0 })); } catch { /* names from the map */ }
+        render();
+        return;
+      } catch (e) {
+        radioState = `rádio: ${e instanceof Error ? e.message : String(e)}`;
+        render();
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  };
+
+  const send = async (command: string) => {
+    if (!t3) { status = "rádio nie je pripojené"; render(); return false; }
+    status = `posielam: ${command.slice(0, 80)}`;
+    render();
+    const err = await t3.send(command);
+    delivery = { ok: !err, at: Date.now() };
+    status = err ? `nedoručené (${err}); asus je mimo dosahu rádia` : `doručené na asus, čakám na odpoveď…`;
+    render();
+    return !err;
+  };
+
+  const submit = async (line: string) => {
+    const [word = ""] = line.split(/\s+/);
+    const arg = line.slice(word.length).trim();
+    const sel = mirror.threads[selected];
+    switch (word) {
+      case "/q": quit(); return;
+      case "/new": {
+        pendingNew.push({ project: "", text: arg });
+        await send(`new ${arg}`);
+        return;
+      }
+      case "/s": case "/v":
+        if (!sel) { status = "vyber vlákno (↑↓)"; render(); return; }
+        await send(`${word.slice(1)} ${shortOf(sel.id)}`);
+        return;
+      case "/ohlas": {
+        if (!t3) { status = "rádio nie je pripojené"; break; }
+        if (Date.now() - lastAdvert < ADVERT_EVERY) { status = `ohlásenie ide celou sieťou, ďalšie o ${Math.ceil((lastAdvert + ADVERT_EVERY - Date.now()) / 60_000)} min`; break; }
+        lastAdvert = Date.now();
+        mkdirSync(dirname(advertFile), { recursive: true });
+        writeFileSync(advertFile, String(lastAdvert));
+        await t3.radio.advertFlood();
+        status = "ohlásené celou sieťou; repeatery, ktoré ho zachytia, sa ukážu nižšie s „počul ťa“";
+        break;
+      }
+      case "/sync":
+        status = "sťahujem vlákna z asusu…";
+        render();
+        try {
+          const r = await sync();
+          reload();
+          status = `kópia vlákien obnovená: ${r.changed} zmenených, spolu ${r.total}`;
+        } catch (e) { status = `kópia vlákien: ${e instanceof Error ? e.message : String(e)}`; }
+        break;
+      default:
+        if (word.startsWith("/")) { status = `neznámy príkaz ${word}`; break; }
+        if (!sel) { await send(line); return; } // asus entry: a gateway command as typed
+        if (await send(`${shortOf(sel.id)} ${line}`)) mirror = addMessage(sel.id, { role: "user", text: line, via: "mesh" });
+        return;
+    }
+    render();
+  };
+
+  // Keys
+
+  const quit = () => {
+    process.stdout.write(`${ESC}?7h${ESC}?1049l`);
+    t3?.radio.close();
+    process.exit(0);
+  };
+  const move = (by: number) => {
+    const ids = [SYSTEM, ...threads().map((t) => t.id)];
+    const i = Math.max(0, ids.indexOf(selected));
+    selected = ids[Math.max(0, Math.min(ids.length - 1, i + by))]!;
+    scroll = 0;
+  };
+  emitKeypressEvents(process.stdin);
+  if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  process.stdin.on("keypress", (str: string | undefined, key: { name?: string; ctrl?: boolean; meta?: boolean; sequence?: string }) => {
+    const page = Math.max(1, (process.stdout.rows || 30) - 15);
+    if (key.ctrl && (key.name === "c" || (key.name === "d" && !input))) quit();
+    else if (key.name === "up") move(-1);
+    else if (key.name === "down") move(1);
+    else if (key.name === "pageup") scroll += page;
+    else if (key.name === "pagedown") scroll = Math.max(0, scroll - page);
+    else if (key.name === "tab") {
+      projectFilter = projectFilter + 1 >= mirror.projects.length ? -1 : projectFilter + 1;
+      selected = SYSTEM;
+      scroll = 0;
+    } else if (key.name === "return" || key.name === "enter") {
+      const line = input.trim();
+      input = "";
+      if (line) void submit(line).catch((e: unknown) => { status = `chyba: ${e instanceof Error ? e.message : String(e)}`; render(); });
+    } else if (key.name === "backspace") input = [...input].slice(0, -1).join("");
+    else if (key.name === "escape" || (key.ctrl && key.name === "u")) input = "";
+    else if (str && !key.ctrl && !key.meta && str >= " ") input += str;
+    render();
+  });
+  process.stdout.on("resize", render);
+  process.stdout.write(`${ESC}?1049h${ESC}?7l${ESC}H${ESC}2J`); // no line wrap: a long line is cut at the edge
+  const fatal = (e: unknown) => {
+    process.stdout.write(`${ESC}?7h${ESC}?1049l\nmesh app: ${e instanceof Error ? e.stack ?? e.message : String(e)}\n`);
+    process.exit(1);
+  };
+  process.on("uncaughtException", fatal);
+  process.on("unhandledRejection", fatal);
+
+  // Background: the radio, whether asus is in reach, the copy on disk, the node names
+
+  render();
+  void take();
+  let syncing = false;
+  const probe = async () => {
+    online = await reachable();
+    render();
+    if (online && !syncing && (!mirror.at || Date.now() - Date.parse(mirror.at) > 10 * 60_000)) {
+      syncing = true;
+      try { await sync(); reload(); render(); } catch { /* mesh auto or /sync tries again */ } finally { syncing = false; }
+    }
+    if (online) refreshDirectory().then((fresh) => { if (fresh) directory = loadDirectory(); }, () => {});
+  };
+  void probe();
+  setInterval(() => void probe(), 20_000);
+  setInterval(() => { const before = mirrorTime; reload(); if (mirrorTime !== before) render(); }, 5000);
+  setInterval(render, 30_000); // "pred N min"
+};
