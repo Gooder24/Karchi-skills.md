@@ -10,7 +10,7 @@
 // Files go to DIR, default ./overenie/pozri/<time>-<what>/. Open shot.png with Read before you reply: a screenshot
 // nobody looked at proves nothing. Exit 0 looked, 1 the page or screen could not be reached, 2 wrong usage.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -69,8 +69,12 @@ async function x270() {
   const id = `pozri-${stamp}-${process.pid}`;
   const file = `${id}.png`;
   const list = `/tmp/${id}-okna.txt`;
+  // On x270 itself (hostname karchi) there is no ssh alias x270: the same commands run here.
+  const here = hostname() === "karchi";
   const ssh = (cmd: string, timeout = 30_000) =>
-    Bun.spawnSync(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", cmd], { timeout });
+    Bun.spawnSync(here ? ["bash", "-c", cmd] : ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", cmd], { timeout });
+  const take = (from: string, to: string, timeout: number) =>
+    Bun.spawnSync(here ? ["cp", from, to] : ["scp", "-q", `x270:${from}`, to], { timeout });
   // dms writes the file and touches nothing on the screen (--no-notify, --no-clipboard); the copy on x270 is removed.
   // With the display off (DPMS) dms waits forever, so then only the windows are listed (exit 3), and `timeout`
   // keeps a stuck dms from outliving pozri (exit 4).
@@ -88,8 +92,8 @@ timeout -k 5 30 dms screenshot all --no-clipboard --no-notify -d /tmp --filename
     process.exit(1);
   }
   const okna = join(dir, "okna.txt");
-  Bun.spawnSync(["scp", "-q", `x270:${list}`, okna], { timeout: 30_000 });
-  const copy = code === 0 ? Bun.spawnSync(["scp", "-q", `x270:/tmp/${file}`, join(dir, "shot.png")], { timeout: 60_000 }) : undefined;
+  take(list, okna, 30_000);
+  const copy = code === 0 ? take(`/tmp/${file}`, join(dir, "shot.png"), 60_000) : undefined;
   ssh(`rm -f /tmp/${file} ${list}`);
   if (code === 3) {
     console.error(`x270 je hore, ale displej má vypnutý (Karchi sa naň teraz nepozerá), screenshot nie je. okná: ${okna}`);
