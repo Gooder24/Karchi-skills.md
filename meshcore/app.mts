@@ -206,24 +206,24 @@ export const app = async () => {
 
   // Replies from asus
 
-  let routeRead = 0;
+  let readingRoute = false;
   const say = (text: string) => { systemLog.push({ text, at: Date.now() }); systemLog.splice(0, systemLog.length - 50); };
   const assemble = replies();
   const onText = (text: string, msg: Message) => {
     // The gateway straight in range is a node the radio reaches: a flood with no hops (path length: hops in bits 0-5,
     // hash size in bits 6-7), or a message along a learned route that has none. The route can be learned after the
-    // window opened (from the path asus sends back), so it is read again, at most once a minute.
+    // window opened (from the path asus sends back), so it is read again for each such message (a few frames on USB).
     const g = t3, snr = msg.snr;
     if (g && snr !== null) {
       const direct = () => nodes.direct(g.gateway.key, `asus ${g.gateway.name}`, snr);
       if (msg.pathLen !== 255) { if ((msg.pathLen & 63) === 0) direct(); }
-      else if (Date.now() - routeRead > 60_000) {
-        routeRead = Date.now();
+      else if (!readingRoute) {
+        readingRoute = true;
         void g.radio.contacts().then((cs) => {
           g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
           if (g.gateway.pathLen === 0) { direct(); render(); }
-        }, () => {});
-      } else if (g.gateway.pathLen === 0) direct();
+        }, () => {}).finally(() => { readingRoute = false; });
+      }
     }
     const r = assemble(text);
     if (!r) return;
