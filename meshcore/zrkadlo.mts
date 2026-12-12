@@ -39,7 +39,9 @@ export type Thread = {
   messages: Msg[];
 };
 type Project = { title: string; path: string };
-export type Copy = { at?: string; error?: string; tried?: string };
+// at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
+// tried: the last try; error: why the last try failed.
+export type Copy = { at?: string; ok?: string; error?: string; tried?: string };
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
 
@@ -232,6 +234,7 @@ export const sync = async () => {
     dirty = true;
     if (r.status === "rejected") { copy.error = r.reason instanceof Error ? r.reason.message : String(r.reason); return; }
     delete copy.error;
+    copy.ok = now;
     const snap = r.value;
     if (snap.unchanged) return;
     const keep = new Set(snap.ids);
