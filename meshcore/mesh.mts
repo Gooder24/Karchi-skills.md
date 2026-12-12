@@ -11,7 +11,7 @@ import { flash } from "./dfu.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
 import { refreshDirectory } from "./uzly.mts";
-import { snapshot, sync } from "./zrkadlo.mts";
+import { findThread, snapshot, sync } from "./zrkadlo.mts";
 const FIRMWARE =
   "https://github.com/meshcore-dev/MeshCore/releases/download/companion-v1.19.0/Xiao_nrf52_companion_radio_usb-v1.19.0-a292187.zip";
 
@@ -28,10 +28,11 @@ mesh flash [zip] [--touch]    MeshCore companion USB firmware (default ${FIRMWAR
                               --touch reboots a running app into the bootloader first
 mesh t3 <command>             T3 Code on asus over the radio (mesh t3 ? for help)
 mesh chat                     mesh t3 typed line by line, the radio held for the whole session
-mesh app                      one window: asus's threads (from the copy, also offline), messages over the radio,
-                              the nodes the radio hears
-mesh sync                     copy asus's threads to this machine for mesh app (needs asus in reach)
-mesh zrkadlo [--since iso]    asus: the threads changed since then as JSON (what mesh sync fetches)
+mesh app                      one window: the threads of asus, x270, dell and e540 (from the copy, also offline),
+                              messages over the radio, the nodes the radio hears
+mesh sync                     copy every machine's threads here for mesh app (needs internet)
+mesh zrkadlo [--since iso]    this machine's threads changed since then as JSON (what mesh sync fetches)
+mesh najdi <short id>         this machine's thread with that short id (what the gateway asks other machines)
 mesh auto                     x270 service: keeps the copy fresh, opens mesh app when asus is out of reach`;
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -319,6 +320,13 @@ switch (cmd) {
   case "sync": {
     const r = await sync();
     console.log(`${r.changed} threads changed, ${r.total} in the copy`);
+    for (const [machine, c] of Object.entries(r.machines)) console.log(`  ${machine}: ${c.error ? `not reached (${c.error})` : `copy from ${c.at}`}`);
+    break;
+  }
+  case "najdi": {
+    const id = args[0] && (await findThread(args[0]));
+    if (!id) fail(`no thread ${args[0] ?? ""}`);
+    console.log(id);
     break;
   }
   case "zrkadlo": {
