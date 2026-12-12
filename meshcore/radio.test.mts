@@ -43,7 +43,7 @@ test("of eight programs that want the radio at once, exactly one gets it", async
   const tries = await Promise.allSettled(Array.from({ length: 8 }, () => lockRadio("/dev/null")));
   const won = tries.filter((t) => t.status === "fulfilled");
   assert.equal(won.length, 1);
-  assert.ok(tries.every((t) => t.status === "fulfilled" || /in use/.test(String(t.reason))));
+  assert.ok(tries.every((t) => t.status === "fulfilled" || /používa iný program/.test(String(t.reason))));
   (won[0] as PromiseFulfilledResult<() => void>).value();
   await new Promise((r) => setTimeout(r, 50));
   (await lockRadio("/dev/null"))();
@@ -55,7 +55,7 @@ test("a holder killed by SIGTERM or SIGKILL leaves the radio free", async () => 
       `const { lockRadio } = await import(${JSON.stringify(new URL("./radio.mts", import.meta.url).href)});
        await lockRadio("/dev/null"); console.log("locked"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
     await once(child.stdout!, "data");
-    await assert.rejects(lockRadio("/dev/null"), /in use/);
+    await assert.rejects(lockRadio("/dev/null"), /používa iný program/);
     child.kill(signal);
     await once(child, "exit");
     (await lockRadio("/dev/null"))();

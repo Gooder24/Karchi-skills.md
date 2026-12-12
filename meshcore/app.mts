@@ -60,6 +60,9 @@ const ago = (ms: number) => {
 };
 const mark = (t: Thread) =>
   t.waiting ? "?" : t.status === "running" || t.status === "waiting" ? "▶" : t.status === "failed" ? "!" : t.status === "completed" ? "✓" : "·";
+// A thread's status as T3 names it, in words for the thread's heading.
+const statusText: Record<string, string> = { running: "beží", completed: "hotové", failed: "zlyhalo", idle: "nečinné", interrupted: "prerušené", cancelled: "zrušené", rolled_back: "vrátené späť", waiting: "čaká na teba", "waiting-input": "čaká na teba" };
+const said = (status: string) => statusText[status] ?? status;
 // The mark mesh-t3 puts after a thread's id ("<id> <mark>: <text>"); "+" is the rest of a long reply.
 const statusOf: Record<string, string> = { "✓": "completed", "? čaká": "waiting-input", "!": "failed", "▶": "running" };
 
@@ -244,9 +247,9 @@ export const app = async () => {
       right.push(bold(fit("asus cez rádio: ls, ?, chyby · píš príkazy priamo (ls weft, ?)", rightW)));
       for (const m of systemLog) lines.push(dim(time(m.at)), ...wrap(m.text, rightW), "");
     } else if (t && single) { // the title on lines of its own, the rest under it
-      right.push(...wrap(t.title || address(t), rightW).slice(0, 2).map((l) => bold(l)), dim(fit(`${machineOf(t)} · ${t.project || "bez projektu"} · ${address(t)} · ${t.status}`, rightW)));
+      right.push(...wrap(t.title || address(t), rightW).slice(0, 2).map((l) => bold(l)), dim(fit(`${machineOf(t)} · ${t.project || "bez projektu"} · ${address(t)} · ${said(t.status)}`, rightW)));
     } else if (t) {
-      right.push(bold(fit(`${t.title} · ${machineOf(t)} · ${t.project || "?"} · ${address(t)} · ${t.status}`, rightW)));
+      right.push(bold(fit(`${t.title} · ${machineOf(t)} · ${t.project || "?"} · ${address(t)} · ${said(t.status)}`, rightW)));
     }
     if (t) {
       for (const m of t.messages) {
@@ -277,8 +280,8 @@ export const app = async () => {
     const keys = !single
       ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q"
       : view === "list"
-        ? "↑↓ vlákno · Enter otvorí · Tab stroj/projekt · /new text · /q"
-        : "Esc späť na zoznam · ↑↓ ďalšie vlákno · PgUp/PgDn · Enter pošle · /s · /v";
+        ? "↑↓ vlákno · Enter otvorí · Tab filter · /q koniec"
+        : "Esc späť · Enter pošle · /s · /v · PgUp/PgDn";
     out.push(dim(fit(status ?? keys, W)));
     const sel = mirror.threads[selected];
     const prompt = !sel ? "asus> " : `${address(sel)}> `;

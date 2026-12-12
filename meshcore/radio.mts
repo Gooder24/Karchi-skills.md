@@ -24,7 +24,7 @@ export const findRadio = () => {
   if (existsSync("/dev/meshcore")) return "/dev/meshcore";
   const byId = "/dev/serial/by-id";
   const hit = existsSync(byId) ? readdirSync(byId).find((n) => /XIAO|MeshCore/i.test(n)) : undefined;
-  if (!hit) throw new Error("no MeshCore radio on USB (no /dev/meshcore, nothing in /dev/serial/by-id)");
+  if (!hit) throw new Error("na USB nie je rádio MeshCore (chýba /dev/meshcore aj záznam v /dev/serial/by-id)");
   return `${byId}/${hit}`;
 };
 
@@ -35,7 +35,7 @@ export const lockRadio = async (device: string) => {
   await new Promise<void>((resolve, reject) => {
     server.once("error", (e: NodeJS.ErrnoException) =>
       reject(e.code === "EADDRINUSE"
-        ? new Error("the radio is in use by another program (on asus mesh-t3: systemctl --user stop mesh-t3, then start)")
+        ? new Error("rádio používa iný program (na asuse brána mesh-t3: systemctl --user stop mesh-t3, potom start)")
         : e));
     server.listen(`\0meshcore-${basename(realpathSync(device))}`, () => resolve());
   });
