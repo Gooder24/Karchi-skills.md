@@ -209,11 +209,11 @@ export const app = async () => {
   // One read at a time; a message that comes during a read gets a read of its own after it, since the route may
   // have changed meanwhile.
   let readingRoute = false;
-  let readAgain: (() => void) | undefined;
+  let readAgain: (() => void)[] = [];
   const readRoute = (direct: () => void): void => {
     const g = t3;
     if (!g) return;
-    if (readingRoute) { readAgain = direct; return; }
+    if (readingRoute) { readAgain.push(direct); return; }
     readingRoute = true;
     void g.radio.contacts().then((cs) => {
       g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
@@ -221,8 +221,8 @@ export const app = async () => {
     }, () => {}).finally(() => {
       readingRoute = false;
       const next = readAgain;
-      readAgain = undefined;
-      if (next) readRoute(next);
+      readAgain = [];
+      if (next.length) readRoute(() => { for (const d of next) d(); });
     });
   };
   const say = (text: string) => { systemLog.push({ text, at: Date.now() }); systemLog.splice(0, systemLog.length - 50); };
