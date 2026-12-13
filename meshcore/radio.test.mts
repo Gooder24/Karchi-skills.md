@@ -281,9 +281,9 @@ test("a reply that comes before the radio confirms its command does not leave th
      r.mirror.threads["mcp:def45600-0000"] = { ...stub, id: "mcp:def45600-0000", messages: [] };
      sent.push(r.threads().filter((t) => t.id.includes("def456")).map((t) => t.id).join(","));
      // a new thread the gateway could not start: its message waits no more and the window is told why
-     r["pendingNew"].push({ project: "", text: "nepôjde", machine: "dell" });
+     r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus" }, { project: "", text: "nepôjde", machine: "dell" });
      r["onReply"]({ kind: "reply", raw: "new: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
-     sent.push(r["pendingNew"].length === 0 && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
+     sent.push(r["pendingNew"].map((p) => p.text).join() === "staršie, ešte bez odpovede" && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";

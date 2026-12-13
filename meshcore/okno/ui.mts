@@ -42,7 +42,8 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0; // a new thread was asked for: open it once its first reply names it
+let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0;
+let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send // a new thread was asked for: open it once its first reply names it
 
 // Text
 
@@ -135,8 +136,11 @@ const refresh = async () => {
     // The gateway did not start it: the text comes back to the box, the hint says why.
     else if (newSent && state.newError && state.newError.at > newErrorSeen) {
       newSent = false;
-      if (selected === "nove" && !text.value.trim()) text.value = newText;
-      else if (!drafts.get("nove")) drafts.set("nove", newText);
+      newFailed = state.newError.text;
+      // back where it was typed, before anything typed meanwhile
+      const join = (typed: string) => typed.trim() ? `${newText}\n${typed}` : newText;
+      if (selected === "nove") text.value = join(text.value);
+      else drafts.set("nove", join(drafts.get("nove") ?? ""));
       newText = ""; drawn.thread = "";
     }
     newErrorSeen = state.newError?.at ?? newErrorSeen;
@@ -258,6 +262,7 @@ const drawThread = () => {
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
+      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, ""))}. Text je späť v políčku; Enter to skúsi znova.</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -327,7 +332,7 @@ const drawComposer = () => {
     : "Model tohto vlákna. Cez rádio ho nezmeníš (T3 príkaz, ktorý správu doručí, model nemení); vieš však pokračovať v novom vlákne s iným modelom.";
   if (modelBtn.disabled) { modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false"); }
   const fresh = state.status && Date.now() - statusAt < 15_000;
-  hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené/.test(state.status!) ? " err" : ""}`;
+  hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené|^new: |^! /.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
     : value ? `ide rádiom na asus · ${bytes(command)} B · ${plural(parts(command), "správa", "správy", "správ")}`
     : "Enter pošle · Shift+Enter nový riadok";
@@ -338,6 +343,7 @@ const drawComposer = () => {
 
 // The session logs the gateway command it sends; the window says what it means.
 const plain = (status: string) => {
+  if (status.startsWith("new: ")) return `nové vlákno sa nezaložilo: ${status.slice(5).replace(/^! /, "")}`;
   const sent = status.match(/^posielam: (\S+)/)?.[1];
   if (!sent) return status;
   return sent === "v" ? "sťahujem zvyšok odpovede…" : sent === "s" ? "pýtam si poslednú odpoveď…" : sent === "new" ? "zakladám nové vlákno…" : "posielam rádiom…";
@@ -381,6 +387,7 @@ const send = () => {
   if (!value || text.disabled) return;
   if (selected === "nove") {
     newSent = true;
+    newFailed = "";
     newBefore = state?.lastNew;
     newText = value;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
