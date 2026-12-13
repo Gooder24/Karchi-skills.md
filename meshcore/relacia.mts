@@ -69,8 +69,15 @@ export const replies = () => {
 };
 
 // A reply cut for the radio and its rest asked for with v are one message; `more` is how many radio messages are left.
+const sameStart = (a: string, b: string) => {
+  const head = a.replace(LOST_END, "").trimEnd();
+  const n = Math.min(60, head.length, b.length);
+  return n > 0 && head.slice(0, n) === b.slice(0, n);
+};
+
 export const joined = (messages: Msg[]) => {
   const out: (Msg & { more?: number })[] = [];
+  let incomplete: (Msg & { more?: number }) | undefined;
   for (const m of messages) {
     const cut = m.role === "assistant" && m.via;
     const more = cut ? Number(m.text.match(MORE)?.[1]) || undefined : undefined;
@@ -82,8 +89,10 @@ export const joined = (messages: Msg[]) => {
     // over the radio too: a copy taken meanwhile replaces those parts with T3's whole reply.
     const start = m.cont ? out.findLast((o) => o.role === "assistant") : undefined;
     if (start?.via) Object.assign(start, { text: start.text + text, more, at: m.at });
-    // The same reply again from its start (Posledná odpoveď) takes the place of a copy that came incomplete.
-    else if (cut && !m.cont && prev?.role === "assistant" && prev.via && (prev.more || prev.text.endsWith(LOST_END))) Object.assign(prev, { ...m, text, more });
+    // The same reply again from its start (Posledná odpoveď) takes the place of a copy that came incomplete, also
+    // above a message typed after it; it is known by its beginning.
+    else if (cut && !m.cont && (incomplete = out.findLast((o) => o.role === "assistant"))?.via && (incomplete.more || incomplete.text.endsWith(LOST_END))
+      && sameStart(incomplete.text, text)) Object.assign(incomplete, { ...m, text, more });
     else out.push({ ...m, text: m.cont ? `… ${text}` : text, more });
   }
   return out;
@@ -119,13 +128,19 @@ export class Relacia {
   // in a minute was lost on the way.
   private asked = new Map<string, { what: "s" | "v"; at: number }>();
   // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
-  // `answeredAt` counts only a reply's start, not the rest of an earlier one that is still coming.
+  // Which reply (counted in `replies`) each thread got last; `answeredAt` counts only a reply's start, not the rest of
+  // an earlier one that is still coming.
   private repliedAt = new Map<string, number>();
   private answeredAt = new Map<string, number>();
-  private repliedSince(id: string, at: number) { return (this.repliedAt.get(id) ?? 0) >= at; }
+  private repliedSince(id: string, n: number) { return (this.repliedAt.get(id) ?? 0) > n; }
   private replies = 0;
-  // `waiting` is for a message's answer (an agent's run, minutes) unless `asked` says it is for an `s` or `v`.
-  private waitsForAnswer(id: string) { return this.waiting.has(id) && !this.asked.has(id); }
+  // A thread waits for its message's answer (an agent's run, minutes: `forAnswer`) or for an `s` or `v` (seconds:
+  // `asked`), both at once too; a reply's start answers an `s` first, since that comes back long before an agent's run ends.
+  private forAnswer = new Set<string>();
+  private wait(id: string) {
+    if (!this.forAnswer.has(id) && !this.asked.has(id)) this.waiting.delete(id);
+    else if (!this.waiting.has(id)) this.waiting.set(id, Date.now());
+  }
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -241,10 +256,9 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
-    const at = Date.now();
+    const at = this.replies;
     const sent = await this.send(`${what} ${address(t)}`);
-    // A message of Karchi's still waiting for its answer keeps waiting for that, not for this.
-    if (sent && !this.repliedSince(threadId, at) && !this.waitsForAnswer(threadId)) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
+    if (sent && !this.repliedSince(threadId, at)) { this.asked.set(threadId, { what, at: Date.now() }); this.wait(threadId); }
     this.changed();
     return sent;
   }
@@ -254,13 +268,12 @@ export class Relacia {
     const before = this.fetching.size + this.asked.size;
     for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
       this.fetching.delete(id);
-      if (!this.waitsForAnswer(id)) { this.waiting.delete(id); this.asked.delete(id); }
       this.lost(id, true);
       this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
     }
     for (const [id, { what, at }] of this.asked) if (Date.now() - at > 60_000) {
       this.asked.delete(id);
-      this.waiting.delete(id);
+      this.wait(id);
       if (what === "v") this.lost(id, true);
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
@@ -315,12 +328,12 @@ export class Relacia {
     out.state = "posiela sa";
     delete out.error;
     this.changed();
-    const at = Date.now();
+    const at = this.replies;
     const err = t ? await this.sendRaw(`${address(t)} ${out.text}`) : "vlákno už nie je v kópii";
     if (err) { out.state = "nedoručené"; out.error = err; this.changed(); return; }
     this.outbox.splice(this.outbox.indexOf(out), 1);
     this.mirror = addMessage(out.thread, { role: "user", text: out.text, via: "mesh" });
-    if ((this.answeredAt.get(out.thread) ?? 0) < at) { this.waiting.set(out.thread, Date.now()); this.asked.delete(out.thread); }
+    if ((this.answeredAt.get(out.thread) ?? 0) <= at) { this.forAnswer.add(out.thread); this.wait(out.thread); }
     this.changed();
   }
 
@@ -381,10 +394,13 @@ export class Relacia {
     } else if (th) {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
       // The rest of a reply answers only a `v`, not a message sent after that reply began.
-      if (!r.cont || this.asked.get(th.id)?.what === "v") { this.waiting.delete(th.id); this.asked.delete(th.id); }
-      this.repliedAt.set(th.id, Date.now());
-      if (!r.cont) this.answeredAt.set(th.id, Date.now());
-      this.replies++;
+      const asked = this.asked.get(th.id)?.what;
+      if (r.cont) { if (asked === "v") this.asked.delete(th.id); }
+      else if (asked === "s") this.asked.delete(th.id);
+      else { this.forAnswer.delete(th.id); this.asked.delete(th.id); }
+      this.wait(th.id);
+      this.repliedAt.set(th.id, ++this.replies);
+      if (!r.cont) this.answeredAt.set(th.id, this.replies);
       // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
       if (r.body.endsWith(LOST_END)) this.lost(th.id, true);
       else if (!r.cont) this.lost(th.id, false);
