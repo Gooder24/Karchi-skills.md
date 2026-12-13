@@ -233,7 +233,7 @@ fi
 # mesh-t3: len na asuse odpovedá T3 Code cez rádio MeshCore rádiu z x270 (meshcore/SKILL.md).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.config/systemd/user"
-  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,zrkadlo.mts,mesh-t3.service} | sha256sum)
+  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,zrkadlo.mts,modely.mts,mesh-t3.service} | sha256sum)
   if [ "$v" != "$(cat "$HOME/.config/mesh-t3.verzia" 2>/dev/null)" ] ||
      ! systemctl --user is-enabled -q mesh-t3.service 2>/dev/null; then
     cp "$R/meshcore/mesh-t3.service" "$HOME/.config/systemd/user/"
