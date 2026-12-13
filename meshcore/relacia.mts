@@ -86,9 +86,10 @@ export class Relacia {
   readonly nodes: NodeLog;
   lastNew: string | undefined; // the thread `new` started last, once its first reply named it
   // The window asks for the rest of a long reply by itself, three radio messages at a time, as v typed by hand would,
-  // until the end or until stopMore; `fetching` are the threads whose rest is on its way.
+  // until the end or until stopMore; `fetching` are the threads whose rest is on its way (since when). A `v` that did
+  // not reach asus, or whose part got lost on the way, ends it, so the window offers „Zobraziť ďalej“ again.
   autoMore = false;
-  readonly fetching = new Set<string>();
+  readonly fetching = new Map<string, number>();
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -119,7 +120,7 @@ export class Relacia {
     this.timers.push(
       setInterval(() => void this.probe(), 20_000),
       setInterval(() => { if (this.reload()) this.changed(); }, 5000),
-      setInterval(() => { for (const r of this.assemble.flush()) this.onReply(r); this.changed(); }, 30_000), // "pred N min", a lost end
+      setInterval(() => { for (const r of this.assemble.flush()) this.onReply(r); this.dropStale(); this.changed(); }, 30_000), // "pred N min", a lost end
     );
   }
 
@@ -195,16 +196,30 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
-    if (await this.send(`${what} ${address(t)}`)) this.waiting.set(threadId, Date.now());
+    const sent = await this.send(`${what} ${address(t)}`);
+    if (sent) this.waiting.set(threadId, Date.now());
     this.changed();
+    return sent;
   }
 
+  // A part of the rest comes about 12 s after its `v`; one that has not come in a minute was lost.
+  private dropStale() {
+    for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
+      this.fetching.delete(id);
+      this.status = "zvyšok odpovede neprišiel; skús „Zobraziť ďalej“";
+    }
+  }
+
+  // Undefined once asus has the command, else why not (the window then keeps the text to send again).
   async newThread(project: string, text: string) {
     const body = text.trim();
-    if (!body) return;
+    if (!body) return "prázdna správa";
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
-    this.pendingNew.push({ project: name === "bez projektu" ? "" : name, text: body });
-    await this.send(project ? `new ${project} ${body}` : `new ${body}`);
+    const pending = { project: name === "bez projektu" ? "" : name, text: body };
+    this.pendingNew.push(pending);
+    const err = await this.sendRaw(project ? `new ${project} ${body}` : `new ${body}`);
+    if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
+    return err;
   }
 
   async advert() {
@@ -307,7 +322,10 @@ export class Relacia {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
       this.waiting.delete(th.id);
       this.status = `odpoveď v ${th.title || r.short}`;
-      if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) { this.fetching.add(th.id); void this.ask(th.id, "v"); }
+      if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
+        this.fetching.set(th.id, Date.now());
+        void this.ask(th.id, "v").then((sent) => { if (!sent) { this.fetching.delete(th.id); this.changed(); } });
+      }
       else this.fetching.delete(th.id);
     } else {
       this.say(r.raw);

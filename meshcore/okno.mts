@@ -147,9 +147,12 @@ export const okno = async (serverOnly: boolean) => {
       req.on("end", () => {
         let a: Action;
         try { a = JSON.parse(body) as Action; } catch { json(res, { error: "zlá požiadavka" }, 400); return; }
-        // Answered at once: the radio takes seconds, and the page follows it through the changes.
+        const failed = (e: unknown) => { r.status = `chyba: ${e instanceof Error ? e.message : String(e)}`; changed(); return r.status; };
+        // A new thread has no place in the window yet, so the page waits for it to keep the text when it did not go.
+        if (a.kind === "new") { void r.newThread(a.project, a.text).catch(failed).then((error) => json(res, { ok: !error, error })); return; }
+        // The rest is answered at once: the radio takes seconds, and the page follows it through the changes.
         json(res, { ok: true });
-        act(r, a).catch((e: unknown) => { r.status = `chyba: ${e instanceof Error ? e.message : String(e)}`; changed(); });
+        act(r, a).catch(failed);
       });
     } else res.writeHead(404).end();
   });

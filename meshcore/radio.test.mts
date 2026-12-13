@@ -6,6 +6,9 @@ import { address, shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
 import { chunks, lockRadio, relayHops } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
@@ -156,4 +159,27 @@ test("every kind of T3 thread id gives a distinct 6-digit short id", () => {
   assert.equal(shortId("mcp:launch:fa423c0a13f64cdbea1b00255dc5fcf0c13075e99c63b35c676b2e0ca31886a5"), "fa423c");
   assert.equal(shortId("thread:project:mcp%3A06a8821f-ef97-443a-b049-6194029e0efb:407ebd95-4bc3-47cd-94f1-5705d34a4b20"), "407ebd");
   assert.equal(shortId("mesh:03598d"), "03598d");
+});
+
+// Without a radio, the way a window is when asus's gateway or another program holds it; a home of its own, since the
+// session writes its copy of the threads there.
+test("without a radio a new thread says why it did not go, and a long reply does not claim its rest is on the way", async () => {
+  const home = mkdtempSync(join(tmpdir(), "mesh-test-"));
+  const child = spawn(process.execPath, ["--input-type=module", "-e",
+    `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
+     const r = new Relacia(() => {});
+     r.autoMore = true;
+     const newError = await r.newThread("scratch", "ahoj");
+     const nothingWaits = r["pendingNew"].length === 0; // its reply would otherwise be taken for the next new thread's
+     r["pendingNew"].push({ project: "", text: "otázka, ktorá prešla" });
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "prvá časť [+5, v abc123]", status: "completed" });
+     await new Promise((done) => setTimeout(done, 50));
+     const stub = Object.values(r.mirror.threads).find((t) => t.messages.some((m) => m.text.startsWith("prvá časť")));
+     console.log(JSON.stringify({ newError, nothingWaits, stub: !!stub, fetching: r.fetching.size }));`],
+    { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  child.stdout!.on("data", (d: Buffer) => { out += d; });
+  await once(child, "exit");
+  rmSync(home, { recursive: true });
+  assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0 });
 });
