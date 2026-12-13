@@ -187,16 +187,23 @@ const handle = async (from: string, text: string) => {
     if (!n.body) return reply(from, "new [proj] [~model] [^id] <text>");
     const earlier = n.from ? await resolveId(n.from) : undefined;
     if (n.from && !earlier) return reply(from, `neznáme vlákno ^${n.from}`);
-    const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}${earlier.machine === GATEWAY_MACHINE ? "" : ` na stroji ${earlier.machine}`}: jeho správy ukáže ${earlier.machine === GATEWAY_MACHINE ? "" : `ssh ${earlier.machine} `}t3 thread show ${earlier.id} --messages 20.)` : "";
+    // A thread that goes on from another runs where that one ran, in its project: its checkout and changes are there.
+    const where = earlier?.machine ?? GATEWAY_MACHINE;
+    let project = projectPath(n.project);
+    if (earlier) {
+      const shown = await run(["thread", "show", earlier.id, "--messages", "0", "--json"], undefined, where);
+      try { project = (JSON.parse(shown.out) as { thread?: { projectId?: string } }).thread?.projectId ?? project; } catch { /* keep the alias */ }
+    }
+    const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}: jeho správy ukáže t3 thread show ${earlier.id} --messages 20.)` : "";
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
-    const r = await run(["thread", "start", projectPath(n.project), "-", "--title", n.body.slice(0, 60), ...startFlags(n.model), "--json"],
-      n.body + pointer + PROMPT_SUFFIX);
+    const r = await run(["thread", "start", project, "-", "--title", n.body.slice(0, 60), ...startFlags(n.model), "--json"],
+      n.body + pointer + PROMPT_SUFFIX, where);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
-    if (!started.threadId || !started.runId) return reply(from, t3Error(r, GATEWAY_MACHINE));
-    const id = shortId(started.threadId);
+    if (!started.threadId || !started.runId) return reply(from, t3Error(r, where));
+    const id = shortId(started.threadId, where);
     save();
-    return answer(from, id, started.threadId, started.runId, GATEWAY_MACHINE);
+    return answer(from, id, started.threadId, started.runId, where);
   }
   const found = parseAddress(word) ? await resolveId(word) : undefined;
   if (!found || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);

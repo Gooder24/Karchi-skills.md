@@ -9,7 +9,7 @@ import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { DEFAULT_MODEL, MODELS, providerOf, type Model } from "./modely.mts";
 import { PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
-import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
+import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
 
 export const SYSTEM = "asus"; // the gateway's own entry: replies that belong to no thread (ls, ?, errors)
 export const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
@@ -293,7 +293,8 @@ export class Relacia {
     const body = (typedModel ? text.trim().slice(typed![0].length) : text).trim();
     if (!body) return "prázdna správa";
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
-    const pending = { project: name === "bez projektu" ? "" : name, text: body, model: chosen };
+    const earlier = from ? Object.values(this.mirror.threads).find((t) => address(t) === from) : undefined;
+    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen };
     this.pendingNew.push(pending);
     const err = await this.sendRaw(["new", project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
     if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
@@ -395,7 +396,7 @@ export class Relacia {
   }
 
   private onReply(r: Reply) {
-    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? (r.machine === GATEWAY_MACHINE ? this.newStub(r.short) : undefined) : undefined;
+    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? this.newStub(r.short, r.machine) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -427,13 +428,13 @@ export class Relacia {
   }
 
   // A reply about a thread not in the copy: the one `new` just started.
-  private newStub(short: string) {
+  private newStub(short: string, machine: string) {
     const n = this.pendingNew.shift();
     if (!n) return undefined;
-    const id = `mesh:${short}`;
+    const id = stubId(short, machine);
     const m = n.model ?? MODELS.find((x) => x.alias === DEFAULT_MODEL)!; // the gateway starts it on the default
     const model = { model: m.label, provider: providerOf(m.provider) };
-    this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running", ...model });
+    this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running", machine, ...model });
     this.lastNew = id;
     return this.mirror.threads[id];
   }

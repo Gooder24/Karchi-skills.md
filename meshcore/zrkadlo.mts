@@ -24,6 +24,8 @@ export const thisMachine = () => HOSTS[hostname()] ?? hostname();
 // A thread of another machine than asus goes as <short id>@<machine>.
 export const shortId = (id: string) => id.slice(id.lastIndexOf(":") + 1).slice(0, 6);
 export const machineOf = (t: { machine?: string }) => t.machine ?? GATEWAY_MACHINE;
+// A thread known only from the radio, until the copy brings the real one: mesh:<short id>[@machine].
+export const stubId = (short: string, machine: string) => `mesh:${short}${machine === GATEWAY_MACHINE ? "" : `@${machine}`}`;
 export const address = (t: { id: string; machine?: string }) =>
   machineOf(t) === GATEWAY_MACHINE ? shortId(t.id) : `${shortId(t.id)}@${machineOf(t)}`;
 
@@ -262,16 +264,14 @@ export const sync = async () => {
     for (const t of snap.threads) m.threads[t.id] = { ...t, machine };
     // A thread started over the radio is in T3 before its first reply makes its stub: a stub older than this copy
     // (a minute for the clocks of the two machines) that T3 no longer lists was archived or deleted there.
-    if (machine === GATEWAY_MACHINE) {
-      const shorts = new Set(snap.ids.map((id) => shortId(id)));
-      const before = new Date(Date.parse(snap.at) - 60_000).toISOString();
-      for (const [id, t] of Object.entries(m.threads)) if (id.startsWith("mesh:") && !shorts.has(id.slice(5)) && t.updatedAt < before) delete m.threads[id];
-    }
+    const shorts = new Set(snap.ids.map((id) => shortId(id)));
+    const before = new Date(Date.parse(snap.at) - 60_000).toISOString();
+    for (const [id, t] of Object.entries(m.threads)) if (id.startsWith("mesh:") && machineOf(t) === machine && !shorts.has(shortId(id)) && t.updatedAt < before) delete m.threads[id];
     copy.at = snap.at;
     copy.v = COPY;
     changed += snap.threads.length;
   });
-  for (const t of Object.values(m.threads)) if (!t.id.startsWith("mesh:") && machineOf(t) === GATEWAY_MACHINE) delete m.threads[`mesh:${shortId(t.id)}`];
+  for (const t of Object.values(m.threads)) if (!t.id.startsWith("mesh:")) delete m.threads[stubId(shortId(t.id), machineOf(t))];
   // A machine with no changes sends nothing, so the copy itself lets go of what is older than FIRST_DAYS.
   const keepFrom = new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString();
   for (const [id, t] of Object.entries(m.threads)) if (t.updatedAt <= keepFrom) delete m.threads[id];
