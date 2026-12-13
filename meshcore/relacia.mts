@@ -78,8 +78,10 @@ export const joined = (messages: Msg[]) => {
     // that one space, is the break the text had there.
     const text = cut ? m.text.replace(MORE, (tail) => tail.match(/^\s*/)![0].slice(0, -1)) : m.text;
     const prev = out.at(-1);
-    // Only onto a part that came over the radio too: a copy taken meanwhile replaces those parts with T3's whole reply.
-    if (m.cont && prev?.role === "assistant" && prev.via) Object.assign(prev, { text: prev.text + text, more, at: m.at });
+    // The rest goes onto its reply's start, also past a message typed while it was coming; only onto a part that came
+    // over the radio too: a copy taken meanwhile replaces those parts with T3's whole reply.
+    const start = m.cont ? out.findLast((o) => o.role === "assistant") : undefined;
+    if (start?.via) Object.assign(start, { text: start.text + text, more, at: m.at });
     // The same reply again from its start (Posledná odpoveď) takes the place of a copy that came incomplete.
     else if (cut && !m.cont && prev?.role === "assistant" && prev.via && (prev.more || prev.text.endsWith(LOST_END))) Object.assign(prev, { ...m, text, more });
     else out.push({ ...m, text: m.cont ? `… ${text}` : text, more });
@@ -111,13 +113,17 @@ export class Relacia {
   readonly fetching = new Map<string, number>();
   // Threads whose asked-for part never came: the gateway moved on when it sent it, so another `v` would skip it;
   // `s` sends the whole reply again from its start.
+  // Kept on disk: after the window is closed and opened again, the gateway has still moved past the missing part.
   readonly restLost = new Set<string>();
   // An `s` or `v` that reached asus: its reply comes in seconds, not after an agent's run, so one that has not come
   // in a minute was lost on the way.
   private asked = new Map<string, { what: "s" | "v"; at: number }>();
   // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
+  // `answeredAt` counts only a reply's start, not the rest of an earlier one that is still coming.
   private repliedAt = new Map<string, number>();
+  private answeredAt = new Map<string, number>();
   private repliedSince(id: string, at: number) { return (this.repliedAt.get(id) ?? 0) >= at; }
+  private replies = 0;
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -133,10 +139,18 @@ export class Relacia {
   private changed: () => void;
   // A flood advert goes through the whole network: at most one per 5 minutes, also across closing and opening the window.
   private advertFile = join(homedir(), ".local/state/mesh/ohlas");
+  private lostFile = join(homedir(), ".local/state/mesh/stratene.json");
+  private readLost(): string[] { try { return JSON.parse(readFileSync(this.lostFile, "utf8")) as string[]; } catch { return []; } }
+  private lost(id: string, yes: boolean) {
+    if (yes === this.restLost.has(id)) return;
+    if (yes) this.restLost.add(id); else this.restLost.delete(id);
+    try { mkdirSync(dirname(this.lostFile), { recursive: true }); writeFileSync(this.lostFile, JSON.stringify([...this.restLost])); } catch {}
+  }
 
   constructor(changed: () => void) {
     this.changed = changed;
     this.lastAdvert = this.readAdvert();
+    for (const id of this.readLost()) this.restLost.add(id);
     this.nodes = new NodeLog(() => [...this.contactsKnown, ...this.directory], () => this.t3?.self.key);
     this.reload();
   }
@@ -238,13 +252,13 @@ export class Relacia {
     for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
       this.fetching.delete(id);
       this.waiting.delete(id);
-      this.restLost.add(id);
+      this.lost(id, true);
       this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
     }
     for (const [id, { what, at }] of this.asked) if (Date.now() - at > 60_000) {
       this.asked.delete(id);
       this.waiting.delete(id);
-      if (what === "v") this.restLost.add(id);
+      if (what === "v") this.lost(id, true);
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
     return this.fetching.size + this.asked.size < before;
@@ -303,7 +317,7 @@ export class Relacia {
     if (err) { out.state = "nedoručené"; out.error = err; this.changed(); return; }
     this.outbox.splice(this.outbox.indexOf(out), 1);
     this.mirror = addMessage(out.thread, { role: "user", text: out.text, via: "mesh" });
-    if (!this.repliedSince(out.thread, at)) this.waiting.set(out.thread, Date.now());
+    if ((this.answeredAt.get(out.thread) ?? 0) < at) this.waiting.set(out.thread, Date.now());
     this.changed();
   }
 
@@ -312,9 +326,11 @@ export class Relacia {
   private async sendRaw(command: string) {
     if (!this.t3) { this.event("rádio nie je pripojené"); return "rádio nie je pripojené"; }
     this.event(`posielam: ${command.slice(0, 80)}`);
+    const replies = this.replies;
     const err = await this.t3.send(command);
     this.delivery = { ok: !err, at: Date.now() };
-    this.event(err ? `nedoručené (${err}); asus je mimo dosahu rádia` : "doručené na asus, čakám na odpoveď…");
+    // A reply may come before the radio confirms the command; then nothing is waited for any more.
+    this.event(err ? `nedoručené (${err}); asus je mimo dosahu rádia` : this.replies === replies ? "doručené na asus, čakám na odpoveď…" : "doručené na asus");
     return err;
   }
 
@@ -364,9 +380,11 @@ export class Relacia {
       this.waiting.delete(th.id);
       this.asked.delete(th.id);
       this.repliedAt.set(th.id, Date.now());
+      if (!r.cont) this.answeredAt.set(th.id, Date.now());
+      this.replies++;
       // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
-      if (r.body.endsWith(LOST_END)) this.restLost.add(th.id);
-      else if (!r.cont) this.restLost.delete(th.id);
+      if (r.body.endsWith(LOST_END)) this.lost(th.id, true);
+      else if (!r.cont) this.lost(th.id, false);
       this.status = `odpoveď v ${th.title || r.short}`;
       if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
         this.fetching.set(th.id, Date.now());
