@@ -395,13 +395,16 @@ export class Relacia {
     this.changed();
   };
 
+  // The real thread before its stub, when the copy has both for a moment.
   private findShort(short: string, machine: string) {
-    return Object.values(this.mirror.threads).find((t) => shortId(t.id) === short && machineOf(t) === machine);
+    const all = Object.values(this.mirror.threads).filter((t) => shortId(t.id) === short && machineOf(t) === machine);
+    return all.find((t) => !t.id.startsWith("mesh:")) ?? all[0];
   }
 
   private onReply(r: Reply) {
-    // The copy on disk may already have the thread (a sync just now): read it before making a stub.
-    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? (this.reload(), this.findShort(r.short, r.machine)) ?? this.newStub(r.short, r.machine) : undefined;
+    // The copy on disk may already have the thread (a sync just now): read it first; a stat when nothing changed.
+    this.reload();
+    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? this.newStub(r.short, r.machine) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -430,7 +433,13 @@ export class Relacia {
       this.say(r.raw);
       this.status = r.raw.split("\n")[0]!.slice(0, 200);
       // The gateway did not start the new thread: its message waits no more, and the window gets it back.
-      if (r.raw.startsWith("new: ") && this.pendingNew.shift()) { this.newError = { at: Date.now(), text: r.raw.slice(5) }; }
+      // The gateway answers commands in order and refuses at once, so it is the newest `new` (on the machine it names).
+      if (r.raw.startsWith("new: ") && this.pendingNew.length) {
+        const on = r.raw.match(/^new: ! ([a-z0-9]+):/)?.[1];
+        const i = on ? this.pendingNew.findLastIndex((p) => p.machine === on) : -1;
+        this.pendingNew.splice(i >= 0 ? i : this.pendingNew.length - 1, 1);
+        this.newError = { at: Date.now(), text: r.raw.slice(5) };
+      }
     }
   }
 
