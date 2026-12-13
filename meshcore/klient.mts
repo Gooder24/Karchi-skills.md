@@ -1,7 +1,7 @@
 // The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
 // in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
 import { connect } from "node:net";
-import { MAX_TEXT, PUSH, Radio, chunks, type Message } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, commandParts, type Message } from "./radio.mts";
 
 // The asus radio that runs mesh-t3 (2026-12-11).
 export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
@@ -32,11 +32,10 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
   let sending = Promise.resolve<string | undefined>(undefined);
   const send = (command: string) => (sending = sending.then(async () => {
     try {
-      // One message carries 160 B; a longer command goes as parts: the first starts with «, the others but the last
-      // with », so the gateway knows where a command begins and never glues a lost one's start to the next.
-      const parts = chunks(command, MAX_TEXT - 2);
+      // One message carries 160 B; a longer command goes as marked parts (radio.mts commandParts).
+      const parts = commandParts(command);
       for (const [i, p] of parts.entries()) {
-        const r = await radio.sendText(gw.key, i === parts.length - 1 ? p : i === 0 ? `«${p}` : `»${p}`);
+        const r = await radio.sendText(gw.key, p);
         // „príjem nepotvrdil“: the whole command went out but asus did not confirm (it may still have it). A part before
         // the last: the rest never went, so asus cannot act on it.
         if (!r.delivered) return i === parts.length - 1 ? `${gw.name} príjem nepotvrdil` : `${gw.name} nedostal časť ${i + 1}/${parts.length}`;

@@ -423,3 +423,28 @@ test("a snoozed thread wakes for a question or failure that came after it was sn
   // the radio writes .000Z, the copy may not: compared as times
   assert.equal(asleep({ ...base, waiting: true, snoozedAt: "2026-12-14T08:00:00.000Z", questionAt: "2026-12-14T08:00:00Z" }, now), true);
 });
+
+test("a long command comes in counted parts, and a message without a mark is always a whole command", async () => {
+  const { commandParts, commandAssembler, PART_GAP } = await import("./radio.mts");
+  const long = "new scratch %ab " + "slovo ".repeat(60); // ~375 B: three parts
+  const parts = commandParts(long);
+  assert.equal(parts.length, 3);
+  assert.ok(parts[0]!.startsWith("«3") && parts.slice(1).every((p) => p.startsWith("»")) && parts.every((p) => Buffer.byteLength(p) <= 160));
+  assert.deepEqual(commandParts("krátky"), ["krátky"]);
+  const a = commandAssembler();
+  assert.deepEqual([a("x", parts[0]!, 0), a("x", parts[1]!, 1000), a("x", parts[2]!, 2000)], [{}, {}, { run: long }]);
+  // the last part lost, then a short message: it runs alone, the unfinished one is dropped
+  a("x", parts[0]!, 10_000); a("x", parts[1]!, 11_000);
+  const short = a("x", "abc123 ok", 12_000);
+  assert.equal(short.run, "abc123 ok");
+  assert.ok(short.dropped && long.startsWith(short.dropped));
+  // a part whose start was lost, or that came after the gap, is reported, not run
+  assert.deepEqual(a("x", parts[2]!, 13_000), { lost: true });
+  a("x", parts[0]!, 20_000);
+  assert.equal(a("x", parts[1]!, 20_000 + PART_GAP + 1).lost, true);
+  // other senders do not mix
+  a("x", parts[0]!, 30_000);
+  assert.equal(a("y", "ls", 30_500).run, "ls");
+  assert.deepEqual([a("x", parts[1]!, 31_000), a("x", parts[2]!, 32_000)], [{}, { run: long }]);
+  assert.throws(() => commandParts("x".repeat(160 * 40)), /pridlhá/);
+});
