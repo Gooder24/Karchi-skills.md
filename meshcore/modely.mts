@@ -13,7 +13,8 @@ export const MODELS: Model[] = [
 ];
 export const DEFAULT_MODEL = "opus";
 
-// `new` after its first word: the project alias, then `~model`, both optional, then the text.
+// `new` after its first word: the project alias, then `~model`, both optional, then the text. Without `~model` the
+// thread starts on DEFAULT_MODEL, so the window's default label is true; the window leaves `~opus` out to save bytes.
 export const parseNew = (rest: string, projects: Record<string, unknown>, defaultProject: string) => {
   let words = rest.trim();
   const first = words.split(/\s+/, 1)[0] ?? "";
@@ -22,7 +23,7 @@ export const parseNew = (rest: string, projects: Record<string, unknown>, defaul
   const tilde = words.match(/^~(\S+)\s*/);
   const model = tilde ? MODELS.find((m) => m.alias === tilde[1]!.toLowerCase()) : undefined;
   if (tilde && !model) return { project, error: `neznámy model ~${tilde[1]}; ${MODELS.map((m) => `~${m.alias}`).join(" ")}` };
-  return { project, model, body: tilde ? words.slice(tilde[0].length) : words };
+  return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, body: tilde ? words.slice(tilde[0].length) : words };
 };
 
 // The flags of `t3 thread start` for a model.
@@ -33,10 +34,12 @@ type Selection = { instanceId?: string; model?: string; options?: { id: string; 
 export const modelLabel = (s: Selection | undefined) => {
   if (!s?.model) return undefined;
   const known = MODELS.find((m) => m.model === s.model)?.label.replace(/ High$/, "");
-  const bare = s.model.replace(/^claude-|^opencode\//, "");
-  const cap = (w: string) => w[0]!.toUpperCase() + w.slice(1);
-  const gpt = bare.match(/^gpt-([\d.]+)-(\w+)$/), versioned = bare.match(/^([a-z]+)-(\d+)-(\d+)$/);
-  const name = known ?? (gpt ? `${cap(gpt[2]!)} ${gpt[1]}` : versioned ? `${cap(versioned[1]!)} ${versioned[2]}.${versioned[3]}` : cap(bare));
+  // claude-opus-5-5 → Opus 5.5, gpt-6.1-sol → Sol 6.1, opencode-go/kimi-k3.1-pro → Kimi K3.1 Pro
+  const bare = s.model.replace(/^[^/]+\//, "").replace(/^claude-/, "");
+  const cap = (w: string) => w ? w[0]!.toUpperCase() + w.slice(1) : w;
+  const gpt = bare.match(/^gpt-([\d.]+)-(\w+)$/);
+  const words = bare.split("-").reduce<string[]>((out, w) => (/^\d+$/.test(w) && /^\d+(\.\d+)*$/.test(out.at(-1) ?? "") ? [...out.slice(0, -1), `${out.at(-1)}.${w}`] : [...out, w]), []);
+  const name = known ?? (gpt ? `${cap(gpt[2]!)} ${gpt[1]}` : words.map(cap).join(" "));
   const effort = s.options?.find((o) => o.id === "effort" || o.id === "reasoningEffort" || o.id === "thought_level" || o.id === "variant")?.value;
   return typeof effort === "string" && effort !== "t3:default" ? `${name} ${effort[0]!.toUpperCase()}${effort.slice(1)}` : name;
 };

@@ -260,11 +260,12 @@ export const sync = async () => {
     const keep = new Set(snap.ids);
     for (const [id, t] of Object.entries(m.threads)) if (machineOf(t) === machine && !id.startsWith("mesh:") && !keep.has(id)) delete m.threads[id];
     for (const t of snap.threads) m.threads[t.id] = { ...t, machine };
-    // A thread started over the radio is in T3 before its first reply makes its stub: a stub T3 no longer lists was
-    // archived or deleted there.
+    // A thread started over the radio is in T3 before its first reply makes its stub: a stub older than this copy
+    // (a minute for the clocks of the two machines) that T3 no longer lists was archived or deleted there.
     if (machine === GATEWAY_MACHINE) {
       const shorts = new Set(snap.ids.map((id) => shortId(id)));
-      for (const id of Object.keys(m.threads)) if (id.startsWith("mesh:") && !shorts.has(id.slice(5))) delete m.threads[id];
+      const before = new Date(Date.parse(snap.at) - 60_000).toISOString();
+      for (const [id, t] of Object.entries(m.threads)) if (id.startsWith("mesh:") && !shorts.has(id.slice(5)) && t.updatedAt < before) delete m.threads[id];
     }
     copy.at = snap.at;
     copy.v = COPY;
