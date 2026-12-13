@@ -265,21 +265,17 @@ export class Relacia {
     return sent;
   }
 
-  // A part of the rest comes about 12 s after its `v`; one that has not come in a minute was lost.
+  // A reply to `s` or `v` (also the window's own `v`) comes about 12 s after delivery; one that has not come in a
+  // minute was lost.
   private dropStale() {
-    const before = this.fetching.size + this.asked.size;
-    for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
-      this.fetching.delete(id);
-      this.lost(id, true);
-      this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
-    }
+    const before = this.asked.size;
     for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
       this.wait(id);
-      if (what === "v") this.lost(id, true);
+      if (what === "v") { this.fetching.delete(id); this.lost(id, true); }
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
-    return this.fetching.size + this.asked.size < before;
+    return this.asked.size < before;
   }
 
   // Undefined once asus has the command, else why not (the window then keeps the text to send again).
@@ -405,9 +401,8 @@ export class Relacia {
       this.wait(th.id);
       this.replies++;
       if (!r.cont && asked !== "s") this.answeredAt.set(th.id, this.replies); // an s's reply answers no message
-      // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
-      if (r.body.endsWith(LOST_END)) this.lost(th.id, true);
-      else if (!r.cont) this.lost(th.id, false);
+      // A reply whose end got lost needs to start over; a whole one, or a part that only came late, leaves nothing missing.
+      this.lost(th.id, r.body.endsWith(LOST_END));
       this.status = `odpoveď v ${th.title || r.short}`;
       if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
         this.fetching.set(th.id, Date.now());

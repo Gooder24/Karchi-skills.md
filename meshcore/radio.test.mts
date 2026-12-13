@@ -237,8 +237,10 @@ test("a reply that comes before the radio confirms its command does not leave th
      r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "ešte zvyšok", status: "completed", cont: true }); return undefined; };
      await r.write(id, "nová otázka"); // the rest of the reply before comes while it is sent
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "a ešte po doručení", status: "completed", cont: true });
-     r.fetching.set(id, Date.now() - 61_000); r["dropStale"]();
+     r["asked"].set(id, { what: "v", at: Date.now() - 61_000 }); r["dropStale"](); // a lost part does not end the wait for the answer
      const newWaits = r.waiting.has(id);
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "neskorá časť", status: "completed", cont: true });
+     const lateClears = !r.restLost.has(id); // it only came late
      r["sendRaw"] = async () => undefined;
      // the earlier reply again while the agent works on the new message, back before the radio confirms the s
      r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" }); return undefined; };
@@ -252,11 +254,11 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.write(id, "ďalšia otázka");
      stillWaits &&= r.waiting.has(id);
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na novú otázku", status: "completed" });
-     console.log(JSON.stringify({ waiting: early, reopened, newWaits, stillWaits, answered: !r.waiting.has(id) }));`],
+     console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, stillWaits, answered: !r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, stillWaits: true, answered: true });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, stillWaits: true, answered: true });
 });
