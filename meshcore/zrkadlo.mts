@@ -54,7 +54,8 @@ export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v
 // delegated threads and without some others)
 const COPY = 4;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
-type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
+// v: the kind of copy the machine made (COPY when it read its database); missing from a machine still on older code.
+type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean; v?: number };
 
 const run = (cmd: string, args: string[], timeoutMs = 60_000) =>
   new Promise<string>((resolve, reject) => {
@@ -170,12 +171,12 @@ export const snapshot = async (since?: string): Promise<Snapshot> => {
   try {
     // Has any thread changed since then? Nothing to send when not.
     if (since && !(await sql<{ n: number }>(`select count(*) n from orchestration_v2_projection_threads where updated_at > ${q(since)}`))[0]?.n)
-      return { at: since, projects: [], ids: [], threads: [], unchanged: true };
+      return { at: since, projects: [], ids: [], threads: [], unchanged: true, v: COPY };
     const projects = await t3Projects();
-    return { at, projects, ...(await fromDatabase(from, keepFrom)) };
+    return { at, projects, ...(await fromDatabase(from, keepFrom)), v: COPY };
   } catch {
     const projects = await t3Projects();
-    return { at, projects, ...(await fromCli(projects, from, keepFrom)) };
+    return { at, projects, ...(await fromCli(projects, from, keepFrom)), v: 1 };
   }
 };
 
@@ -270,7 +271,7 @@ export const sync = async () => {
     const before = new Date(Date.parse(snap.at) - 60_000).toISOString();
     for (const [id, t] of Object.entries(m.threads)) if (id.startsWith("mesh:") && machineOf(t) === machine && !shorts.has(shortId(id)) && t.updatedAt < before) delete m.threads[id];
     copy.at = snap.at;
-    copy.v = COPY;
+    copy.v = snap.v ?? 0; // what the machine made, so one on older code is fetched whole again once it is updated
     changed += snap.threads.length;
   });
   for (const t of Object.values(m.threads)) if (!t.id.startsWith("mesh:")) delete m.threads[stubId(shortId(t.id), machineOf(t))];

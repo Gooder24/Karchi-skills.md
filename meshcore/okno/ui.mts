@@ -485,12 +485,14 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 // The model menu of a new thread, above the composer as T3's: click or Enter picks, Escape closes.
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
-  const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.modelKey;
+  const sel = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected);
+  // by account, model and effort; a copy from before that compares the label
+  const isNow = (m: { key: string; label: string }) => !!sel && (sel.modelKey ? m.key === sel.modelKey : m.label === sel.model);
   const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead" role="presentation">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s iným modelom:</div>`;
   if (head) modelMenu.setAttribute("aria-describedby", "menuHead"); else modelMenu.removeAttribute("aria-describedby");
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
-    : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.key === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.key === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
+    : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${isNow(m) ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${isNow(m) ? `<span class="meta">tento</span>` : ""}</button>`).join("");
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;
