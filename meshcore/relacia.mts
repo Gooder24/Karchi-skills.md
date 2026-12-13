@@ -406,7 +406,8 @@ export class Relacia {
       // A reply whose end got lost needs to start over; a whole one, or a part that only came late, leaves nothing missing.
       this.lost(th.id, r.body.endsWith(LOST_END));
       this.status = `odpoveď v ${th.title || r.short}`;
-      if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
+      // A part of the old fetch that comes after Posledná odpoveď: the reply starts over, so no `v` for it.
+      if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id) && !(r.cont && asked === "s")) {
         this.fetching.set(th.id, Date.now());
         void this.ask(th.id, "v").then((sent) => { if (!sent) { this.fetching.delete(th.id); this.changed(); } });
       }
