@@ -13,8 +13,10 @@ export const MODELS: Model[] = [
 ];
 export const DEFAULT_MODEL = "opus";
 
-// `new` after its first word: the project alias, then `~model`, both optional, then the text. Without `~model` the
-// thread starts on DEFAULT_MODEL, so the window's default label is true; the window leaves `~opus` out to save bytes.
+// `new` after its first word: the project alias, `~model` and `^<id>[@stroj]`, all optional, then the text. Without
+// `~model` the thread starts on DEFAULT_MODEL, so the window's default label is true; the window leaves `~opus` out to
+// save bytes. `^` names the thread the new one goes on from (another model for the same work): the gateway puts its
+// full id into the prompt, so the radio carries only its short address.
 export const parseNew = (rest: string, projects: Record<string, unknown>, defaultProject: string) => {
   let words = rest.trim();
   const first = words.split(/\s+/, 1)[0] ?? "";
@@ -23,7 +25,10 @@ export const parseNew = (rest: string, projects: Record<string, unknown>, defaul
   const tilde = words.match(/^~(\S+)\s*/);
   const model = tilde ? MODELS.find((m) => m.alias === tilde[1]!.toLowerCase()) : undefined;
   if (tilde && !model) return { project, error: `neznámy model ~${tilde[1]}; ${MODELS.map((m) => `~${m.alias}`).join(" ")}` };
-  return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, body: tilde ? words.slice(tilde[0].length) : words };
+  if (tilde) words = words.slice(tilde[0].length);
+  const caret = words.match(/^\^([0-9a-f]{6}(?:@[a-z0-9]+)?)\s*/);
+  if (caret) words = words.slice(caret[0].length);
+  return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, from: caret?.[1], body: words };
 };
 
 // The flags of `t3 thread start` for a model.

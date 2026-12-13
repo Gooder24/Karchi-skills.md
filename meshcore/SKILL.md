@@ -48,7 +48,8 @@ radio. `mesh app` is the same in one terminal. Both run on `relacia.mts`, so the
   want something (done and not settled, waiting for him, failed) and the open one, each with its project, state, machine
   and model; below them the groups Pracuje, Odložené and Uzavreté, opened by a click. Search lists every match.
 - Model (Karchi, 2026-12-13: „neviem switchnúť model“): a new thread picks its model in the composer, as in T3; an
-  existing thread shows its model there, but the radio cannot change it: `t3 thread send` has no model flag.
+  existing thread shows its model there, but the radio cannot change it: `t3 thread send` has no model flag. Its menu
+  goes on in a new thread on another model instead, with what was typed and `^id` to the old thread.
 - Writing: Enter sends to the selected thread, Shift+Enter is a new line; the box shows how many bytes and radio
   messages it takes. A message on its way says „posiela sa rádiom…“, one that did not reach asus stays with
   „Skúsiť znova“ and „Zahodiť“. „Nové vlákno“ (Ctrl+N) picks the project, „Posledná odpoveď“ is `s`. Ctrl+K search,
@@ -93,7 +94,7 @@ port simulates an outage, also for `mesh okno` and `mesh app`), `MESH_AUTO_RADIO
 |---|---|
 | `?` | help |
 | `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
-| `new [projekt] [~model] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends). `~opus`, `~sonnet`, `~haiku`, `~fable`, `~sol`, `~neon` (`modely.mts`), else the project's default |
+| `new [projekt] [~model] [^id[@stroj]] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends). `~opus`, `~sonnet`, `~haiku`, `~fable`, `~sol`, `~neon` (`modely.mts`), else Opus 5.5 High; `^id` gives the new agent the full id of a thread to go on from |
 | `<id>[@stroj] <text>` | the next message to that thread (a waiting question gets it as the answer); any thread on asus, `@dell`, `@e540` or `@x270` for theirs |
 | `s <id>[@stroj]` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
