@@ -116,6 +116,10 @@ says now applies.
 - **A demo as soon as possible.** Rather a fast working prototype than long planning. A demo is a clickable HTML page in
   the product's real look, shown in the thread (2026-11-25, about the Weft „Rozoslať“ demo: „EPICKÁ UKÁŽKA … ak má byť
   niečo ukážka tak toto“); how: skill `ukazka`.
+- **Prove it in pictures.** After a change he will see or use, the reply shows it: screenshots of the real thing,
+  step by step as he would use it (open, type, send, the result), inline in the reply, not only a path or a
+  description ("provenimi to a zobraz ako to vyzerá a používa sa to v obrázkoch vždy to tak rob", 2026-12-13, about
+  the T3 cez mesh window); how: skill `overenie`, „Show it in pictures“.
 - **He gives feedback in rounds**, often as a screenshot with one sentence. Fix exactly what it
   shows, and do not add anything extra.
 - **Changes in his personal projects** (karchi-os, karchi-skills) are committed straight to `main` and pushed:

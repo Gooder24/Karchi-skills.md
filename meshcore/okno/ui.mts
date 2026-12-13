@@ -35,7 +35,7 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false, newBefore: string | undefined; // a new thread was asked for: open it once its first reply names it
+let newSent = false, newBefore: string | undefined, newText = ""; // a new thread was asked for: open it once its first reply names it
 
 // Text
 
@@ -111,7 +111,7 @@ const refresh = async () => {
     // A status from before the window opened is not news.
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
-    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; select(state.lastNew, false); }
+    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; select(state.lastNew, false); }
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
       const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === state!.gateway && t.short === selected.slice(5));
@@ -192,8 +192,12 @@ const drawThread = () => {
   const back = `<button class="icon-btn back" id="backBtn" title="Späť na vlákna">${ICON.back}</button>`;
   if (selected === "nove") {
     headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na asuse cez rádio</span></div>`;
+    // What was sent stays in sight until the new thread opens with its first reply.
+    const sending = /^posielam/.test(state.status ?? "");
+    const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
+      ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`;
+      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
     body = `<p class="lead">Čo napíšeš sem, ide bráne na asuse tak, ako je: <code>ls</code> ukáže posledné vlákna, <code>?</code> pomoc. Sem prídu aj odpovede, ktoré nepatria žiadnemu vláknu.</p>`
@@ -294,12 +298,15 @@ const send = () => {
   if (selected === "nove") {
     newSent = true;
     newBefore = state?.lastNew;
+    newText = value;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
     void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value }) })
       .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
       .then((res) => {
         if (res.ok) return;
         newSent = false;
+        newText = "";
+        drawn.thread = ""; drawThread();
         if (selected === "nove" && !text.value.trim()) { text.value = value; drawComposer(); }
         else if (!drafts.get("nove")) drafts.set("nove", value);
       });

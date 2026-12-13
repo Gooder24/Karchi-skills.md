@@ -20,6 +20,8 @@
 #   („Overím: pozri web …“), or „netreba – <why>“.
 # - End (this Stop hook): a turn that edited what he sees (UI files, the desktop) runs `pozri` after the last
 #   such edit and Reads one of its screenshots, unless its plan says netreba. Sent back once, like the line.
+#   Its reply then shows him the screenshots too (Karchi, 2026-12-13: „provenimi to a zobraz ako to vyzerá a
+#   používa sa to v obrázkoch vždy to tak rob“): at least one Markdown image of a file on disk.
 import json
 import os
 import re
@@ -444,8 +446,11 @@ def check_plan(event):
             "„Hotové keď“ lines to Karchi in your reply.")
 
 
-def missing_look(event, tools):
-    """Stop: why this turn has to look at what it changed for Karchi, or None."""
+IMAGE = re.compile(r"!\[[^\]\n]*\]\(\s*<?/[^)\n]+\.(?:png|jpe?g|webp|gif)>?\s*\)", re.I)
+
+
+def missing_look(event, tools, text=""):
+    """Stop: why this turn has to look at what it changed for Karchi, or show it to him, or None."""
     last = None
     for i, (name, inp) in enumerate(tools):
         p = inp.get("file_path") or inp.get("notebook_path")
@@ -454,16 +459,23 @@ def missing_look(event, tools):
             last = (i, p)
     if last is None:
         return None
-    ran = False
+    ran = looked = False
     for name, inp in tools[last[0] + 1:]:
         if name == "Bash" and POZRI.search(str(inp.get("command", ""))):
             ran = True
         elif ran and name == "Read" and SHOT.search(str(inp.get("file_path", ""))):
-            return None
+            looked = True
+            break
     path = event.get("transcript_path")
     plan = plan_of(event.get("cwd"), [last[1]], turn_start(path) if isinstance(path, str) else None)
     if plan is not None and PLAN_SKIP.search(plan):
         return None
+    if looked:
+        if IMAGE.search(text):
+            return None
+        return ("this turn changed what Karchi sees, but the reply shows him no screenshot. Show him how it looks and "
+                "how it is used, step by step, as Markdown images with absolute paths (`![what it shows](/abs/….png)`) "
+                "in the Hotové bullets they prove (skill overenie, „Show it in pictures“).")
     return (f"this turn edited what Karchi sees ({last[1][-80:]}) but did not run `pozri web <url>` (`--mobil`) or "
             "`pozri x270` after that edit and Read its shot.png. Look at it the way he will (the address he uses), "
             "fix what the screenshot shows, then end the turn.")
@@ -476,7 +488,9 @@ def decide(event):
     path = event.get("transcript_path")
     if not isinstance(path, str) or not os.path.isfile(path):
         return out
-    look = missing_look(event, read_turn(path)[1])
+    _, tools, text = read_turn(path)
+    last = event.get("last_assistant_message")
+    look = missing_look(event, tools, last if isinstance(last, str) and last.strip() else text)
     if not look:
         return out
     log("block-look", event, look=look[:200])
