@@ -296,12 +296,12 @@ test("a reply that comes before the radio confirms its command does not leave th
      saveMirror(copy); r.mirror = copy;
      r["onReply"]({ kind: "reply", short: "888888", machine: "asus", raw: "", body: "odpoveď starému", status: "completed" });
      sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") && r.lastNew !== "mcp:88888800-0000" ? "old not claimed" : "old claimed");
-     r.dropNew("asus");
-     sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") ? "still waits" : "let go");
+     r.dropNew();
+     sent.push(r["pendingNew"].find((p) => p.text === "nové čaká")?.dropped ? "let go" : "still waits");
      // a new thread the gateway could not start: its message waits no more and the window is told why
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus", req: "x1" }, { project: "", text: "nepôjde", machine: "dell", req: "x2" });
      r["onReply"]({ kind: "reply", raw: "new%x2: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
-     sent.push(r["pendingNew"].map((p) => p.text).join() === "staršie, ešte bez odpovede" && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
+     sent.push(r["pendingNew"].filter((p) => !p.dropped).map((p) => p.text).join() === "staršie, ešte bez odpovede" && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
@@ -324,6 +324,7 @@ test("a new thread over the radio may name its model: new [proj] [~model] text",
   // %req is the last token: what follows is text, also when it looks like a token
   assert.deepEqual([parseNew("weft ~sol %1a ~haiku je slovo", projects, "scratch")].map((n) => [n.model?.alias, n.req, n.body]), [["sol", "1a", "~haiku je slovo"]]);
   assert.equal(parseNew("^1234567 text", projects, "scratch").from, undefined); // a token ends at a space
+  assert.equal(parseNew("~gpt9 %q1 ahoj", projects, "scratch").req, "q1"); // a refusal knows its request too
   assert.match(parseNew("~gpt9 ahoj", projects, "scratch").error ?? "", /neznámy model ~gpt9/);
   assert.deepEqual(startFlags(parseNew("~neon x", projects, "scratch").model!),
     ["--provider", "antigravity_m_j", "--model", "gemini-4-neon", "--option", "thought_level=high"]);
@@ -349,7 +350,8 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r.dropNew(); // Nečakať
      await r.newThread("scratch", "B", "opus"); // %2
      r["onReply"]({ kind: "reply", short: "aaaaaa", machine: "asus", req: "1", raw: "", body: "neskorá odpoveď A", status: "completed" });
-     const aIgnored = !r.mirror.threads["mesh:aaaaaa"] && r["pendingNew"].length === 1;
+     // A's late answer: a row of its own, but the window keeps waiting for B
+     const aIgnored = r.mirror.threads["mesh:aaaaaa"]?.title === "A" && r.lastNew !== "mesh:aaaaaa" && r["pendingNew"].map((p) => p.text).join() === "B";
      r["onReply"]({ kind: "reply", raw: "new%1: ! dell: neskoré odmietnutie A", body: "" });
      const bKept = r["pendingNew"].map((p) => p.text).join() === "B";
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", req: "2", raw: "", body: "odpoveď B", status: "completed" });

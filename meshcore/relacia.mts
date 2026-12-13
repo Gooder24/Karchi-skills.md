@@ -148,7 +148,8 @@ export class Relacia {
   // `known`: the short ids of its machine's threads when it was sent (a stub and its real thread share one), so the new
   // one is told apart if the copy brings it first.
   // `req`: its number, which the gateway echoes, so an answer finds its own request even out of order.
-  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string }[] = [];
+  // `dropped`: the window stopped waiting for it; a late answer still gets its row, but the window does not jump to it.
+  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string; dropped?: boolean }[] = [];
   private lastReq = "";
   // Random, so a late answer to a window that was closed and opened again does not match a new request.
   private newReq = () => Math.floor(Math.random() * 46656).toString(36);
@@ -468,8 +469,8 @@ export class Relacia {
   // The window stopped waiting for its new thread (Nečakať): the newest pending one is let go, and its late answer,
   // carrying its own number, finds nothing to take.
   dropNew() {
-    const i = this.pendingNew.findIndex((p) => p.req === this.lastReq);
-    if (i >= 0) this.pendingNew.splice(i, 1);
+    const p = this.pendingNew.find((x) => x.req === this.lastReq);
+    if (p) p.dropped = true;
   }
 
   // A thread of the copy that was not there when a pending `new` went out on its machine is that new thread.
@@ -477,21 +478,21 @@ export class Relacia {
     const i = req ? this.pendingNew.findIndex((p) => p.req === req)
       : this.pendingNew.findIndex((p) => !p.req && (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
     if (i < 0) return;
-    this.pendingNew.splice(i, 1);
-    this.lastNew = th.id;
+    const [p] = this.pendingNew.splice(i, 1);
+    if (!p!.dropped) this.lastNew = th.id;
   }
 
   // A reply about a thread not in the copy: the one `new` just started.
   private newStub(short: string, machine: string, req?: string) {
     // A numbered request takes only its own answer; an answer without a number only a request sent without one.
-    const i = req ? this.pendingNew.findIndex((p) => p.req === req) : this.pendingNew.findIndex((p) => !p.req && (p.machine ?? GATEWAY_MACHINE) === machine);
+    const i = req ? this.pendingNew.findIndex((p) => p.req === req) : this.pendingNew.findIndex((p) => !p.req && !p.dropped && (p.machine ?? GATEWAY_MACHINE) === machine);
     const n = i >= 0 ? this.pendingNew.splice(i, 1)[0] : undefined;
     if (!n) return undefined;
     const id = stubId(short, machine);
     const m = n.model ?? MODELS.find((x) => x.alias === DEFAULT_MODEL)!; // the gateway starts it on the default
     const model = { model: m.label, provider: providerOf(m.provider), modelKey: modelKey(m) };
     this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running", machine, ...model });
-    this.lastNew = id;
+    if (!n.dropped) this.lastNew = id;
     return this.mirror.threads[id];
   }
 

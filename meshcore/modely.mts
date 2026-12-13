@@ -27,12 +27,13 @@ export const parseNew = (rest: string, projects: Record<string, unknown>, defaul
   if (project === first) words = words.slice(first.length).trim();
   const tilde = words.match(/^~(\S+)(?:\s+|$)/);
   const model = tilde ? MODELS.find((m) => m.alias === tilde[1]!.toLowerCase()) : undefined;
-  if (tilde && !model) return { project, error: `neznámy model ~${tilde[1]}; ${MODELS.map((m) => `~${m.alias}`).join(" ")}` };
   if (tilde) words = words.slice(tilde[0].length);
   const caret = words.match(/^\^([0-9a-f]{6}(?:@[a-z0-9]+)?)(?:\s+|$)/);
   if (caret) words = words.slice(caret[0].length);
   const req = words.match(/^%([0-9a-z]{1,3})(?:\s+|$)/);
   if (req) words = words.slice(req[0].length);
+  // read to the end first, so a refusal carries its request's number too
+  if (tilde && !model) return { project, req: req?.[1], error: `neznámy model ~${tilde[1]}; ${MODELS.map((m) => `~${m.alias}`).join(" ")}` };
   return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, from: caret?.[1], req: req?.[1], body: words };
 };
 
