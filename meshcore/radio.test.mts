@@ -451,6 +451,13 @@ test("a long command comes in counted parts, and a message without a mark is alw
   const b = commandAssembler();
   assert.deepEqual([b("x", parts[0]!, 40_000, 40), b("x", parts[1]!, 41_000, 41), b("x", parts[1]!, 42_000, 41), b("x", parts[2]!, 43_000, 42)], [{}, {}, {}, { run: long }]);
   assert.deepEqual(b("x", parts[2]!, 44_000, 42), {}); // a copy of the last part after it ran: nothing runs twice
+  // a copy of the first part in the middle of a command does not reset what came
+  assert.deepEqual([b("x", parts[0]!, 60_000, 60), b("x", parts[1]!, 61_000, 61), b("x", parts[0]!, 61_500, 60), b("x", parts[2]!, 62_000, 62)], [{}, {}, {}, { run: long }]);
+  // the copy check both sides use
+  const { radioCopies } = await import("./radio.mts");
+  const copy = radioCopies();
+  assert.deepEqual([copy("g", 7, "abc123 ✓: ok ■", 0), copy("g", 7, "abc123 ✓: ok ■", 5_000), copy("g", 8, "abc123 ✓: ok ■", 6_000), copy("g", 7, "abc123 ✓: ok ■", PART_GAP + 1)],
+    [false, true, false, false]);
   // `v` for the next page is the same text each time, with its own timestamp: it runs every time
   assert.deepEqual([b("y", "v 96d3ec", 200_000, 200).run, b("y", "v 96d3ec", 205_000, 205).run, b("y", "v 96d3ec", 206_000, 205).run], ["v 96d3ec", "v 96d3ec", undefined]);
   // an unfinished command nobody completes is dropped by the timer
