@@ -100,11 +100,14 @@ export const joined = (messages: Msg[]) => {
   return out;
 };
 
-// T3's snooze: a thread stays snoozed until its time, unless a question or a failure came after it was snoozed (one
+// T3's snooze (threadSettled.ts): a thread stays snoozed until its time, unless a question or a failure came after it was snoozed (one
 // already there when he snoozed it means „ask me later“).
+// Times compared as times (the copy and the radio write them differently). A failure counts while the last run is
+// failed (T3 looks at the runtime's state, which the copy does not carry).
+const after = (a?: string, b?: string) => !!a && !!b && Date.parse(a) > Date.parse(b);
 export const asleep = (t: Thread, now = Date.now()) => !!t.snoozedUntil && Date.parse(t.snoozedUntil) > now && !(
-  (t.waiting && (!t.snoozedAt || !t.questionAt || t.questionAt > t.snoozedAt))
-  || (t.status === "failed" && (!t.snoozedAt || !!t.failedAt && t.failedAt > t.snoozedAt)));
+  (t.waiting && (!t.snoozedAt || !t.questionAt || after(t.questionAt, t.snoozedAt)))
+  || (t.status === "failed" && (!t.snoozedAt || after(t.failedAt, t.snoozedAt))));
 
 export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
@@ -493,7 +496,7 @@ export class Relacia {
         if (i >= 0) {
           const [p] = this.pendingNew.splice(i, 1);
           const nr = this.newRequest;
-          if (nr && nr.req === p!.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: r.raw.slice(no[0].indexOf(":") + 2) });
+          if (nr && nr.req === p!.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: r.raw.slice(no[0].indexOf(":") + 2), maybe: false }); // asus got it and said no
         }
       }
     }

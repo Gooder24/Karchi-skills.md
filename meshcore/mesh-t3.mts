@@ -271,8 +271,8 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Incoming
 
-// The » parts of a long command so far, per sender. Parts follow each other within seconds: one older than a minute
-// belongs to a command whose last part was lost, and is not glued to the next one.
+// The parts of a long command so far, per sender: « starts one, » continues it, a plain message ends it. A new « or a
+// gap of over a minute drops an unfinished one, so a lost command is not glued to the next.
 const partial = new Map<string, { text: string; at: number }>();
 const PART_GAP = 60_000;
 let draining = false;
@@ -292,6 +292,11 @@ const drain = async () => {
         const before = partial.get(m.from);
         const kept = before && Date.now() - before.at < PART_GAP ? before.text : "";
         if (before && !kept) console.log(`dropped an unfinished command from ${m.from}: ${before.text.slice(0, 60)}`);
+        if (m.text.startsWith("«")) { // a new command's first part: whatever was unfinished is dropped
+          if (kept) console.log(`dropped an unfinished command from ${m.from}: ${kept.slice(0, 60)}`);
+          partial.set(m.from, { text: m.text.slice(1), at: Date.now() });
+          continue;
+        }
         if (m.text.startsWith("»")) {
           partial.set(m.from, { text: kept + m.text.slice(1), at: Date.now() });
           continue;

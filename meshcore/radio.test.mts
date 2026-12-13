@@ -302,7 +302,7 @@ test("a reply that comes before the radio confirms its command does not leave th
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus", req: "x1" }, { project: "", text: "nepôjde", machine: "dell", req: "x2" });
      r.newRequest = { req: "x2", text: "nepôjde", project: "", machine: "dell", state: "doručené" };
      r["onReply"]({ kind: "reply", raw: "new%x2: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
-     sent.push(r["pendingNew"].filter((p) => !p.dropped).map((p) => p.text).join() === "staršie, ešte bez odpovede" && r.newRequest.state === "odmietnuté" && /dell/.test(r.newRequest.error ?? "") ? "error back" : "error lost");
+     sent.push(r["pendingNew"].filter((p) => !p.dropped).map((p) => p.text).join() === "staršie, ešte bez odpovede" && r.newRequest.state === "odmietnuté" && r.newRequest.maybe === false && /dell/.test(r.newRequest.error ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
@@ -420,4 +420,6 @@ test("a snoozed thread wakes for a question or failure that came after it was sn
   assert.equal(asleep({ ...base, status: "failed", failedAt: "2026-12-14T07:30:00Z" }, now), true);
   assert.equal(asleep({ ...base, status: "failed", failedAt: "2026-12-14T09:30:00Z" }, now), false);
   assert.equal(asleep(base, Date.parse("2026-12-14T13:00:00Z")), false); // its time is up
+  // the radio writes .000Z, the copy may not: compared as times
+  assert.equal(asleep({ ...base, waiting: true, snoozedAt: "2026-12-14T08:00:00.000Z", questionAt: "2026-12-14T08:00:00Z" }, now), true);
 });
