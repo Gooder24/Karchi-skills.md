@@ -111,10 +111,12 @@ console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.dev
 
 let sending = Promise.resolve();
 const sendOne = async (to: string, text: string) => {
-  // sendText already falls back to a flood once; a second round covers a flood that met a busy channel.
+  // sendText already falls back to a flood once; a second round covers a flood that met a busy channel. One timestamp
+  // for all of them, so the window shows a copy once (radioCopies).
+  const at = Math.floor(Date.now() / 1000);
   for (let attempt = 0; attempt < 2; attempt++) {
     const t0 = Date.now();
-    const r = await radio.sendText(to, text, attempt).catch((e: Error) => (console.error(`send: ${e.message}`), null));
+    const r = await radio.sendText(to, text, attempt, at).catch((e: Error) => (console.error(`send: ${e.message}`), null));
     console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
     if (r?.delivered) return true;
   }

@@ -266,10 +266,9 @@ export class Radio {
   // Sends a direct message and resolves when its delivery ack arrives. The radio sends along the route it learned
   // last; when that route is gone (one side moved, a repeater went down) and `toKey` is a full 64-hex key, it forgets
   // the route and floods the message once through the whole mesh, which also learns the new route.
-  // Both tries carry the same timestamp: when the first arrived and only its ack was lost, the receiver knows the
-  // second for a copy (commandAssembler).
-  async sendText(toKey: string, text: string, attempt = 0) {
-    const at = Math.floor(Date.now() / 1000);
+  // Every try of one message carries the same timestamp `at`: when an earlier one arrived and only its ack was lost,
+  // the receiver knows the next for a copy (radioCopies). A caller that retries on its own passes the same `at`.
+  async sendText(toKey: string, text: string, attempt = 0, at = Math.floor(Date.now() / 1000)) {
     const r = await this.sendOnce(toKey, text, attempt, at);
     if (r.delivered || r.flood || toKey.length !== 64) return r;
     await this.resetPath(toKey);
@@ -335,17 +334,24 @@ export const PART_GAP = 60_000; // parts follow within seconds; an unfinished co
 // (Radio.sendText): a message whose sender, timestamp and text were seen within PART_GAP is that copy and is ignored.
 // The same text with another timestamp is a new message (`v` for the next page, „áno“ twice). `expire` drops unfinished
 // commands nobody completed (the gateway calls it on a timer and answers them).
+// Whether a message is a copy of one seen within a minute: same sender, sender timestamp and text (both sides use it).
+export const radioCopies = () => {
+  const seen = new Map<string, number>();
+  return (from: string, stamp: number, text: string, now = Date.now()) => {
+    for (const [k, at] of seen) if (now - at >= PART_GAP) seen.delete(k);
+    const key = `${from}|${stamp}|${text}`;
+    if (seen.has(key)) return true;
+    seen.set(key, now);
+    return false;
+  };
+};
+
 export const commandAssembler = () => {
   const open = new Map<string, { parts: string[]; need: number; at: number }>();
-  const seen = new Map<string, number>(); // from|timestamp|text → when
+  const isCopy = radioCopies();
   const textOf = (c: { parts: string[] }) => c.parts.join("");
   const add = (from: string, text: string, now = Date.now(), stamp?: number): { run?: string; lost?: boolean; dropped?: string } => {
-    if (stamp !== undefined) {
-      for (const [k, at] of seen) if (now - at >= PART_GAP) seen.delete(k);
-      const key = `${from}|${stamp}|${text}`;
-      if (seen.has(key)) return {};
-      seen.set(key, now);
-    }
+    if (stamp !== undefined && isCopy(from, stamp, text, now)) return {}; // before « too: a copy never resets the parts
     const before = open.get(from);
     const live = before && now - before.at < PART_GAP ? before : undefined;
     const first = text.match(/^«([0-9a-z])/);

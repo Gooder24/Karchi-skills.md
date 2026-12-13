@@ -1,7 +1,7 @@
 // The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
 // in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
 import { connect } from "node:net";
-import { MAX_TEXT, PUSH, Radio, commandParts, type Message } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, commandParts, radioCopies, type Message } from "./radio.mts";
 
 // The asus radio that runs mesh-t3 (2026-12-11).
 export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
@@ -25,16 +25,9 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
   }
   let showing = Promise.resolve();
   // A piece the gateway's radio sent twice (its ack lost) comes with the same timestamp: shown once.
-  const seen = new Map<string, number>();
+  const isCopy = radioCopies();
   const show = () => (showing = showing.then(async () => {
-    for (const m of await radio.drain()) {
-      if (!gw.key.startsWith(m.from)) continue;
-      for (const [k, at] of seen) if (Date.now() - at > 60_000) seen.delete(k);
-      const key = `${m.timestamp}|${m.text}`;
-      if (seen.has(key)) continue;
-      seen.set(key, Date.now());
-      onText(m.text, m);
-    }
+    for (const m of await radio.drain()) if (gw.key.startsWith(m.from) && !isCopy(m.from, m.timestamp, m.text)) onText(m.text, m);
   }).catch((e: Error) => onError?.(e))); // a radio that went away is also reported by onClose
   // The reply can start before the radio confirms the command's delivery, so listen before sending.
   radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
