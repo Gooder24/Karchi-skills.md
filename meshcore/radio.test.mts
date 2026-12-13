@@ -280,6 +280,12 @@ test("a reply that comes before the radio confirms its command does not leave th
      // once the copy brings the real thread, the list shows it once
      r.mirror.threads["mcp:def45600-0000"] = { ...stub, id: "mcp:def45600-0000", messages: [] };
      sent.push(r.threads().filter((t) => t.id.includes("def456")).map((t) => t.id).join(","));
+     // the copy brings the new thread before its first reply: the reply goes to it and it is the one opened
+     const { addMessage } = await import(${JSON.stringify(new URL("./zrkadlo.mts", import.meta.url).href)});
+     await r.newThread("scratch", "skôr v kópii ako odpoveď", "opus");
+     r.mirror = addMessage("mcp:77777700-0000", { role: "user", text: "skôr v kópii ako odpoveď" }, { machine: "asus", title: "skôr v kópii", project: "", status: "running" });
+     r["onReply"]({ kind: "reply", short: "777777", machine: "asus", raw: "", body: "prvá odpoveď", status: "completed" });
+     sent.push(r.lastNew === "mcp:77777700-0000" && !r["pendingNew"].some((p) => p.text === "skôr v kópii ako odpoveď") && !r.mirror.threads["mesh:777777"] ? "claimed" : "not claimed");
      // a new thread the gateway could not start: its message waits no more and the window is told why
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus" }, { project: "", text: "nepôjde", machine: "dell" });
      r["onReply"]({ kind: "reply", raw: "new: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
@@ -290,7 +296,7 @@ test("a reply that comes before the radio confirms its command does not leave th
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "error back"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "new scratch skôr v kópii ako odpoveď", "claimed", "error back"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {

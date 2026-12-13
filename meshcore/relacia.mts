@@ -144,7 +144,8 @@ export class Relacia {
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
   private directory = loadDirectory();
-  private pendingNew: { project: string; text: string; model?: Model; machine?: string }[] = [];
+  // `known`: the threads of its machine when it was sent, so the new one is told apart if the copy brings it first.
+  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string> }[] = [];
   private assemble = replies();
   private syncing = false;
   private readingRoute = false;
@@ -297,7 +298,9 @@ export class Relacia {
     if (!body) return "prázdna správa";
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
     const earlier = from ? Object.values(this.mirror.threads).find((t) => address(t) === from) : undefined;
-    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine: earlier ? machineOf(earlier) : GATEWAY_MACHINE };
+    const machine = earlier ? machineOf(earlier) : GATEWAY_MACHINE;
+    const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => t.id));
+    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known };
     this.pendingNew.push(pending);
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
     const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
@@ -404,7 +407,9 @@ export class Relacia {
   private onReply(r: Reply) {
     // The copy on disk may already have the thread (a sync just now): read it first; a stat when nothing changed.
     this.reload();
-    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? this.newStub(r.short, r.machine) : undefined;
+    let th = r.short && r.machine ? this.findShort(r.short, r.machine) : undefined;
+    if (th && !r.cont) this.claimNew(th); // the copy brought the new thread before its first reply
+    th ??= r.short && r.machine ? this.newStub(r.short, r.machine) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -441,6 +446,14 @@ export class Relacia {
         this.newError = { at: Date.now(), text: r.raw.slice(5) };
       }
     }
+  }
+
+  // A thread of the copy that was not there when a pending `new` went out on its machine is that new thread.
+  private claimNew(th: Thread) {
+    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(th.id));
+    if (i < 0) return;
+    this.pendingNew.splice(i, 1);
+    this.lastNew = th.id;
   }
 
   // A reply about a thread not in the copy: the one `new` just started.

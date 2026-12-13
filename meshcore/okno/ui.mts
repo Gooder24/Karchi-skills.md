@@ -263,9 +263,9 @@ const drawThread = () => {
     // What was sent stays in sight until the new thread opens with its first reply.
     const sending = /^posielam/.test(state.status ?? "");
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
-      ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
+      ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.</div>` : ""}
+      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova. Ak ho asus predsa dostal, vlákno sa ukáže samo.</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -397,12 +397,12 @@ const send = () => {
     newText = value;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
     void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: state?.threads.find((t) => t.id === follow)?.address }) })
-      .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
+      .then((res) => res.json() as Promise<{ ok?: boolean; error?: string }>).catch((): { ok?: boolean; error?: string } => ({ ok: false }))
       .then((res) => {
         if (res.ok) return;
         newSent = false;
         newText = "";
-        newFailed = "rádio správu neposlalo";
+        newFailed = res.error ?? "rádio správu neposlalo";
         drawn.thread = ""; drawThread();
         giveBack(value);
       });
@@ -442,6 +442,7 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.stop !== undefined) void act({ kind: "stop", thread: selected });
   else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });
   else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
+  else if (button.dataset.nowait !== undefined) { newSent = false; newText = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
@@ -454,7 +455,8 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
   const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
-  const head = selected === "nove" ? "" : `<div class="menu-head">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
+  const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
+  if (head) modelMenu.setAttribute("aria-describedby", "menuHead"); else modelMenu.removeAttribute("aria-describedby");
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
     : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.label === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
