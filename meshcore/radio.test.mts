@@ -196,3 +196,34 @@ test("without a radio a new thread says why it did not go, and a long reply whos
   rmSync(home, { recursive: true });
   assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0, restLost: true, replayLost: true, cutStillLost: true, whole: true });
 });
+
+test("the window shows a long reply as one message, and the same reply fetched again in place of an incomplete one", async () => {
+  const { joined, LOST_END } = await import("./relacia.mts");
+  const radio = (text: string, cont?: true) => ({ role: "assistant" as const, text, via: "mesh" as const, ...(cont ? { cont } : {}) });
+  assert.deepEqual(joined([radio("prvý riadok\n [+2, v abc123]"), radio("druhý riadok", true)]).map((m) => m.text), ["prvý riadok\ndruhý riadok"]);
+  assert.deepEqual(joined([radio("začiatok" + LOST_END), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
+  assert.deepEqual(joined([radio("prvá časť [+3, v abc123]"), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
+  assert.deepEqual(joined([radio("hotová odpoveď"), radio("ďalšia odpoveď")]).length, 2);
+});
+
+test("a reply that comes before the radio confirms its command does not leave the thread waiting", async () => {
+  const home = mkdtempSync(join(tmpdir(), "mesh-test-"));
+  const child = spawn(process.execPath, ["--input-type=module", "-e",
+    `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
+     const r = new Relacia(() => {});
+     r["pendingNew"].push({ project: "", text: "otázka" });
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď", status: "completed" });
+     const id = Object.keys(r.mirror.threads).find((k) => k.startsWith("mesh:"));
+     r["sendRaw"] = async () => { await new Promise((done) => setTimeout(done, 20)); return undefined; };
+     const asking = r.ask(id, "s");
+     await new Promise((done) => setTimeout(done, 5));
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "completed" });
+     await asking;
+     console.log(JSON.stringify({ waiting: r.waiting.has(id) }));`],
+    { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  child.stdout!.on("data", (d: Buffer) => { out += d; });
+  await once(child, "exit");
+  rmSync(home, { recursive: true });
+  assert.deepEqual(JSON.parse(out), { waiting: false });
+});
