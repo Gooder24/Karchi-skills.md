@@ -4,7 +4,7 @@
 
 type Summary = {
   id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
-  updatedAt: string; settled: boolean; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
+  updatedAt: string; settled: boolean; snoozed: boolean; model?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
 };
 type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
 type State = {
@@ -12,6 +12,7 @@ type State = {
   delivery?: { ok: boolean; at: string };
   copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
   status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string;
+  models: { alias: string; label: string; provider?: string }[]; defaultModel: string;
   nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
 };
 type Msg = { role: string; text: string; via?: string; at?: string; more?: number };
@@ -24,6 +25,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const app = $<HTMLDivElement>("app"), list = $<HTMLDivElement>("list"), chips = $<HTMLDivElement>("chips");
 const head = $<HTMLElement>("head"), timeline = $<HTMLDivElement>("timeline"), scroller = $<HTMLDivElement>("scroll");
 const text = $<HTMLTextAreaElement>("text"), hint = $<HTMLSpanElement>("hint"), sendBtn = $<HTMLButtonElement>("send");
+const modelBtn = $<HTMLButtonElement>("modelBtn"), modelMenu = $<HTMLDivElement>("modelMenu");
 const radioBox = $<HTMLDivElement>("radio"), nodesBox = $<HTMLDivElement>("nodes"), q = $<HTMLInputElement>("q");
 
 let state: State | undefined;
@@ -31,6 +33,9 @@ let detail: Detail | undefined;
 let selected = decodeURIComponent(location.hash.slice(1)) || SYSTEM; // a thread id, SYSTEM or "nove"
 let machine = ""; // the filter: "" every machine
 let project = "scratch"; // where a new thread starts
+let model = ""; // its model (an alias of state.models), the default until one is picked
+const open = new Set<string>(); // the sidebar's groups shown open, as T3's Working, Snoozed and Settled
+let shown: string[] = []; // the sidebar's rows in order, for Alt+↑/↓
 let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
@@ -95,6 +100,19 @@ const ICON = {
   folder: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg>',
   radio: '<svg class="i" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
   back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+  chevron: '<svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+  ask: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg>',
+  bang: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
+  dot: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
+  noProject: '<svg class="i" viewBox="0 0 24 24"><path d="M5 3h2M11 3h2M17 3h2M3 7v2M21 7v2M3 13v2M21 13v2M5 21h2M11 21h2M17 21h2"/></svg>',
+  // whose model it is, as T3 marks it beside the machine
+  claude: '<svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/></svg>',
+  codex: '<svg class="i" viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M8 10l3 2-3 2M13 15h3"/></svg>',
+  gemini: '<svg class="i" viewBox="0 0 24 24"><path d="M12 2c.6 5.4 4.6 9.4 10 10-5.4.6-9.4 4.6-10 10-.6-5.4-4.6-9.4-10-10 5.4-.6 9.4-4.6 10-10z"/></svg>',
+  opencode: '<svg class="i" viewBox="0 0 24 24"><path d="M8 4H5v16h3M16 4h3v16h-3"/></svg>',
+  other: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>',
 };
 
 // Talking to okno.mts
@@ -132,8 +150,28 @@ const refresh = async () => {
 const visible = () => {
   const needle = q.value.trim().toLowerCase();
   return (state?.threads ?? []).filter((t) => (!machine || t.machine === machine) &&
-    (!needle || `${t.title} ${t.project} ${t.machine} ${t.address}`.toLowerCase().includes(needle)));
+    (!needle || `${t.title} ${t.project} ${t.machine} ${t.address} ${t.model ?? ""}`.toLowerCase().includes(needle)));
 };
+
+// Where T3 puts a thread in its sidebar: on top what wants something of him, below the groups.
+const GROUPS = [["running", "Pracuje"], ["snoozed", "Odložené"], ["settled", "Uzavreté"]] as const;
+const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed ? "snoozed" : t.status === "running" && !t.waitingReply ? "running" : "";
+
+// The state at the right of a row, as T3's: an icon and a word, or only the age.
+const pill = (t: Summary) => {
+  const [cls, icon, word] = t.fetchingMore ? ["reply", ICON.dot, "prichádza"] : t.waitingReply ? ["reply", ICON.dot, "čaká na odpoveď"]
+    : t.status === "waiting" ? ["input", ICON.ask, "čaká na teba"] : t.status === "failed" ? ["failed", ICON.bang, "zlyhalo"]
+    : t.status === "running" ? ["running", ICON.dot, "pracuje"] : t.status === "completed" && !t.settled ? ["done", ICON.check, "hotové"] : ["", "", ""];
+  return word ? `<span class="pill ${cls}">${icon}${word}</span><time class="age">${age(t.updatedAt)}</time>` : `<time>${age(t.updatedAt)}</time>`;
+};
+const projectIcon = (name: string) => !name || name === "No project" ? ICON.noProject
+  : `<span class="mono" aria-hidden="true">${esc([...name.replace(/[^\p{L}\p{N}]/gu, "")].slice(0, 2).join("").toUpperCase() || "?")}</span>`;
+const providerIcon = (p?: string) => p ? `<span class="prov ${esc(p)}" title="${esc(p)}">${ICON[p as keyof typeof ICON] ?? ICON.other}</span>` : "";
+
+const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
+  <span class="r1"><span class="proj">${projectIcon(t.project)} ${esc(t.project && t.project !== "No project" ? t.project : "bez projektu")}</span>${pill(t)}</span>
+  <span class="r2">${esc(t.title)}</span>
+  <span class="r3"><span class="mach">${ICON.monitor} ${esc(t.machine)}${t.readOnly ? " · len čítanie" : ""}</span><span class="model">${esc(t.model ?? "")}${providerIcon(t.provider)}</span></span></button>`;
 
 const drawList = () => {
   if (!state) return;
@@ -145,13 +183,18 @@ const drawList = () => {
     <span class="r1"><span class="proj">${ICON.radio} brána asus</span>${state.system.unread ? `<time>${state.system.unread}</time>` : ""}</span>
     <span class="r2">Príkazy pre asus</span>
     <span class="r3"><span class="mach">ls, ? a odpovede bez vlákna</span></span></button>`;
-  const html = (q.value || machine ? "" : system) + rows.map((t) => {
-    const st = t.waitingReply ? `<span class="st reply">čaká na odpoveď</span>` : `<span class="st ${esc(t.status)}">${esc(t.statusText)}</span>`;
-    return `<button class="row${t.settled ? " settled" : ""}" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
-      <span class="r1"><span class="proj">${ICON.folder} ${esc(t.project || "bez projektu")}</span><time>${age(t.updatedAt)}</time></span>
-      <span class="r2">${esc(t.title)}</span>
-      <span class="r3"><span class="mach">${ICON.monitor} ${esc(t.machine)}${t.readOnly ? " · len čítanie" : ""}</span>${st}</span></button>`;
-  }).join("") + (rows.length ? "" : `<div class="empty">${q.value ? "nič sa nenašlo" : "v kópii nie sú vlákna; keď bude internet, okno si ich stiahne samo"}</div>`);
+  // Searching lists every match; otherwise the threads that want something, the open one, then T3's groups.
+  const searching = !!q.value.trim();
+  const first = searching ? rows : rows.filter((t) => !groupOf(t) || t.id === selected);
+  shown = [...(searching || machine ? [] : [SYSTEM]), ...first.map((t) => t.id)];
+  let html = (searching || machine ? "" : system) + first.map(row).join("");
+  if (!searching) for (const [id, name] of GROUPS) {
+    const members = rows.filter((t) => groupOf(t) === id && t.id !== selected);
+    if (!members.length) continue;
+    html += `<button class="group" data-group="${id}" aria-expanded="${open.has(id)}"><span>${name}</span><span class="n">${members.length}</span>${ICON.chevron}</button>`;
+    if (open.has(id)) { html += members.map(row).join(""); shown.push(...members.map((t) => t.id)); }
+  }
+  if (!rows.length) html += `<div class="empty">${searching ? "nič sa nenašlo" : "v kópii nie sú vlákna; keď bude internet, okno si ich stiahne samo"}</div>`;
   const key = chipHtml + html;
   if (key === drawn.list) return;
   drawn.list = key;
@@ -251,7 +294,16 @@ const drawComposer = () => {
   text.placeholder = ro ? "Do vlákna na tomto počítači sa bez internetu písať nedá" :
     selected === "nove" ? "O čom má byť nové vlákno?" : selected === SYSTEM ? "Príkaz pre asus, napríklad ls" : `Napíš správu do ${t?.title ?? "vlákna"}…`;
   const value = text.value.trim();
-  const command = selected === "nove" ? `new ${project} ${value}` : t ? `${t.address} ${value}` : value;
+  const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
+  const command = selected === "nove" ? `new ${project} ~${chosen?.alias} ${value}` : t ? `${t.address} ${value}` : value;
+  // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
+  const label = selected === "nove" ? chosen?.label : t?.model;
+  const btn = selected === SYSTEM || !label ? "" : `${providerIcon(selected === "nove" ? chosen?.provider : t?.provider)}<span>${esc(label)}</span>${selected === "nove" ? ICON.down : ""}`;
+  if (modelBtn.innerHTML !== btn) modelBtn.innerHTML = btn;
+  modelBtn.hidden = !btn;
+  modelBtn.disabled = selected !== "nove";
+  modelBtn.title = selected === "nove" ? "Model nového vlákna" : "Model tohto vlákna. Cez rádio ho nezmeníš: T3 príkaz, ktorý správu doručí, model nemení. Nové vlákno si ho vyberie.";
+  if (selected !== "nove") modelMenu.hidden = true;
   const fresh = state.status && Date.now() - statusAt < 15_000;
   hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené/.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
@@ -300,7 +352,7 @@ const send = () => {
     newBefore = state?.lastNew;
     newText = value;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
-    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value }) })
+    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel }) })
       .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
       .then((res) => {
         if (res.ok) return;
@@ -318,6 +370,8 @@ const send = () => {
 };
 
 list.addEventListener("click", (e) => {
+  const group = (e.target as HTMLElement).closest<HTMLElement>("[data-group]");
+  if (group) { const id = group.dataset.group!; open.has(id) ? open.delete(id) : open.add(id); drawn.list = ""; drawList(); return; }
   const row = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
   if (row) select(row.dataset.id!);
 });
@@ -351,6 +405,32 @@ document.addEventListener("click", (e) => {
   else if (button.id === "backBtn") { history.replaceState(null, "", location.pathname); swapDraft(SYSTEM); selected = SYSTEM; app.classList.remove("open"); drawn.thread = ""; draw(); }
 });
 $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
+// The model menu of a new thread, above the composer as T3's: click or Enter picks, Escape closes.
+const drawMenu = () => {
+  const current = model || state?.defaultModel;
+  modelMenu.innerHTML = (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`).join("");
+};
+modelBtn.addEventListener("click", () => {
+  modelMenu.hidden = !modelMenu.hidden;
+  if (!modelMenu.hidden) { drawMenu(); modelMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }
+});
+modelMenu.addEventListener("click", (e) => {
+  const pick = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
+  if (!pick) return;
+  model = pick.dataset.model!;
+  modelMenu.hidden = true;
+  drawComposer();
+  text.focus();
+});
+modelMenu.addEventListener("keydown", (e) => {
+  const items = [...modelMenu.querySelectorAll<HTMLButtonElement>("button")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape") { modelMenu.hidden = true; modelBtn.focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+});
+document.addEventListener("click", (e) => {
+  if (!modelMenu.hidden && !(e.target as HTMLElement).closest("#modelMenu, #modelBtn")) modelMenu.hidden = true;
+});
 text.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
@@ -361,7 +441,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); q.focus(); q.select(); }
   else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     e.preventDefault();
-    const ids = [...(q.value || machine ? [] : [SYSTEM]), ...visible().map((t) => t.id)];
+    const ids = shown;
     const i = ids.indexOf(selected);
     const next = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === "ArrowUp" ? -1 : 1)))];
     if (next) { select(next); list.querySelector(`[aria-selected="true"]`)?.scrollIntoView({ block: "nearest" }); }

@@ -7,6 +7,7 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+import { modelLabel, providerOf } from "./modely.mts";
 
 const HOME = homedir();
 export const MIRROR = join(HOME, ".local/state/mesh/zrkadlo.json");
@@ -36,6 +37,9 @@ export type Thread = {
   status: string;
   waiting: boolean;
   settled: boolean;
+  snoozedUntil?: string; // T3 shows it under Snoozed until then
+  model?: string; // as T3's composer names it: „Opus 5.5 High“
+  provider?: string; // claude, codex, gemini, opencode or other: the icon beside it
   updatedAt: string;
   messages: Msg[];
 };
@@ -43,7 +47,9 @@ type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
 // tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
 export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
-const COPY = 2; // 2: the sidebar's threads from T3's database (1 came through the CLI, with delegated threads and without some others)
+// 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
+// delegated threads and without some others)
+const COPY = 3;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
 
@@ -96,15 +102,25 @@ const VISIBLE = `t.deleted_at is null and t.archived_at is null and json_valid(t
   and json_type(t.payload_json, '$.delegatedFrom') is not 'object'
   and json_extract(t.payload_json, '$.handoff.state') is not 'departed'`;
 
+const described = (json: string | null) => {
+  try {
+    const sel = json ? JSON.parse(json) as Parameters<typeof modelLabel>[0] : undefined;
+    const model = modelLabel(sel), provider = providerOf(sel?.instanceId);
+    return { ...(model ? { model } : {}), ...(provider ? { provider } : {}) };
+  } catch { return {}; }
+};
+
 // Straight from T3's database: one query of milliseconds instead of a `t3` process per project and thread (the first
 // copy of asus took 57 s that way), and it works where the CLI cannot (x270's desktop T3 refuses a CLI of another
 // version while it runs).
 const fromDatabase = async (from: string, keepFrom: string) => {
-  const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number }>(`
+  const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number;
+    selection: string | null; snoozedUntil: string | null }>(`
     select t.thread_id id, coalesce(p.title, '') project, t.title, t.updated_at updatedAt,
       (select r.status from orchestration_v2_projection_runs r where r.thread_id = t.thread_id order by r.ordinal desc limit 1) status,
       exists(select 1 from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) waiting,
-      json_extract(t.payload_json, '$.settledOverride') is 'settled' settled
+      json_extract(t.payload_json, '$.settledOverride') is 'settled' settled,
+      json_extract(t.payload_json, '$.modelSelection') selection, json_extract(t.payload_json, '$.snoozedUntil') snoozedUntil
     from orchestration_v2_projection_threads t left join projection_projects p on p.project_id = t.project_id
     where ${VISIBLE} and t.updated_at > ${q(keepFrom)}`);
   const changed = rows.filter((r) => r.updatedAt > from);
@@ -118,6 +134,7 @@ const fromDatabase = async (from: string, keepFrom: string) => {
     where n <= ${MESSAGES} order by created_at`) : [];
   const threads = changed.map((r): Thread => ({
     id: r.id, project: r.project, title: r.title, status: r.status ?? "idle", waiting: !!r.waiting, settled: !!r.settled, updatedAt: r.updatedAt,
+    ...described(r.selection), ...(r.snoozedUntil ? { snoozedUntil: r.snoozedUntil } : {}),
     messages: messages.filter((m) => m.thread === r.id).map((m) => ({ role: m.role, text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text })),
   }));
   return { ids: rows.map((r) => r.id), threads };

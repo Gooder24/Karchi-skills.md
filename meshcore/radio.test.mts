@@ -275,3 +275,18 @@ test("a reply that comes before the radio confirms its command does not leave th
   rmSync(home, { recursive: true });
   assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true });
 });
+
+test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
+  const { parseNew, startFlags, modelLabel } = await import("./modely.mts");
+  const projects = { scratch: 1, weft: 1 };
+  assert.deepEqual(parseNew("weft ~haiku ahoj svet", projects, "scratch"), { project: "weft", model: (await import("./modely.mts")).MODELS[2], body: "ahoj svet" });
+  assert.equal(parseNew("~sol ahoj", projects, "scratch").model?.model, "gpt-6.2-sol");
+  assert.deepEqual(parseNew("ahoj ~haiku", projects, "scratch"), { project: "scratch", model: undefined, body: "ahoj ~haiku" });
+  assert.match(parseNew("~gpt9 ahoj", projects, "scratch").error ?? "", /neznámy model ~gpt9/);
+  assert.deepEqual(startFlags(parseNew("~neon x", projects, "scratch").model!),
+    ["--provider", "antigravity_m_j", "--model", "gemini-4-neon", "--option", "thought_level=high"]);
+  // as T3's composer names them
+  assert.equal(modelLabel({ instanceId: "claudeAgent", model: "claude-opus-5-5", options: [{ id: "effort", value: "xhigh" }] }), "Opus 5.5 Xhigh");
+  assert.equal(modelLabel({ instanceId: "codex", model: "gpt-6.1-sol", options: [{ id: "reasoningEffort", value: "high" }] }), "Sol 6.1 High");
+  assert.equal(modelLabel({ instanceId: "opencode", model: "opencode/deepseek-v4.1-flash-free", options: [{ id: "variant", value: "t3:default" }] }), "Deepseek-v4.1-flash-free");
+});
