@@ -52,6 +52,7 @@ const waitingNew = () => state?.newRequest?.state === "posiela sa" || state?.new
 let handledReq = ""; // the request whose end was acted on (the session forgets it a moment later)
 let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send
 let newFailedHere = false; // the radio of this window did not get it out (not asus refusing it)
+let failedLink = ""; // the draft (by the address it goes on from) the failure and its returned text belong to
 // A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
 const giveBack = (sent: string, link = "") => {
   const join = (typed: string) => typed.trim() ? `${sent}\n${typed}` : sent;
@@ -158,8 +159,10 @@ const refresh = async () => {
       void act({ kind: "seen", req: nr.req });
       newFailed = nr.state === "zrušené" ? "" : nr.error ?? "";
       newFailedHere = !!nr.maybe; // it went out, asus did not confirm: the thread may still appear
-      if (nr.model) model = nr.model;
-      if (!nr.from) project = nr.project || project;
+      failedLink = nr.from ?? "";
+      const inView = selected === "nove";
+      if (inView && nr.model) model = nr.model;
+      if (inView && !nr.from) project = nr.project || project;
       if (selected === "nove" && follow !== (nr.from ?? "")) select("nove", false, nr.from ?? ""); // its own draft, in view
       giveBack(nr.text, nr.from ?? "");
       drawn.thread = "";
@@ -286,9 +289,9 @@ const drawThread = () => {
     const sending = state.newRequest?.state === "posiela sa";
     const nr = waitingNew() ? state.newRequest : undefined;
     const sent = nr ? `<div class="msg user out"><div class="bubble">${esc(nr.text)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
-      ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
+      ${sending ? "" : `<div class="note">${nr.maybe ? "Odoslané, ale asus príjem nepotvrdil; čakám, či odpoveď príde. Ak príde, vlákno sa tu otvorí samo." : "Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď."} <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !waitingNew() ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Asus ho mohol predsa dostať: ak áno, vlákno sa tu objaví samo, tak ho neposielaj hneď znova." : ""}</div>` : ""}
+      ${newFailed && !waitingNew() && follow === failedLink ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Asus ho mohol predsa dostať: ak áno, vlákno sa tu objaví samo, tak ho neposielaj hneď znova." : ""}</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -476,7 +479,13 @@ document.addEventListener("click", (e) => {
     const req = state?.newRequest?.req;
     if (req) void act({ kind: "nowait", req }).then(() => refresh()).then(() => text.focus());
   }
-  else if (button.dataset.unfollow !== undefined) { drafts.delete(draftKey()); follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
+  else if (button.dataset.unfollow !== undefined) {
+    // the continuation's text joins the plain new-thread draft instead of replacing it
+    drafts.delete(draftKey()); follow = "";
+    const plain = drafts.get(draftKey()) ?? "";
+    if (plain.trim()) text.value = text.value.trim() ? `${plain}\n${text.value}` : plain;
+    drawn.thread = ""; drawThread(); drawComposer(); text.focus();
+  }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
   else if (button.id === "syncBtn") void act({ kind: "sync" });
