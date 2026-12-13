@@ -27,21 +27,22 @@ const statusOf: Record<string, string> = { "✓": "completed", "? čaká": "wait
 // Every piece but a reply's first starts with », so a piece without it starts a new reply: a reply whose last piece got
 // lost ends there (or after GAP of silence, `flush`) and is given as it is, marked, so the next reply is not glued to
 // it and filed under the wrong thread. A continuation whose start got lost is given without a thread.
-const HEAD = /^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/;
-const RUN = /^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/;
+// `%req`: the number of the `new` whose thread this is, in its first reply (modely.mts parseNew).
+const HEAD = /^([0-9a-f]{6})(?:@([a-z0-9]+))?(?:%([0-9a-z]{1,3}))? ([^:\n]{1,40}): ([\s\S]*)$/;
+const RUN = /^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))?(?:%([0-9a-z]{1,3}))? beží\n$/;
 const GAP = 3 * 60_000; // the pieces of one reply go one right after another
 export const LOST_END = " … (koniec sa stratil: /s)";
 // The end of a reply cut for the radio: "[+<radio messages left>, v <id>]"; v asks for the next three.
 export const MORE = /\s*\[\+(\d+), v [^\]]*\]\s*$/;
 export const LOST_START = "(začiatok sa stratil) … ";
-export type Reply = { kind: "running" | "reply"; short?: string; machine?: string; raw: string; body: string; status?: string; cont?: boolean };
+export type Reply = { kind: "running" | "reply"; short?: string; machine?: string; req?: string; raw: string; body: string; status?: string; cont?: boolean };
 export const replies = () => {
   let piece = "", last = 0;
   const done = (raw: string): Reply => {
     const m = raw.match(HEAD);
     if (!m) return { kind: "reply", raw, body: raw };
-    const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
-    return { kind: "reply", short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status, cont: m[3] === "+" };
+    const status = statusOf[m[4]!] ?? (/^[a-z]+$/.test(m[4]!) ? m[4]! : undefined);
+    return { kind: "reply", short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, ...(m[3] ? { req: m[3] } : {}), raw, body: m[5]!, status, cont: m[4] === "+" };
   };
   const lost = (): Reply[] => {
     if (!piece) return [];
@@ -56,7 +57,7 @@ export const replies = () => {
     else {
       out = lost();
       const run = text.match(RUN);
-      if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" }];
+      if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, ...(run[3] ? { req: run[3] } : {}), raw: text.trim(), body: "", status: "running" }];
       piece = text;
     }
     if (!piece.trimEnd().endsWith("■")) return out;
@@ -146,7 +147,9 @@ export class Relacia {
   private directory = loadDirectory();
   // `known`: the short ids of its machine's threads when it was sent (a stub and its real thread share one), so the new
   // one is told apart if the copy brings it first.
-  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string> }[] = [];
+  // `req`: its number, which the gateway echoes, so an answer finds its own request even out of order.
+  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string }[] = [];
+  private nextReq = 0;
   private assemble = replies();
   private syncing = false;
   private readingRoute = false;
@@ -302,10 +305,12 @@ export class Relacia {
     const machine = earlier ? machineOf(earlier) : GATEWAY_MACHINE;
     this.reload();
     const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => shortId(t.id)));
-    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known };
+    const req = ((this.nextReq = this.nextReq % 1295 + 1)).toString(36);
+    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req };
     this.pendingNew.push(pending);
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
-    const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
+    // `%req` is the last token: the text after it is never read as one (`~/weft …` stays text).
+    const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" "));
     if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
     return err;
   }
@@ -410,8 +415,8 @@ export class Relacia {
     // The copy on disk may already have the thread (a sync just now): read it first; a stat when nothing changed.
     this.reload();
     let th = r.short && r.machine ? this.findShort(r.short, r.machine) : undefined;
-    if (th && !r.cont) this.claimNew(th); // the copy brought the new thread before its first reply
-    th ??= r.short && r.machine ? this.newStub(r.short, r.machine) : undefined;
+    if (th && !r.cont) this.claimNew(th, r.req); // the copy brought the new thread before its first reply
+    th ??= r.short && r.machine ? this.newStub(r.short, r.machine, r.req) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -441,32 +446,35 @@ export class Relacia {
       this.status = r.raw.split("\n")[0]!.slice(0, 200);
       // The gateway did not start the new thread: its message waits no more, and the window gets it back.
       // The newest `new` on the machine the error names is the likeliest (the window sends one at a time).
-      if (r.raw.startsWith("new: ") && this.pendingNew.length) {
-        const on = r.raw.match(/^new: ! ([a-z0-9]+):/)?.[1];
-        const i = on ? this.pendingNew.findLastIndex((p) => p.machine === on) : -1;
-        this.pendingNew.splice(i >= 0 ? i : this.pendingNew.length - 1, 1);
-        this.newError = { at: Date.now(), text: r.raw.slice(5) };
+      const no = r.raw.match(/^new(?:%([0-9a-z]{1,3}))?: (?:! ([a-z0-9]+):)?/);
+      if (no && this.pendingNew.length) {
+        // its own request by number; from an older gateway without one, the newest on the machine it names
+        const i = no[1] ? this.pendingNew.findIndex((p) => p.req === no[1])
+          : no[2] ? this.pendingNew.findLastIndex((p) => p.machine === no[2]) : this.pendingNew.length - 1;
+        if (i >= 0) {
+          this.pendingNew.splice(i, 1);
+          this.newError = { at: Date.now(), text: r.raw.slice(no[0].indexOf(":") + 2) };
+        }
       }
     }
   }
 
-  // The window stopped waiting for its new thread (Nečakať): the newest pending one on that machine is let go.
-  dropNew(machine = GATEWAY_MACHINE) {
-    const i = this.pendingNew.findLastIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
-    if (i >= 0) this.pendingNew.splice(i, 1);
-  }
+  // The window stopped waiting for its new thread (Nečakať): the newest pending one is let go, and its late answer,
+  // carrying its own number, finds nothing to take.
+  dropNew() { this.pendingNew.pop(); }
 
   // A thread of the copy that was not there when a pending `new` went out on its machine is that new thread.
-  private claimNew(th: Thread) {
-    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
+  private claimNew(th: Thread, req?: string) {
+    const i = req ? this.pendingNew.findIndex((p) => p.req === req)
+      : this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
     if (i < 0) return;
     this.pendingNew.splice(i, 1);
     this.lastNew = th.id;
   }
 
   // A reply about a thread not in the copy: the one `new` just started.
-  private newStub(short: string, machine: string) {
-    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
+  private newStub(short: string, machine: string, req?: string) {
+    const i = req ? this.pendingNew.findIndex((p) => p.req === req) : this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
     const n = i >= 0 ? this.pendingNew.splice(i, 1)[0] : undefined;
     if (!n) return undefined;
     const id = stubId(short, machine);

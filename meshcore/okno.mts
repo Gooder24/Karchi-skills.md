@@ -24,8 +24,9 @@ const summary = (r: Relacia, t: Thread) => ({
   project: t.project,
   machine: machineOf(t),
   address: address(t),
-  status: t.waiting ? "waiting" : t.status,
-  statusText: t.waiting ? "čaká na teba" : said(t.status),
+  // Waiting for him (a question, also as the radio reports it) is not a run waiting for its background work.
+  status: t.waiting || t.status === "waiting-input" ? "waiting" : t.status === "waiting" ? "running" : t.status,
+  statusText: t.waiting || t.status === "waiting-input" ? "čaká na teba" : said(t.status === "waiting" ? "running" : t.status),
   updatedAt: t.updatedAt,
   settled: t.settled,
   snoozed: !!t.snoozedUntil && Date.parse(t.snoozedUntil) > Date.now(),
@@ -82,7 +83,7 @@ type Action =
   | { kind: "s" | "v" | "stop"; thread: string }
   | { kind: "new"; project: string; text: string; model?: string; from?: string }
   | { kind: "retry" | "drop"; id: number }
-  | { kind: "nowait"; machine?: string }
+  | { kind: "nowait" }
   | { kind: "advert" | "sync" };
 
 const act = async (r: Relacia, a: Action) => {
@@ -93,7 +94,7 @@ const act = async (r: Relacia, a: Action) => {
     case "new": return r.newThread(a.project, a.text, a.model, a.from);
     case "retry": return r.retry(a.id);
     case "drop": return r.drop(a.id);
-    case "nowait": return r.dropNew(a.machine);
+    case "nowait": return r.dropNew();
     case "advert": return r.advert();
     case "sync": return r.syncNow();
   }

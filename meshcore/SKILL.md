@@ -94,7 +94,7 @@ port simulates an outage, also for `mesh okno` and `mesh app`), `MESH_AUTO_RADIO
 |---|---|
 | `?` | help |
 | `ls [projekt]` | 5 newest threads: short id, ▶ running / ✓ done / ? waits / ! failed, title |
-| `new [projekt] [~model] [^id[@stroj]] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends). `~opus`, `~sonnet`, `~haiku`, `~fable`, `~sol`, `~neon` (`modely.mts`), else Opus 5.5 High; `^id` gives the new agent the full id of a thread to go on from |
+| `new [projekt] [~model] [^id[@stroj]] [%n] <text>` | new thread, its reply comes back; it is an ordinary thread in T3's sidebar (not `start --wait`, which T3 archives when it ends). `~opus`, `~sonnet`, `~haiku`, `~fable`, `~sol`, `~neon` (`modely.mts`), else Opus 5.5 High; `^id` starts it where that thread ran (its machine and project) and gives the new agent its full id; `%n` (the window's request number) comes back in the first reply, `<id>%n ✓: …`, or a refusal, `new%n: …` |
 | `<id>[@stroj] <text>` | the next message to that thread (a waiting question gets it as the answer); any thread on asus, `@dell`, `@e540` or `@x270` for theirs |
 | `s <id>[@stroj]` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
