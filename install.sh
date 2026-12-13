@@ -105,10 +105,11 @@ import json, os, sys
 p = sys.argv[1]
 if not os.path.exists(p): sys.exit()
 s = json.load(open(p)); o = s.setdefault("skillOverrides", {}); n = len(o)
-# Compaction at 350k on every machine (Karchi, 2026-11-11). /autocompact or --autocompact can override
-# per model/session.
-compact_changed = s.get("autoCompactWindow") != 350000
+# No auto-compaction for Claude on any machine (Karchi, 2026-12-13, until he asks for it back: then drop
+# DISABLE_AUTO_COMPACT and the 350k window below applies again, as it did from 2026-11-11). /compact still works.
+compact_changed = s.get("autoCompactWindow") != 350000 or s.get("env", {}).get("DISABLE_AUTO_COMPACT") != "1"
 s["autoCompactWindow"] = 350000
+s.setdefault("env", {})["DISABLE_AUTO_COMPACT"] = "1"
 for k, v in {"anthropic-skills:morning": "off", "anthropic-skills:google-workspace": "off",
              "anthropic-skills:deep-research": "off", "deep-research": "off",
              "anthropic-skills:computer-use": "user-invocable-only",
@@ -140,7 +141,7 @@ if plan_new:
                 "hooks": [{"type": "command", "command": plan, "timeout": 10}]})
 if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new:
     json.dump(s, open(p + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(p + ".tmp", p)
-    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook")
+    print("ok Claude settings: no auto-compact, skillOverrides, delegate_task allowed, overenie plan hook")
 PY
 # Codex compacts at 350k too (T3's Codex accounts link their config.toml to this one).
 if [ -d "$HOME/.codex" ]; then
