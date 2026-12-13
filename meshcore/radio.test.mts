@@ -271,22 +271,26 @@ test("a reply that comes before the radio confirms its command does not leave th
      const sent = [];
      r["sendRaw"] = async (c) => { sent.push(c); return undefined; };
      await r.newThread("weft", "~/weft padá", "haiku"); await r.newThread("scratch", "ahoj", "opus"); await r.newThread("", "~sol ahoj");
+     await r.newThread("scratch", "pokračuj", "sol", "0e1543@dell");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new scratch ~sol ^0e1543@dell pokračuj"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
   const { parseNew, startFlags, modelLabel } = await import("./modely.mts");
   const projects = { scratch: 1, weft: 1 };
-  assert.deepEqual(parseNew("weft ~haiku ahoj svet", projects, "scratch"), { project: "weft", model: (await import("./modely.mts")).MODELS[2], body: "ahoj svet" });
+  assert.deepEqual(parseNew("weft ~haiku ahoj svet", projects, "scratch"), { project: "weft", model: (await import("./modely.mts")).MODELS[2], from: undefined, body: "ahoj svet" });
+  // ^address: the thread a new one goes on from
+  assert.deepEqual(parseNew("weft ~sol ^0e1543@dell pokračuj", projects, "scratch").from, "0e1543@dell");
+  assert.equal(parseNew("^0e1543 pokračuj", projects, "scratch").body, "pokračuj");
   assert.equal(parseNew("~sol ahoj", projects, "scratch").model?.model, "gpt-6.2-sol");
   // without ~model the gateway starts the window's default, so its label is true
-  assert.deepEqual(parseNew("ahoj ~haiku", projects, "scratch"), { project: "scratch", model: (await import("./modely.mts")).MODELS[0], body: "ahoj ~haiku" });
+  assert.deepEqual(parseNew("ahoj ~haiku", projects, "scratch"), { project: "scratch", model: (await import("./modely.mts")).MODELS[0], from: undefined, body: "ahoj ~haiku" });
   assert.match(parseNew("~gpt9 ahoj", projects, "scratch").error ?? "", /neznámy model ~gpt9/);
   assert.deepEqual(startFlags(parseNew("~neon x", projects, "scratch").model!),
     ["--provider", "antigravity_m_j", "--model", "gemini-4-neon", "--option", "thought_level=high"]);

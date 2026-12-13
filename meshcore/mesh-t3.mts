@@ -148,7 +148,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] [~model] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] [~model] [^id] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -184,10 +184,13 @@ const handle = async (from: string, text: string) => {
   if (lw === "new") {
     const n = parseNew(rest, config.projects, config.defaultProject);
     if (n.error !== undefined) return reply(from, n.error);
-    if (!n.body) return reply(from, "new [proj] [~model] <text>");
+    if (!n.body) return reply(from, "new [proj] [~model] [^id] <text>");
+    const earlier = n.from ? await resolveId(n.from) : undefined;
+    if (n.from && !earlier) return reply(from, `neznáme vlákno ^${n.from}`);
+    const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}${earlier.machine === GATEWAY_MACHINE ? "" : ` na stroji ${earlier.machine}`}: jeho správy ukáže ${earlier.machine === GATEWAY_MACHINE ? "" : `ssh ${earlier.machine} `}t3 thread show ${earlier.id} --messages 20.)` : "";
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
     const r = await run(["thread", "start", projectPath(n.project), "-", "--title", n.body.slice(0, 60), ...startFlags(n.model), "--json"],
-      n.body + PROMPT_SUFFIX);
+      n.body + pointer + PROMPT_SUFFIX);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
     if (!started.threadId || !started.runId) return reply(from, t3Error(r, GATEWAY_MACHINE));

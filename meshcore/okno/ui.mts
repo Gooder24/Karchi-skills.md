@@ -34,6 +34,8 @@ let selected = decodeURIComponent(location.hash.slice(1)) || SYSTEM; // a thread
 let machine = ""; // the filter: "" every machine
 let project = "scratch"; // where a new thread starts
 let model = ""; // its model (an alias of state.models), the default until one is picked
+let follow = ""; // the thread a new one goes on from (sent as ^address), set by the model menu of a thread
+const autoOpened = new Set<string>(); // groups opened only because the open thread is in them
 const open = new Set<string>(); // the sidebar's groups shown open, as T3's Working, Snoozed and Settled
 let shown: string[] = []; // the sidebar's rows in order, for Alt+↑/↓
 let drawn = { list: "", thread: "", radio: "" };
@@ -129,7 +131,7 @@ const refresh = async () => {
     // A status from before the window opened is not news.
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
-    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; select(state.lastNew, false); }
+    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; follow = ""; select(state.lastNew, false); }
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
       const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === state!.gateway && t.short === selected.slice(5));
@@ -169,6 +171,11 @@ const projectIcon = (name: string) => !name || name === "No project" ? ICON.noPr
 const providerIcon = (p?: string) => p ? `<span class="prov ${esc(p)}" title="${esc(p)}">${ICON[p as keyof typeof ICON] ?? ICON.other}</span>` : "";
 
 const projectName = (name: string) => name && name !== "No project" ? name : "bez projektu";
+// In a new thread: which thread it goes on from, with ✕ to drop it.
+const followNote = () => {
+  const t = state?.threads.find((x) => x.id === follow);
+  return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“ (${esc(t.machine)}); jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
+};
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
   <span class="r1"><span class="proj">${projectIcon(t.project)}<span class="clip">${esc(projectName(t.project))}</span></span>${pill(t)}</span>
   <span class="r2">${esc(t.title)}</span>
@@ -241,7 +248,7 @@ const drawThread = () => {
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>${sent}`;
+      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>${followNote()}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
     body = `<p class="lead">Čo napíšeš sem, ide bráne na asuse tak, ako je: <code>ls</code> ukáže posledné vlákna, <code>?</code> pomoc. Sem prídu aj odpovede, ktoré nepatria žiadnemu vláknu.</p>`
@@ -296,10 +303,11 @@ const drawComposer = () => {
     selected === "nove" ? "O čom má byť nové vlákno?" : selected === SYSTEM ? "Príkaz pre asus, napríklad ls" : `Napíš správu do ${t?.title ?? "vlákna"}…`;
   const value = text.value.trim();
   const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
-  const command = selected === "nove" ? ["new", project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, value].filter(Boolean).join(" ")
+  const follows = state.threads.find((x) => x.id === follow);
+  const command = selected === "nove" ? ["new", project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, value].filter(Boolean).join(" ")
     : t ? `${t.address} ${value}` : value;
   // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
-  const label = selected === "nove" ? chosen?.label : t?.model;
+  const label = selected === "nove" ? chosen?.label : t ? t.model ?? "Model ?" : undefined;
   const btn = selected === SYSTEM || !label ? "" : `${providerIcon(selected === "nove" ? chosen?.provider : t?.provider)}<span>${esc(label)}</span>${ICON.down}`;
   if (modelBtn.innerHTML !== btn) modelBtn.innerHTML = btn;
   modelBtn.hidden = !btn;
@@ -343,12 +351,18 @@ const swapDraft = (id: string) => {
 const select = (id: string, focus = true) => {
   swapDraft(id);
   selected = id;
-  // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place.
+  // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place; a group opened only
+  // for it closes again when another thread is opened.
   const sel = state?.threads.find((t) => t.id === id);
-  if (sel && groupOf(sel)) open.add(groupOf(sel));
+  const group = sel ? groupOf(sel) : "";
+  for (const g of autoOpened) if (g !== group) { open.delete(g); autoOpened.delete(g); }
+  if (group && !open.has(group)) { open.add(group); autoOpened.add(group); }
   history.replaceState(null, "", `#${encodeURIComponent(id)}`);
   drawn.thread = "";
-  void refresh().then(() => { if (focus && !text.disabled) text.focus(); });
+  void refresh().then(() => {
+    list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+    if (focus && !text.disabled) text.focus();
+  });
 };
 
 const send = () => {
@@ -359,7 +373,7 @@ const send = () => {
     newBefore = state?.lastNew;
     newText = value;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
-    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel }) })
+    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: state?.threads.find((t) => t.id === follow)?.address }) })
       .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
       .then((res) => {
         if (res.ok) return;
@@ -405,6 +419,7 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.stop !== undefined) void act({ kind: "stop", thread: selected });
   else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });
   else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
+  else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
   else if (button.id === "syncBtn") void act({ kind: "sync" });
@@ -415,12 +430,13 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 // The model menu of a new thread, above the composer as T3's: click or Enter picks, Escape closes.
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
+  const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
   const head = selected === "nove" ? "" : `<div class="menu-head">Pokračovať v novom vlákne s modelom</div>`;
-  modelMenu.innerHTML = head + (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`).join("");
+  modelMenu.innerHTML = head + (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;
-  if (!modelMenu.hidden) { drawMenu(); modelMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }
+  if (!modelMenu.hidden) { drawMenu(); (modelMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? modelMenu.querySelector<HTMLButtonElement>("button"))?.focus(); }
 });
 modelMenu.addEventListener("click", (e) => {
   const pick = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
@@ -429,11 +445,15 @@ modelMenu.addEventListener("click", (e) => {
   modelMenu.hidden = true;
   const from = selected !== "nove" ? state?.threads.find((t) => t.id === selected) : undefined;
   if (from) {
-    // An existing thread keeps its model: the conversation goes on in a new thread on the picked one, told where
-    // to pick it up (the agent finds the thread by its title and address).
+    // An existing thread keeps its model: the work goes on in a new thread on the picked one. What was typed goes
+    // along, and the gateway tells the new agent the old thread's full id (^address, a few bytes on the radio).
+    const typed = text.value;
+    text.value = "";
+    drafts.delete(from.id);
     project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
+    follow = from.id;
     select("nove");
-    if (!text.value.trim()) text.value = `Nadviaž na vlákno „${from.title}“ (${from.address}): `;
+    if (typed.trim()) text.value = typed;
   }
   drawComposer();
   text.focus();

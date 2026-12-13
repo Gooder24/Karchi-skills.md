@@ -283,7 +283,8 @@ export class Relacia {
 
   // Undefined once asus has the command, else why not (the window then keeps the text to send again).
   // `model`: an alias of MODELS; `~alias` at the start of the text works too, as typed in `mesh app`.
-  async newThread(project: string, text: string, model?: string) {
+  // `from`: the address of a thread the new one goes on from (the gateway gives its agent the full id).
+  async newThread(project: string, text: string, model?: string, from?: string) {
     // `~alias` typed at the start counts only when no model was picked and it names one (`~/weft` is text).
     const typed = model === undefined ? text.trim().match(/^~(\S+)\s*/) : null;
     const typedModel = typed ? MODELS.find((m) => m.alias === typed[1]!.toLowerCase()) : undefined;
@@ -294,7 +295,7 @@ export class Relacia {
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
     const pending = { project: name === "bez projektu" ? "" : name, text: body, model: chosen };
     this.pendingNew.push(pending);
-    const err = await this.sendRaw(["new", project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, body].filter(Boolean).join(" "));
+    const err = await this.sendRaw(["new", project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
     if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
     return err;
   }

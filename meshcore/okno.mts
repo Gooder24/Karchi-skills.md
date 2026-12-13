@@ -79,7 +79,7 @@ const thread = (r: Relacia, id: string) => {
 type Action =
   | { kind: "write"; thread: string; text: string }
   | { kind: "s" | "v" | "stop"; thread: string }
-  | { kind: "new"; project: string; text: string; model?: string }
+  | { kind: "new"; project: string; text: string; model?: string; from?: string }
   | { kind: "retry" | "drop"; id: number }
   | { kind: "advert" | "sync" };
 
@@ -88,7 +88,7 @@ const act = async (r: Relacia, a: Action) => {
     case "write": return r.write(a.thread, a.text);
     case "s": case "v": return r.ask(a.thread, a.kind);
     case "stop": return r.stopMore(a.thread);
-    case "new": return r.newThread(a.project, a.text, a.model);
+    case "new": return r.newThread(a.project, a.text, a.model, a.from);
     case "retry": return r.retry(a.id);
     case "drop": return r.drop(a.id);
     case "advert": return r.advert();
@@ -141,7 +141,7 @@ export const okno = async (serverOnly: boolean) => {
         try { a = JSON.parse(body) as Action; } catch { json(res, { error: "zlá požiadavka" }, 400); return; }
         const failed = (e: unknown) => { r.status = `chyba: ${e instanceof Error ? e.message : String(e)}`; changed(); return r.status; };
         // A new thread has no place in the window yet, so the page waits for it to keep the text when it did not go.
-        if (a.kind === "new") { void r.newThread(a.project, a.text, a.model).catch(failed).then((error) => json(res, { ok: !error, error })); return; }
+        if (a.kind === "new") { void r.newThread(a.project, a.text, a.model, a.from).catch(failed).then((error) => json(res, { ok: !error, error })); return; }
         // The rest is answered at once: the radio takes seconds, and the page follows it through the changes.
         json(res, { ok: true });
         act(r, a).catch(failed);
