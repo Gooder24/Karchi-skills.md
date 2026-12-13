@@ -144,7 +144,8 @@ export class Relacia {
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
   private directory = loadDirectory();
-  // `known`: the threads of its machine when it was sent, so the new one is told apart if the copy brings it first.
+  // `known`: the short ids of its machine's threads when it was sent (a stub and its real thread share one), so the new
+  // one is told apart if the copy brings it first.
   private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string> }[] = [];
   private assemble = replies();
   private syncing = false;
@@ -299,7 +300,8 @@ export class Relacia {
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
     const earlier = from ? Object.values(this.mirror.threads).find((t) => address(t) === from) : undefined;
     const machine = earlier ? machineOf(earlier) : GATEWAY_MACHINE;
-    const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => t.id));
+    this.reload();
+    const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => shortId(t.id)));
     const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known };
     this.pendingNew.push(pending);
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
@@ -448,9 +450,15 @@ export class Relacia {
     }
   }
 
+  // The window stopped waiting for its new thread (Nečakať): the newest pending one on that machine is let go.
+  dropNew(machine = GATEWAY_MACHINE) {
+    const i = this.pendingNew.findLastIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
+    if (i >= 0) this.pendingNew.splice(i, 1);
+  }
+
   // A thread of the copy that was not there when a pending `new` went out on its machine is that new thread.
   private claimNew(th: Thread) {
-    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(th.id));
+    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
     if (i < 0) return;
     this.pendingNew.splice(i, 1);
     this.lastNew = th.id;

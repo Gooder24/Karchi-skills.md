@@ -44,6 +44,7 @@ let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
 let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0; // a new thread was asked for: open it once its first reply names it
 let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send
+let newFailedHere = false; // the radio of this window did not get it out (not asus refusing it)
 // A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
 const giveBack = (sent: string) => {
   const join = (typed: string) => typed.trim() ? `${sent}\n${typed}` : sent;
@@ -143,6 +144,7 @@ const refresh = async () => {
     else if (newSent && state.newError && state.newError.at > newErrorSeen) {
       newSent = false;
       newFailed = state.newError.text;
+      newFailedHere = false;
       giveBack(newText);
       newText = ""; drawn.thread = "";
     }
@@ -265,7 +267,7 @@ const drawThread = () => {
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova. Ak ho asus predsa dostal, vlákno sa ukáže samo.</div>` : ""}
+      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Ak ho asus predsa dostal, vlákno sa objaví po obnovení kópie." : ""}</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -403,6 +405,7 @@ const send = () => {
         newSent = false;
         newText = "";
         newFailed = res.error ?? "rádio správu neposlalo";
+        newFailedHere = true;
         drawn.thread = ""; drawThread();
         giveBack(value);
       });
@@ -442,7 +445,11 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.stop !== undefined) void act({ kind: "stop", thread: selected });
   else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });
   else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
-  else if (button.dataset.nowait !== undefined) { newSent = false; newText = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
+  else if (button.dataset.nowait !== undefined) {
+    // the session lets go of it too, so a late reply or the next new thread is not mixed up with it; the text comes back
+    void act({ kind: "nowait", machine: state?.threads.find((t) => t.id === follow)?.machine });
+    newSent = false; giveBack(newText); newText = ""; drawn.thread = ""; drawThread(); text.focus();
+  }
   else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
@@ -455,7 +462,7 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
   const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
-  const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
+  const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead" role="presentation">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
   if (head) modelMenu.setAttribute("aria-describedby", "menuHead"); else modelMenu.removeAttribute("aria-describedby");
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`

@@ -286,6 +286,17 @@ test("a reply that comes before the radio confirms its command does not leave th
      r.mirror = addMessage("mcp:77777700-0000", { role: "user", text: "skôr v kópii ako odpoveď" }, { machine: "asus", title: "skôr v kópii", project: "", status: "running" });
      r["onReply"]({ kind: "reply", short: "777777", machine: "asus", raw: "", body: "prvá odpoveď", status: "completed" });
      sent.push(r.lastNew === "mcp:77777700-0000" && !r["pendingNew"].some((p) => p.text === "skôr v kópii ako odpoveď") && !r.mirror.threads["mesh:777777"] ? "claimed" : "not claimed");
+     // an older thread whose stub the copy replaced answers while a new one waits: the new one keeps waiting
+     r.mirror = addMessage("mesh:888888", { role: "user", text: "staré cez rádio" }, { machine: "asus", title: "staré", project: "", status: "running" });
+     await r.newThread("scratch", "nové čaká", "opus");
+     const { saveMirror } = await import(${JSON.stringify(new URL("./zrkadlo.mts", import.meta.url).href)});
+     const copy = r.mirror; delete copy.threads["mesh:888888"];
+     copy.threads["mcp:88888800-0000"] = { id: "mcp:88888800-0000", machine: "asus", project: "", title: "staré", status: "completed", waiting: false, settled: false, updatedAt: new Date().toISOString(), messages: [] };
+     saveMirror(copy); r.mirror = copy;
+     r["onReply"]({ kind: "reply", short: "888888", machine: "asus", raw: "", body: "odpoveď starému", status: "completed" });
+     sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") && r.lastNew !== "mcp:88888800-0000" ? "old not claimed" : "old claimed");
+     r.dropNew("asus");
+     sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") ? "still waits" : "let go");
      // a new thread the gateway could not start: its message waits no more and the window is told why
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus" }, { project: "", text: "nepôjde", machine: "dell" });
      r["onReply"]({ kind: "reply", raw: "new: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
@@ -296,7 +307,7 @@ test("a reply that comes before the radio confirms its command does not leave th
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "new scratch skôr v kópii ako odpoveď", "claimed", "error back"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "new scratch skôr v kópii ako odpoveď", "claimed", "new scratch nové čaká", "old not claimed", "let go", "error back"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
