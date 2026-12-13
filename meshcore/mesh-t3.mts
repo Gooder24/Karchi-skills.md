@@ -271,7 +271,10 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Incoming
 
-const partial = new Map<string, string>();
+// The » parts of a long command so far, per sender. Parts follow each other within seconds: one older than a minute
+// belongs to a command whose last part was lost, and is not glued to the next one.
+const partial = new Map<string, { text: string; at: number }>();
+const PART_GAP = 60_000;
 let draining = false;
 const drain = async () => {
   if (draining) return;
@@ -286,11 +289,14 @@ const drain = async () => {
           console.log(`dropped a message from ${m.from} (${who.map((c) => c.name).join(",") || "unknown"})`);
           continue;
         }
+        const before = partial.get(m.from);
+        const kept = before && Date.now() - before.at < PART_GAP ? before.text : "";
+        if (before && !kept) console.log(`dropped an unfinished command from ${m.from}: ${before.text.slice(0, 60)}`);
         if (m.text.startsWith("»")) {
-          partial.set(m.from, (partial.get(m.from) ?? "") + m.text.slice(1));
+          partial.set(m.from, { text: kept + m.text.slice(1), at: Date.now() });
           continue;
         }
-        const text = (partial.get(m.from) ?? "") + m.text;
+        const text = kept + m.text;
         partial.delete(m.from);
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
         // Replies go to the full key, so a lost route can be forgotten and the reply flooded.

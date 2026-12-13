@@ -103,7 +103,7 @@ export const joined = (messages: Msg[]) => {
 export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
   state: "posiela sa" | "doručené" | "založené" | "nedoručené" | "odmietnuté" | "zrušené"; error?: string; thread?: string;
-  maybe?: boolean; // nedoručené, but it went out: asus may have started it anyway
+  maybe?: boolean; // doručené without asus's confirmation: it went out, an answer may or may not come
 };
 
 // A message typed in the window on its way to asus; once delivered it moves into the thread in the mirror.
@@ -329,13 +329,13 @@ export class Relacia {
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
     // `%req` is the last token: the text after it is never read as one (`~/weft …` stays text).
     const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" "));
-    // Sent but not confirmed: asus may have it, so its late answer still gets a row (dropped: it opens nothing).
-    // Not sent at all: nothing will answer.
+    // Sent but not confirmed: asus may well have it (on LoRa a lost confirmation is common), so it is still waited for,
+    // marked `maybe`; its answer opens it, Nečakať or 35 minutes end it. Not sent at all: nothing will answer.
     const maybe = !!err && /príjem nepotvrdil/.test(err);
     const at = this.pendingNew.indexOf(pending);
-    if (err && at >= 0) { if (maybe) pending.dropped = true; else this.pendingNew.splice(at, 1); } // Nečakať may have let it go already
+    if (err && !maybe && at >= 0) this.pendingNew.splice(at, 1); // Nečakať may have let it go already
     const nr = this.newRequest;
-    if (nr?.req === req && nr.state === "posiela sa") Object.assign(nr, err ? { state: "nedoručené", error: err, ...(maybe ? { maybe } : {}) } : { state: "doručené" });
+    if (nr?.req === req && nr.state === "posiela sa") Object.assign(nr, err && !maybe ? { state: "nedoručené", error: err } : { state: "doručené", ...(maybe ? { maybe } : {}) });
     this.changed();
     return err;
   }

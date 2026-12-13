@@ -388,19 +388,23 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r.seenNew(r.newRequest.req); await r.newThread("scratch", "E", "opus");
      r["pendingNew"].at(-1).at -= 36 * 60_000; r["dropStale"]();
      const eExpired = r.newRequest.text === "E" && r.newRequest.state === "odmietnuté";
-     // sent but not confirmed: the window is told it may exist, and a late answer still gets its row
+     // sent but not confirmed: still waited for (marked maybe), and its answer opens it as usual
      r.seenNew(r.newRequest.req); r["sendRaw"] = async () => "CE216F02 príjem nepotvrdil";
      await r.newThread("scratch", "F", "opus"); const fReq = r.newRequest.req;
-     const fMaybe = r.newRequest.state === "nedoručené" && r.newRequest.maybe === true;
+     const fMaybe = r.newRequest.state === "doručené" && r.newRequest.maybe === true;
      r["onReply"]({ kind: "reply", short: "ffffff", machine: "asus", req: fReq, raw: "", body: "F predsa beží", status: "completed" });
-     const fRow = r.mirror.threads["mesh:ffffff"]?.title === "F" && r.newRequest.state === "nedoručené";
+     const fRow = r.newRequest.state === "založené" && r.newRequest.thread === "mesh:ffffff";
+     // a part before the last not confirmed: the rest never went, so nothing will answer
+     r.seenNew(fReq); r["sendRaw"] = async () => "CE216F02 nedostal časť 1/2";
+     await r.newThread("scratch", "G", "opus");
+     const gFailed = r.newRequest.state === "nedoručené" && !r.newRequest.maybe && !r["pendingNew"].some((p) => p.text === "G");
      console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
-       cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow }));`],
+       cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow, gFailed }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
   assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
-    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true });
+    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true, gFailed: true });
 });

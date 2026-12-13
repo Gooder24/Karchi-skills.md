@@ -36,8 +36,9 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
       const parts = chunks(command, MAX_TEXT - 2);
       for (const [i, p] of parts.entries()) {
         const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
-        // „príjem nepotvrdil“: it went out but asus did not confirm (it may still have it); other errors: it did not go
-        if (!r.delivered) return `${gw.name} príjem nepotvrdil${parts.length > 1 ? ` (časť ${i + 1}/${parts.length})` : ""}`;
+        // „príjem nepotvrdil“: the whole command went out but asus did not confirm (it may still have it). A part before
+        // the last: the rest never went, so asus cannot act on it.
+        if (!r.delivered) return i === parts.length - 1 ? `${gw.name} príjem nepotvrdil` : `${gw.name} nedostal časť ${i + 1}/${parts.length}`;
       }
       void show();
       return undefined;
