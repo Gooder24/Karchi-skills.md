@@ -237,7 +237,7 @@ const fetchSnapshot = async (machine: string, since?: string): Promise<Snapshot>
 };
 
 // Fetches the changes of every machine at once and merges them. A machine out of reach keeps its threads from the
-// last copy. Threads that came only over the radio (`mesh:<short id>`, started on asus) give way to the real ones.
+// last copy. Threads that came only over the radio (`mesh:<short id>[@machine]`) give way to the real ones.
 export const sync = async () => {
   const before = loadMirror();
   // Only changes when this machine's copy is whole: of this kind and its threads still there.
