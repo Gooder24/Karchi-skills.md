@@ -27,7 +27,7 @@ export const address = (t: { id: string; machine?: string }) =>
   machineOf(t) === GATEWAY_MACHINE ? shortId(t.id) : `${shortId(t.id)}@${machineOf(t)}`;
 
 // cont: the rest of the reply before it, asked for with v (mesh okno shows the two as one).
-export type Msg = { role: string; text: string; via?: "mesh"; at?: string; cont?: true };
+export type Msg = { role: string; text: string; via?: "mesh"; at?: string; cont?: true; again?: true };
 export type Thread = {
   id: string;
   machine?: string; // missing in copies from before 2026-12-12: asus

@@ -200,14 +200,17 @@ test("without a radio a new thread says why it did not go, and a long reply whos
 test("the window shows a long reply as one message, and the same reply fetched again in place of an incomplete one", async () => {
   const { joined, LOST_END } = await import("./relacia.mts");
   const radio = (text: string, cont?: true) => ({ role: "assistant" as const, text, via: "mesh" as const, ...(cont ? { cont } : {}) });
+  const again = (text: string) => ({ ...radio(text), again: true as const }); // the reply an s asked for
   assert.deepEqual(joined([radio("prvý riadok\n [+2, v abc123]"), radio("druhý riadok", true)]).map((m) => m.text), ["prvý riadok\ndruhý riadok"]);
-  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), radio("Odpoveď začína a končí")]).map((m) => m.text), ["Odpoveď začína a končí"]);
-  assert.deepEqual(joined([radio("Odpoveď začína\n [+3, v abc123]"), radio("Odpoveď začína znova")]).map((m) => m.text), ["Odpoveď začína znova"]);
+  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), again("Odpoveď začína a končí")]).map((m) => m.text), ["Odpoveď začína a končí"]);
+  assert.deepEqual(joined([radio("Odpoveď začína\n [+3, v abc123]"), again("Odpoveď začína znova")]).map((m) => m.text), ["Odpoveď začína znova"]);
   // fetched again after a message was typed: in its old place, above that message
-  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), { role: "user", text: "nová otázka" }, radio("Odpoveď začína a končí")]).map((m) => m.text),
+  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), { role: "user", text: "nová otázka" }, again("Odpoveď začína a končí")]).map((m) => m.text),
     ["Odpoveď začína a končí", "nová otázka"]);
   // an incomplete reply and then a different one: both stay
-  assert.deepEqual(joined([radio("Prvá" + LOST_END), radio("Iná odpoveď")]).length, 2);
+  assert.deepEqual(joined([radio("Prvá" + LOST_END), again("Iná odpoveď")]).length, 2);
+  // a new answer that only begins the same way was not asked for again: it stays below its question
+  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), { role: "user", text: "otázka" }, radio("Odpoveď začína inak")]).length, 3);
   assert.deepEqual(joined([radio("hotová odpoveď"), radio("ďalšia odpoveď")]).length, 2);
   // a message typed while the rest was still coming stays after the whole reply
   const typed = joined([radio("začiatok\n [+1, v abc123]"), { role: "user", text: "otázka" }, radio("koniec", true)]);
@@ -237,8 +240,9 @@ test("a reply that comes before the radio confirms its command does not leave th
      r.fetching.set(id, Date.now() - 61_000); r["dropStale"]();
      const newWaits = r.waiting.has(id);
      r["sendRaw"] = async () => undefined;
-     await r.ask(id, "s"); // the earlier reply again while the agent works on the new message
-     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" });
+     // the earlier reply again while the agent works on the new message, back before the radio confirms the s
+     r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" }); return undefined; };
+     await r.ask(id, "s");
      const stillWaits = r.waiting.has(id);
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na novú otázku", status: "completed" });
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, stillWaits, answered: !r.waiting.has(id) }));`],
