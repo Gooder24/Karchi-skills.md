@@ -93,6 +93,9 @@ export class Relacia {
   // Threads whose asked-for part never came: the gateway moved on when it sent it, so another `v` would skip it;
   // `s` sends the whole reply again from its start.
   readonly restLost = new Set<string>();
+  // An `s` or `v` that reached asus: its reply comes in seconds, not after an agent's run, so one that has not come
+  // in a minute was lost on the way.
+  private asked = new Map<string, { what: "s" | "v"; at: number }>();
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -200,8 +203,7 @@ export class Relacia {
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
-    // Only an `s` that reached asus starts the reply over; until then the missing part still needs one.
-    if (sent) { this.waiting.set(threadId, Date.now()); if (what === "s") this.restLost.delete(threadId); }
+    if (sent) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
     this.changed();
     return sent;
   }
@@ -213,6 +215,12 @@ export class Relacia {
       this.waiting.delete(id);
       this.restLost.add(id);
       this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
+    }
+    for (const [id, { what, at }] of this.asked) if (Date.now() - at > 60_000) {
+      this.asked.delete(id);
+      this.waiting.delete(id);
+      if (what === "v") this.restLost.add(id);
+      this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
   }
 
@@ -327,6 +335,8 @@ export class Relacia {
     } else if (th) {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
       this.waiting.delete(th.id);
+      this.asked.delete(th.id);
+      if (!r.cont) this.restLost.delete(th.id); // a whole reply from its start: nothing is missing any more
       this.status = `odpoveď v ${th.title || r.short}`;
       if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
         this.fetching.set(th.id, Date.now());
