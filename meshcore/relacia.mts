@@ -151,6 +151,7 @@ export class Relacia {
   // Which reply (counted in `replies`) last started in each thread, not the rest of an earlier one still coming.
   private answeredAt = new Map<string, number>();
   private replies = 0;
+  private lastSent = ""; // the last command sent: a lost part answered without a number belongs to it
   // A thread waits for its message's answer (an agent's run, minutes: `forAnswer`) or for an `s` or `v` (seconds:
   // `asked`), both at once too; a reply's start answers an `s` first, since that comes back long before an agent's run ends.
   private forAnswer = new Set<string>();
@@ -405,6 +406,7 @@ export class Relacia {
   private async sendRaw(command: string) {
     if (!this.t3) { this.event("rádio nie je pripojené"); return "rádio nie je pripojené"; }
     this.event(`posielam: ${command.slice(0, 80)}`);
+    this.lastSent = command;
     const replies = this.replies;
     const err = await this.t3.send(command);
     this.delivery = { ok: !err, at: Date.now() };
@@ -492,7 +494,7 @@ export class Relacia {
       // The newest `new` on the machine the error names is the likeliest (the window sends one at a time).
       // a long command whose start never came: if a long new thread is on its way, that was it
       const nr0 = this.newRequest;
-      if (r.raw.startsWith("! časť dlhého príkazu sa stratila") && nr0?.state === "doručené" && nr0.long) {
+      if (r.raw.startsWith("! časť dlhého príkazu sa stratila") && nr0?.state === "doručené" && nr0.long && this.lastSent.includes(` %${nr0.req} `)) {
         const p = this.pendingNew.find((x) => x.req === nr0.req);
         if (p) this.pendingNew.splice(this.pendingNew.indexOf(p), 1);
         Object.assign(nr0, { state: "odmietnuté", error: "časť dlhej správy sa stratila", maybe: false });

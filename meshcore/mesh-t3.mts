@@ -273,6 +273,21 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();
+const NEW_REQ = /^new\b[^\n]*?\s%([0-9a-z]{1,3})(?:\s|$)/;
+const seenReqs = new Set<string>(); // the request numbers of new threads already started, newest last
+// An unfinished command was dropped (a part lost): a new thread among them is answered as refused, so the window gives
+// its text back; others are only logged.
+const unfinished = (sender: string, text: string) => {
+  console.log(`dropped an unfinished command from ${sender.slice(0, 12)}: ${text.slice(0, 60)}`);
+  const req = text.match(NEW_REQ)?.[1];
+  if (req) void reply(sender, `new%${req}: časť dlhého príkazu sa stratila, pošli ho znova`);
+};
+setInterval(() => {
+  for (const { from, dropped } of assemble.expire()) {
+    const key = config.allow.find((k) => k.startsWith(from));
+    if (key) unfinished(key, dropped); else console.log(`dropped an unfinished command from ${from}`);
+  }
+}, 10_000);
 let draining = false;
 const drain = async () => {
   if (draining) return;
@@ -290,15 +305,13 @@ const drain = async () => {
         // Replies go to the full key, so a lost route can be forgotten and the reply flooded.
         const sender = who[0]!.key;
         const got = assemble(m.from, m.text);
-        if (got.dropped) console.log(`dropped an unfinished command from ${m.from}: ${got.dropped.slice(0, 60)}`);
-        if (got.lost) {
-          // a new thread whose start is known answers as its request, so the window ends its wait and gives the text back
-          const req = got.dropped?.match(/^new\b[^\n]*?(?:^|\s)%([0-9a-z]{1,3})(?:\s|$)/)?.[1];
-          void reply(sender, `${req ? `new%${req}: ` : "! "}časť dlhého príkazu sa stratila, pošli ho znova`);
-          continue;
-        }
+        if (got.dropped) unfinished(sender, got.dropped);
+        if (got.lost && !got.dropped) { void reply(sender, "! časť dlhého príkazu sa stratila, pošli ho znova"); continue; }
         if (got.run === undefined) continue;
         const text = got.run;
+        const req = text.match(NEW_REQ)?.[1];
+        if (req && seenReqs.has(req)) { console.log(`ignored a repeated new %${req}`); continue; } // sent twice by the radio
+        if (req) { seenReqs.add(req); if (seenReqs.size > 200) seenReqs.delete(seenReqs.values().next().value!); }
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
         handle(sender, text).catch((e: Error) => {
           console.error(`command failed: ${e.message}`);
