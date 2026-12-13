@@ -201,8 +201,13 @@ test("the window shows a long reply as one message, and the same reply fetched a
   const { joined, LOST_END } = await import("./relacia.mts");
   const radio = (text: string, cont?: true) => ({ role: "assistant" as const, text, via: "mesh" as const, ...(cont ? { cont } : {}) });
   assert.deepEqual(joined([radio("prvý riadok\n [+2, v abc123]"), radio("druhý riadok", true)]).map((m) => m.text), ["prvý riadok\ndruhý riadok"]);
-  assert.deepEqual(joined([radio("začiatok" + LOST_END), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
-  assert.deepEqual(joined([radio("prvá časť [+3, v abc123]"), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
+  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), radio("Odpoveď začína a končí")]).map((m) => m.text), ["Odpoveď začína a končí"]);
+  assert.deepEqual(joined([radio("Odpoveď začína\n [+3, v abc123]"), radio("Odpoveď začína znova")]).map((m) => m.text), ["Odpoveď začína znova"]);
+  // fetched again after a message was typed: in its old place, above that message
+  assert.deepEqual(joined([radio("Odpoveď začína" + LOST_END), { role: "user", text: "nová otázka" }, radio("Odpoveď začína a končí")]).map((m) => m.text),
+    ["Odpoveď začína a končí", "nová otázka"]);
+  // an incomplete reply and then a different one: both stay
+  assert.deepEqual(joined([radio("Prvá" + LOST_END), radio("Iná odpoveď")]).length, 2);
   assert.deepEqual(joined([radio("hotová odpoveď"), radio("ďalšia odpoveď")]).length, 2);
   // a message typed while the rest was still coming stays after the whole reply
   const typed = joined([radio("začiatok\n [+1, v abc123]"), { role: "user", text: "otázka" }, radio("koniec", true)]);
@@ -230,11 +235,17 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.write(id, "nová otázka"); // the rest of the reply before comes while it is sent
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "a ešte po doručení", status: "completed", cont: true });
      r.fetching.set(id, Date.now() - 61_000); r["dropStale"]();
-     console.log(JSON.stringify({ waiting: early, reopened, newWaits: r.waiting.has(id) }));`],
+     const newWaits = r.waiting.has(id);
+     r["sendRaw"] = async () => undefined;
+     await r.ask(id, "s"); // the earlier reply again while the agent works on the new message
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" });
+     const stillWaits = r.waiting.has(id);
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na novú otázku", status: "completed" });
+     console.log(JSON.stringify({ waiting: early, reopened, newWaits, stillWaits, answered: !r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, stillWaits: true, answered: true });
 });
