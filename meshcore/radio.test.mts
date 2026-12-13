@@ -175,7 +175,7 @@ test("without a radio a new thread says why it did not go, and a long reply whos
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "prvá časť [+5, v abc123]", status: "completed" });
      await new Promise((done) => setTimeout(done, 50));
      const lost = Object.keys(r.mirror.threads).find((id) => id.startsWith("mesh:"));
-     r.fetching.set(lost, Date.now() - 61_000); r.waiting.set(lost, Date.now() - 61_000); r["dropStale"]();
+     r.fetching.set(lost, Date.now() - 61_000); r.waiting.set(lost, Date.now() - 61_000); r["asked"].set(lost, { what: "v", at: Date.now() - 61_000 }); r["dropStale"]();
      await r.ask(lost, "s"); // undelivered: the reply still has to start over
      const restLost = r.restLost.has(lost) && !r.waiting.has(lost) && !r.fetching.has(lost);
      r["sendRaw"] = async () => undefined; // from here every command reaches asus
@@ -228,6 +228,8 @@ test("a reply that comes before the radio confirms its command does not leave th
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "zvyšok predošlej", status: "completed", cont: true });
      r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "ešte zvyšok", status: "completed", cont: true }); return undefined; };
      await r.write(id, "nová otázka"); // the rest of the reply before comes while it is sent
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "a ešte po doručení", status: "completed", cont: true });
+     r.fetching.set(id, Date.now() - 61_000); r["dropStale"]();
      console.log(JSON.stringify({ waiting: early, reopened, newWaits: r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
