@@ -274,13 +274,14 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();
 const NEW_REQ = /^new\b[^\n]*?\s%([0-9a-z]{1,3})(?:\s|$)/;
-const seenReqs = new Set<string>(); // the request numbers of new threads already started, newest last
+const seenReqs = new Map<string, number>(); // request numbers of new threads started in the last 10 minutes
 // An unfinished command was dropped (a part lost): a new thread among them is answered as refused, so the window gives
 // its text back; others are only logged.
 const unfinished = (sender: string, text: string) => {
   console.log(`dropped an unfinished command from ${sender.slice(0, 12)}: ${text.slice(0, 60)}`);
   const req = text.match(NEW_REQ)?.[1];
   if (req) void reply(sender, `new%${req}: časť dlhého príkazu sa stratila, pošli ho znova`);
+  return !!req;
 };
 setInterval(() => {
   for (const { from, dropped } of assemble.expire()) {
@@ -304,14 +305,15 @@ const drain = async () => {
         }
         // Replies go to the full key, so a lost route can be forgotten and the reply flooded.
         const sender = who[0]!.key;
-        const got = assemble(m.from, m.text);
-        if (got.dropped) unfinished(sender, got.dropped);
-        if (got.lost && !got.dropped) { void reply(sender, "! časť dlhého príkazu sa stratila, pošli ho znova"); continue; }
+        const got = assemble(m.from, m.text, Date.now(), m.timestamp);
+        const answered = got.dropped ? unfinished(sender, got.dropped) : false;
+        if (got.lost && !answered) { void reply(sender, "! časť dlhého príkazu sa stratila, pošli ho znova"); continue; }
         if (got.run === undefined) continue;
         const text = got.run;
         const req = text.match(NEW_REQ)?.[1];
-        if (req && seenReqs.has(req)) { console.log(`ignored a repeated new %${req}`); continue; } // sent twice by the radio
-        if (req) { seenReqs.add(req); if (seenReqs.size > 200) seenReqs.delete(seenReqs.values().next().value!); }
+        for (const [n, at] of seenReqs) if (Date.now() - at > 600_000) seenReqs.delete(n);
+        if (req && seenReqs.has(req)) { console.log(`ignored a repeated new %${req}`); continue; } // a second copy, minutes late
+        if (req) seenReqs.set(req, Date.now());
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
         handle(sender, text).catch((e: Error) => {
           console.error(`command failed: ${e.message}`);

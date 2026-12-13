@@ -447,14 +447,12 @@ test("a long command comes in counted parts, and a message without a mark is alw
   assert.equal(a("y", "ls", 30_500).run, "ls");
   assert.deepEqual([a("x", parts[1]!, 31_000), a("x", parts[2]!, 32_000)], [{}, { run: long }]);
   assert.throws(() => commandParts("x".repeat(160 * 40)), /pridlhá/);
-  // a part the radio sent twice (its confirmation lost) counts once, in the middle and at the end
+  // a message the radio sent twice carries the same timestamp: the copy is ignored, a new one with the same text runs
   const b = commandAssembler();
-  assert.deepEqual([b("x", parts[0]!, 40_000), b("x", parts[1]!, 41_000), b("x", parts[1]!, 42_000), b("x", parts[2]!, 43_000)], [{}, {}, {}, { run: long }]);
-  assert.deepEqual(b("x", parts[2]!, 44_000), {}); // a copy of the last part after it ran: ignored, nothing runs twice
-  assert.deepEqual(b("x", parts[1]!, 44_500), {}); // and of a middle one
-  assert.deepEqual([b("x", parts[0]!, 150_000), b("x", parts[0]!, 150_500), b("x", parts[1]!, 151_000), b("x", parts[2]!, 152_000)], [{}, {}, {}, { run: long }]);
-  // a short command flooded again within a minute runs once; later it is a new command
-  assert.deepEqual([b("y", "abc123 ok", 200_000).run, b("y", "abc123 ok", 205_000).run, b("y", "abc123 ok", 200_000 + PART_GAP + 1).run], ["abc123 ok", undefined, "abc123 ok"]);
+  assert.deepEqual([b("x", parts[0]!, 40_000, 40), b("x", parts[1]!, 41_000, 41), b("x", parts[1]!, 42_000, 41), b("x", parts[2]!, 43_000, 42)], [{}, {}, {}, { run: long }]);
+  assert.deepEqual(b("x", parts[2]!, 44_000, 42), {}); // a copy of the last part after it ran: nothing runs twice
+  // `v` for the next page is the same text each time, with its own timestamp: it runs every time
+  assert.deepEqual([b("y", "v 96d3ec", 200_000, 200).run, b("y", "v 96d3ec", 205_000, 205).run, b("y", "v 96d3ec", 206_000, 205).run], ["v 96d3ec", "v 96d3ec", undefined]);
   // an unfinished command nobody completes is dropped by the timer
   b("z", parts[0]!, 300_000);
   assert.deepEqual(b.expire(300_000 + PART_GAP), [{ from: "z", dropped: parts[0]!.slice(2) }]);

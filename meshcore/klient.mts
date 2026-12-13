@@ -24,8 +24,17 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
     throw e;
   }
   let showing = Promise.resolve();
+  // A piece the gateway's radio sent twice (its ack lost) comes with the same timestamp: shown once.
+  const seen = new Map<string, number>();
   const show = () => (showing = showing.then(async () => {
-    for (const m of await radio.drain()) if (gw.key.startsWith(m.from)) onText(m.text, m);
+    for (const m of await radio.drain()) {
+      if (!gw.key.startsWith(m.from)) continue;
+      for (const [k, at] of seen) if (Date.now() - at > 60_000) seen.delete(k);
+      const key = `${m.timestamp}|${m.text}`;
+      if (seen.has(key)) continue;
+      seen.set(key, Date.now());
+      onText(m.text, m);
+    }
   }).catch((e: Error) => onError?.(e))); // a radio that went away is also reported by onClose
   // The reply can start before the radio confirms the command's delivery, so listen before sending.
   radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
