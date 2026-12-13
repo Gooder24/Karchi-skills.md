@@ -314,6 +314,41 @@ export class Radio {
   }
 }
 
+// A command to the gateway as radio messages. One that fits goes as it is. A longer one goes as parts: the first starts
+// with « and the number of parts (base 36), the others with », so the gateway knows when it is whole, and a message
+// without a mark is always a whole command (never glued to a lost one's start).
+export const commandParts = (command: string) => {
+  if (Buffer.byteLength(command) <= MAX_TEXT) return [command];
+  const parts = chunks(command, MAX_TEXT - 3); // « (2 B) and one digit
+  if (parts.length > 35) throw new Error(`správa je pre rádio pridlhá (${parts.length} častí, najviac 35)`);
+  return parts.map((p, i) => (i === 0 ? `«${parts.length.toString(36)}${p}` : `»${p}`));
+};
+
+// The gateway's side: messages from one sender back into commands. `run` is a whole command to run; `lost` says a
+// part came with no command it belongs to (its start was lost, or it came too late), so the sender is told.
+export const PART_GAP = 60_000; // parts follow within seconds; an unfinished command older than this is dropped
+export const commandAssembler = () => {
+  const open = new Map<string, { text: string; need: number; got: number; at: number }>();
+  return (from: string, text: string, now = Date.now()): { run?: string; lost?: boolean; dropped?: string } => {
+    const before = open.get(from);
+    const live = before && now - before.at < PART_GAP ? before : undefined;
+    const first = text.match(/^«([0-9a-z])/);
+    if (first) {
+      open.set(from, { text: text.slice(2), need: parseInt(first[1]!, 36), got: 1, at: now });
+      return before ? { dropped: before.text } : {};
+    }
+    if (text.startsWith("»")) {
+      if (!live) { open.delete(from); return { lost: true, ...(before ? { dropped: before.text } : {}) }; }
+      live.text += text.slice(1); live.got++; live.at = now;
+      if (live.got < live.need) return {};
+      open.delete(from);
+      return { run: live.text };
+    }
+    open.delete(from);
+    return { run: text, ...(before ? { dropped: before.text } : {}) };
+  };
+};
+
 // Text cut into direct-message pieces of at most `size` bytes: at a line break or a space when one is in the
 // second half of the piece (a line break first), never inside a UTF-8 character. Pieces keep their separators, so joined they give the text.
 export const chunks = (text: string, size = MAX_TEXT) => {

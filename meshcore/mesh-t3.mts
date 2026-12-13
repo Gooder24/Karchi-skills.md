@@ -11,14 +11,14 @@
 // <id> is a thread's short id; a thread of another machine is <short id>@<machine> (dell, e540, x270): the gateway
 // runs `t3` there over ssh.
 // A reply is at most 3 messages; the last one ends with ■ and every one but the first starts with », so a reply whose
-// end got lost cannot be taken for the start of the next. A command longer than one message comes as parts, every
-// part but the last starting with ».
+// end got lost cannot be taken for the start of the next. A command longer than one message comes as parts: the first
+// starts with « and their number, the others with » (radio.mts commandParts); a message without a mark is a whole one.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseNew, startFlags } from "./modely.mts";
-import { MAX_TEXT, PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
+import { MAX_TEXT, PUSH, Radio, chunks, commandAssembler, relayHops, type Message } from "./radio.mts";
 import { GATEWAY_MACHINE, MACHINES, findThread, shortId as short6, t3bin } from "./zrkadlo.mts";
 
 const HOME = homedir();
@@ -271,10 +271,8 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Incoming
 
-// The parts of a long command so far, per sender: « starts one, » continues it, a plain message ends it. A new « or a
-// gap of over a minute drops an unfinished one, so a lost command is not glued to the next.
-const partial = new Map<string, { text: string; at: number }>();
-const PART_GAP = 60_000;
+// Messages back into commands, per sender (radio.mts commandAssembler).
+const assemble = commandAssembler();
 let draining = false;
 const drain = async () => {
   if (draining) return;
@@ -289,23 +287,14 @@ const drain = async () => {
           console.log(`dropped a message from ${m.from} (${who.map((c) => c.name).join(",") || "unknown"})`);
           continue;
         }
-        const before = partial.get(m.from);
-        const kept = before && Date.now() - before.at < PART_GAP ? before.text : "";
-        if (before && !kept) console.log(`dropped an unfinished command from ${m.from}: ${before.text.slice(0, 60)}`);
-        if (m.text.startsWith("«")) { // a new command's first part: whatever was unfinished is dropped
-          if (kept) console.log(`dropped an unfinished command from ${m.from}: ${kept.slice(0, 60)}`);
-          partial.set(m.from, { text: m.text.slice(1), at: Date.now() });
-          continue;
-        }
-        if (m.text.startsWith("»")) {
-          partial.set(m.from, { text: kept + m.text.slice(1), at: Date.now() });
-          continue;
-        }
-        const text = kept + m.text;
-        partial.delete(m.from);
-        console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
         // Replies go to the full key, so a lost route can be forgotten and the reply flooded.
         const sender = who[0]!.key;
+        const got = assemble(m.from, m.text);
+        if (got.dropped) console.log(`dropped an unfinished command from ${m.from}: ${got.dropped.slice(0, 60)}`);
+        if (got.lost) { void reply(sender, "! časť dlhého príkazu sa stratila, pošli ho znova"); continue; }
+        if (got.run === undefined) continue;
+        const text = got.run;
+        console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
         handle(sender, text).catch((e: Error) => {
           console.error(`command failed: ${e.message}`);
           return reply(sender, `! ${e.message.slice(0, 140)}`);
