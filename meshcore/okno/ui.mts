@@ -231,9 +231,9 @@ const message = (m: Msg, last?: Summary) => {
   const meta = `${m.via ? "cez rádio" : "z kópie"}${m.at ? ` · ${when(m.at)}` : ""}`;
   if (m.role === "user") return `<div class="msg user"><div class="bubble">${esc(m.text)}</div><div class="meta">${meta}</div></div>`;
   const left = m.more ? `ešte ${plural(m.more, "správa", "správy", "správ")} rádiom` : "";
-  const more = !m.more ? "" : !last ? `<div class="more meta">zvyšok tejto odpovede sa nestiahol</div>` : fetching
+  const again = `<div class="more"><button class="btn small" data-again>Stiahnuť odznova</button> <span class="meta">časť odpovede sa cestou stratila</span></div>`;
+  const more = last?.restLost && !fetching ? again : !m.more ? "" : !last ? `<div class="more meta">zvyšok tejto odpovede sa nestiahol</div>` : fetching
     ? `<div class="more meta">Zvyšok odpovede prichádza sám, ${left} (asi ${Math.ceil(m.more / 3) * 13} s) <button class="btn small" data-stop>Zastaviť</button></div>`
-    : last?.restLost ? `<div class="more"><button class="btn small" data-again>Stiahnuť odznova</button> <span class="meta">časť odpovede sa cestou stratila</span></div>`
     : `<div class="more"><button class="btn small" data-more>Zobraziť ďalej</button> <span class="meta">${left}</span></div>`;
   return `<div class="msg assistant"><div class="body">${markdown(m.text)}</div>${more}<div class="meta">T3 · ${meta}</div></div>`;
 };

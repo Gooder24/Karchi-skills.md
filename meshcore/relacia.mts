@@ -126,7 +126,8 @@ export class Relacia {
     this.timers.push(
       setInterval(() => void this.probe(), 20_000),
       setInterval(() => { if (this.reload()) this.changed(); }, 5000),
-      setInterval(() => { for (const r of this.assemble.flush()) this.onReply(r); this.dropStale(); this.changed(); }, 30_000), // "pred N min", a lost end
+      setInterval(() => { for (const r of this.assemble.flush()) this.onReply(r); this.changed(); }, 30_000), // "pred N min", a lost end
+      setInterval(() => { if (this.dropStale()) this.changed(); }, 5000),
     );
   }
 
@@ -210,6 +211,7 @@ export class Relacia {
 
   // A part of the rest comes about 12 s after its `v`; one that has not come in a minute was lost.
   private dropStale() {
+    const before = this.fetching.size + this.asked.size;
     for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
       this.fetching.delete(id);
       this.waiting.delete(id);
@@ -222,6 +224,7 @@ export class Relacia {
       if (what === "v") this.restLost.add(id);
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
+    return this.fetching.size + this.asked.size < before;
   }
 
   // Undefined once asus has the command, else why not (the window then keeps the text to send again).
@@ -336,7 +339,9 @@ export class Relacia {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
       this.waiting.delete(th.id);
       this.asked.delete(th.id);
-      if (!r.cont) this.restLost.delete(th.id); // a whole reply from its start: nothing is missing any more
+      // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
+      if (r.body.endsWith(LOST_END)) this.restLost.add(th.id);
+      else if (!r.cont) this.restLost.delete(th.id);
       this.status = `odpoveď v ${th.title || r.short}`;
       if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) {
         this.fetching.set(th.id, Date.now());
