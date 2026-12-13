@@ -54,7 +54,7 @@ let newFailed = ""; // why the last new thread did not start, shown in the new-t
 let newFailedHere = false; // the radio of this window did not get it out (not asus refusing it)
 let failedLink = ""; // the draft (by the address it goes on from) the failure and its returned text belong to
 const startedSeen: Record<string, number> = {}; // when a started request was first seen without its thread in the list
-let startedMissing = false; // it started, but its thread is not in the list (archived meanwhile?)
+let startedMissing: string | undefined; // the draft (link) whose new thread started but is not in the list
 // A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
 const giveBack = (sent: string, link = "") => {
   const join = (typed: string) => typed.trim() ? `${sent}\n${typed}` : sent;
@@ -81,8 +81,22 @@ const ago = (ms: number) => {
   return s < 60 ? `pred ${s} s` : s < 3600 ? `pred ${Math.round(s / 60)} min` : `pred ${Math.round(s / 3600)} h`;
 };
 const plural = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
-// How many radio messages a command takes: one up to 160 B, else parts of 157 B with their mark (radio.mts commandParts).
-const parts = (command: string) => bytes(command) <= MAX_TEXT ? 1 : Math.ceil(bytes(command) / (MAX_TEXT - 3));
+// How many radio messages a command takes, cut as radio.mts chunks cuts it (at a line break or space in the second
+// half of a piece of 157 B: the mark and its digit take 3).
+const parts = (command: string) => {
+  if (bytes(command) <= MAX_TEXT) return 1;
+  let n = 0, rest = command;
+  while (rest) {
+    n++;
+    if (bytes(rest) <= MAX_TEXT - 3) break;
+    let cut = 0, size = 0;
+    for (const ch of rest) { size += bytes(ch); if (size > MAX_TEXT - 3) break; cut += ch.length; }
+    const piece = rest.slice(0, cut), line = piece.lastIndexOf("\n"), space = piece.lastIndexOf(" ");
+    const at = line >= cut / 2 ? line : space;
+    rest = rest.slice(at >= cut / 2 ? at + 1 : cut);
+  }
+  return n;
+};
 // T3's replies are Markdown; the radio carries them plain. Bold, code, lists and links (their text) are kept.
 const inline = (s: string) => esc(s)
   .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
@@ -159,7 +173,7 @@ const refresh = async () => {
       if (open || Date.now() - startedSeen[nr.req]! > 30_000) {
         handledReq = nr.req; delete startedSeen[nr.req];
         void act({ kind: "seen", req: nr.req });
-        if (open) select(open.id, false); else { startedMissing = true; drawn.thread = ""; }
+        if (open) select(open.id, false); else { startedMissing = nr.from ?? ""; drawn.thread = ""; }
       }
     } else if (nr && (nr.state === "nedoručené" || nr.state === "odmietnuté" || nr.state === "zrušené")) {
       // it did not start (or he stopped waiting): text, link, model and project come back; the reason stays in sight
@@ -300,7 +314,7 @@ const drawThread = () => {
     const sent = nr ? `<div class="msg user out"><div class="bubble">${esc(nr.text)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">${nr.maybe ? "Odoslané, ale asus príjem nepotvrdil; čakám, či odpoveď príde. Ak príde, vlákno sa tu otvorí samo." : "Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď."} <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${startedMissing && !waitingNew() ? `<div class="note">Vlákno sa založilo, ale v zozname nie je (možno ho medzitým archivovali).</div>` : ""}
+      ${startedMissing === follow && !waitingNew() ? `<div class="note">Vlákno sa založilo, ale v zozname nie je (možno ho medzitým archivovali).</div>` : ""}
       ${newFailed && !waitingNew() && follow === failedLink ? `<div class="note warn">${newFailedHere ? "Nevedno, či sa nové vlákno založilo" : "Nové vlákno sa nezaložilo"}: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku.${newFailedHere ? " Asus ho mohol dostať: ak áno, vlákno sa objaví v zozname samo, tak ho neposielaj hneď znova." : " Enter to skúsi znova."}</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
@@ -434,7 +448,7 @@ const send = () => {
   if (!value || text.disabled) return;
   if (selected === "nove" && waitingNew()) return; // one new thread at a time: the window follows only one
   if (selected === "nove") {
-    newFailed = ""; startedMissing = false;
+    newFailed = ""; startedMissing = undefined;
     // How it went comes back as state.newRequest (refresh). Only a request the session refused outright (no number)
     // is given back here.
     const link = follow; // where it goes on from, as it was sent: a refusal comes back to that draft

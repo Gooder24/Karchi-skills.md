@@ -315,37 +315,42 @@ export class Radio {
 }
 
 // A command to the gateway as radio messages. One that fits goes as it is. A longer one goes as parts: the first starts
-// with « and the number of parts (base 36), the others with », so the gateway knows when it is whole, and a message
-// without a mark is always a whole command (never glued to a lost one's start).
+// with « and the number of parts, the others with » and their index (base 36), so the gateway knows when it is whole
+// and takes a part the radio sent twice (its confirmation lost) only once; a message without a mark is always a whole
+// command (never glued to a lost one's start).
 export const commandParts = (command: string) => {
   if (Buffer.byteLength(command) <= MAX_TEXT) return [command];
-  const parts = chunks(command, MAX_TEXT - 3); // « (2 B) and one digit
+  const parts = chunks(command, MAX_TEXT - 3); // the mark (2 B) and one digit
   if (parts.length > 35) throw new Error(`správa je pre rádio pridlhá (${parts.length} častí, najviac 35)`);
-  return parts.map((p, i) => (i === 0 ? `«${parts.length.toString(36)}${p}` : `»${p}`));
+  return parts.map((p, i) => (i === 0 ? `«${parts.length.toString(36)}${p}` : `»${i.toString(36)}${p}`));
 };
 
 // The gateway's side: messages from one sender back into commands. `run` is a whole command to run; `lost` says a
 // part came with no command it belongs to (its start was lost, or it came too late), so the sender is told.
 export const PART_GAP = 60_000; // parts follow within seconds; an unfinished command older than this is dropped
 export const commandAssembler = () => {
-  const open = new Map<string, { text: string; need: number; got: number; at: number }>();
+  const open = new Map<string, { parts: string[]; need: number; at: number }>();
+  const textOf = (c: { parts: string[] }) => c.parts.join("");
   return (from: string, text: string, now = Date.now()): { run?: string; lost?: boolean; dropped?: string } => {
     const before = open.get(from);
     const live = before && now - before.at < PART_GAP ? before : undefined;
     const first = text.match(/^«([0-9a-z])/);
     if (first) {
-      open.set(from, { text: text.slice(2), need: parseInt(first[1]!, 36), got: 1, at: now });
-      return before ? { dropped: before.text } : {};
+      if (live && live.parts[0] === text.slice(2)) { live.at = now; return {}; } // the first part again
+      open.set(from, { parts: [text.slice(2)], need: parseInt(first[1]!, 36), at: now });
+      return before ? { dropped: textOf(before) } : {};
     }
-    if (text.startsWith("»")) {
-      if (!live) { open.delete(from); return { lost: true, ...(before ? { dropped: before.text } : {}) }; }
-      live.text += text.slice(1); live.got++; live.at = now;
-      if (live.got < live.need) return {};
+    const next = text.match(/^»([0-9a-z])/);
+    if (next) {
+      if (!live) { open.delete(from); return { lost: true, ...(before ? { dropped: textOf(before) } : {}) }; }
+      live.parts[parseInt(next[1]!, 36)] ??= text.slice(2); // a part sent twice counts once
+      live.at = now;
+      if (live.parts.filter((p) => p !== undefined).length < live.need) return {};
       open.delete(from);
-      return { run: live.text };
+      return { run: textOf(live) };
     }
     open.delete(from);
-    return { run: text, ...(before ? { dropped: before.text } : {}) };
+    return { run: text, ...(before ? { dropped: textOf(before) } : {}) };
   };
 };
 

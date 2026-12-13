@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf, type Model } from "./modely.mts";
-import { PUSH, type Message } from "./radio.mts";
+import { MAX_TEXT, PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
 import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
 
@@ -113,6 +113,7 @@ export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
   state: "posiela sa" | "doručené" | "založené" | "nedoručené" | "odmietnuté" | "zrušené"; error?: string; thread?: string;
   maybe?: boolean; // doručené without asus's confirmation: it went out, an answer may or may not come
+  long?: boolean; // it went as several radio messages
 };
 
 // A message typed in the window on its way to asus; once delivered it moves into the thread in the mirror.
@@ -336,11 +337,13 @@ export class Relacia {
     const req = this.newReq();
     const pending: (typeof this.pendingNew)[number] = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req, at: Date.now() };
     this.pendingNew.push(pending);
-    this.newRequest = { req, text: body, project, ...(chosen ? { model: chosen.alias } : {}), ...(from ? { from } : {}), machine, state: "posiela sa" };
-    this.changed();
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
     // `%req` is the last token: the text after it is never read as one (`~/weft …` stays text).
-    const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" "));
+    const command = ["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" ");
+    this.newRequest = { req, text: body, project, ...(chosen ? { model: chosen.alias } : {}), ...(from ? { from } : {}), machine, state: "posiela sa",
+      ...(Buffer.byteLength(command) > MAX_TEXT ? { long: true } : {}) };
+    this.changed();
+    const err = await this.sendRaw(command);
     // Sent but not confirmed: asus may well have it (on LoRa a lost confirmation is common), so it is still waited for,
     // marked `maybe`; its answer opens it, Nečakať or 35 minutes end it. Not sent at all: nothing will answer.
     const maybe = !!err && /príjem nepotvrdil/.test(err);
@@ -487,6 +490,13 @@ export class Relacia {
       this.status = r.raw.split("\n")[0]!.slice(0, 200);
       // The gateway did not start the new thread: its message waits no more, and the window gets it back.
       // The newest `new` on the machine the error names is the likeliest (the window sends one at a time).
+      // a long command whose start never came: if a long new thread is on its way, that was it
+      const nr0 = this.newRequest;
+      if (r.raw.startsWith("! časť dlhého príkazu sa stratila") && nr0?.state === "doručené" && nr0.long) {
+        const p = this.pendingNew.find((x) => x.req === nr0.req);
+        if (p) this.pendingNew.splice(this.pendingNew.indexOf(p), 1);
+        Object.assign(nr0, { state: "odmietnuté", error: "časť dlhej správy sa stratila", maybe: false });
+      }
       const no = r.raw.match(/^new(?:%([0-9a-z]{1,3}))?: (?:! ([a-z0-9]+):)?/);
       if (no && this.pendingNew.length) {
         // its own request by number; from an older gateway without one, the newest on the machine it names

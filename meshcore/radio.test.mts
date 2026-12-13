@@ -429,7 +429,7 @@ test("a long command comes in counted parts, and a message without a mark is alw
   const long = "new scratch %ab " + "slovo ".repeat(60); // ~375 B: three parts
   const parts = commandParts(long);
   assert.equal(parts.length, 3);
-  assert.ok(parts[0]!.startsWith("«3") && parts.slice(1).every((p) => p.startsWith("»")) && parts.every((p) => Buffer.byteLength(p) <= 160));
+  assert.ok(parts[0]!.startsWith("«3") && parts[1]!.startsWith("»1") && parts[2]!.startsWith("»2") && parts.every((p) => Buffer.byteLength(p) <= 160));
   assert.deepEqual(commandParts("krátky"), ["krátky"]);
   const a = commandAssembler();
   assert.deepEqual([a("x", parts[0]!, 0), a("x", parts[1]!, 1000), a("x", parts[2]!, 2000)], [{}, {}, { run: long }]);
@@ -447,4 +447,9 @@ test("a long command comes in counted parts, and a message without a mark is alw
   assert.equal(a("y", "ls", 30_500).run, "ls");
   assert.deepEqual([a("x", parts[1]!, 31_000), a("x", parts[2]!, 32_000)], [{}, { run: long }]);
   assert.throws(() => commandParts("x".repeat(160 * 40)), /pridlhá/);
+  // a part the radio sent twice (its confirmation lost) counts once, in the middle and at the end
+  const b = commandAssembler();
+  assert.deepEqual([b("x", parts[0]!, 40_000), b("x", parts[1]!, 41_000), b("x", parts[1]!, 42_000), b("x", parts[2]!, 43_000)], [{}, {}, {}, { run: long }]);
+  assert.deepEqual(b("x", parts[2]!, 44_000), { lost: true }); // a copy after it ran: reported, nothing runs
+  assert.deepEqual([b("x", parts[0]!, 50_000), b("x", parts[0]!, 50_500), b("x", parts[1]!, 51_000), b("x", parts[2]!, 52_000)], [{}, {}, {}, { run: long }]);
 });
