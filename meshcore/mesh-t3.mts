@@ -183,16 +183,20 @@ const handle = async (from: string, text: string) => {
 
   if (lw === "new") {
     const n = parseNew(rest, config.projects, config.defaultProject);
-    if (n.error !== undefined) return reply(from, n.error);
-    if (!n.body) return reply(from, "new [proj] [~model] [^id] <text>");
+    // An answer that is not a new thread starts with "new: ", so the window knows its new thread did not start.
+    if (n.error !== undefined) return reply(from, `new: ${n.error}`);
+    if (!n.body) return reply(from, "new: new [proj] [~model] [^id] <text>");
     const earlier = n.from ? await resolveId(n.from) : undefined;
-    if (n.from && !earlier) return reply(from, `neznáme vlákno ^${n.from}`);
+    if (n.from && !earlier) return reply(from, `new: neznáme vlákno ^${n.from}`);
     // A thread that goes on from another runs where that one ran, in its project: its checkout and changes are there.
     const where = earlier?.machine ?? GATEWAY_MACHINE;
     let project = projectPath(n.project);
     if (earlier) {
       const shown = await run(["thread", "show", earlier.id, "--messages", "0", "--json"], undefined, where);
-      try { project = (JSON.parse(shown.out) as { thread?: { projectId?: string } }).thread?.projectId ?? project; } catch { /* keep the alias */ }
+      let projectId: string | undefined;
+      try { projectId = (JSON.parse(shown.out) as { thread?: { projectId?: string } }).thread?.projectId; } catch { /* below */ }
+      if (!projectId) return reply(from, `new: ${t3Error(shown, where)} (vlákno ^${n.from} sa nedá prečítať)`);
+      project = projectId;
     }
     const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}: jeho správy ukáže t3 thread show ${earlier.id} --messages 20.)` : "";
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
@@ -200,7 +204,7 @@ const handle = async (from: string, text: string) => {
       n.body + pointer + PROMPT_SUFFIX, where);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
-    if (!started.threadId || !started.runId) return reply(from, t3Error(r, where));
+    if (!started.threadId || !started.runId) return reply(from, `new: ${t3Error(r, where)}`);
     const id = shortId(started.threadId, where);
     save();
     return answer(from, id, started.threadId, started.runId, where);

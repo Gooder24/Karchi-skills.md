@@ -116,6 +116,7 @@ export class Relacia {
   readonly waiting = new Map<string, number>(); // thread id → when its message was delivered, until its reply comes
   readonly nodes: NodeLog;
   lastNew: string | undefined; // the thread `new` started last, once its first reply named it
+  newError: { at: number; text: string } | undefined; // why the last `new` did not start a thread
   // The window asks for the rest of a long reply by itself, three radio messages at a time, as v typed by hand would,
   // until the end or until stopMore; `fetching` are the threads whose rest is on its way (since when). A `v` that did
   // not reach asus, or whose part got lost on the way, ends it, so the window offers „Zobraziť ďalej“ again.
@@ -143,7 +144,7 @@ export class Relacia {
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
   private directory = loadDirectory();
-  private pendingNew: { project: string; text: string; model?: Model }[] = [];
+  private pendingNew: { project: string; text: string; model?: Model; machine?: string }[] = [];
   private assemble = replies();
   private syncing = false;
   private readingRoute = false;
@@ -201,7 +202,9 @@ export class Relacia {
   }
 
   threads(machine?: string, project?: string) {
+    const real = new Set(Object.values(this.mirror.threads).filter((t) => !t.id.startsWith("mesh:")).map((t) => stubId(shortId(t.id), machineOf(t))));
     return Object.values(this.mirror.threads)
+      .filter((t) => !real.has(t.id)) // a stub whose real thread the copy already brought
       .filter((t) => (!machine || machineOf(t) === machine) && (!project || t.project === project))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   }
@@ -294,9 +297,10 @@ export class Relacia {
     if (!body) return "prázdna správa";
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
     const earlier = from ? Object.values(this.mirror.threads).find((t) => address(t) === from) : undefined;
-    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen };
+    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine: earlier ? machineOf(earlier) : GATEWAY_MACHINE };
     this.pendingNew.push(pending);
-    const err = await this.sendRaw(["new", project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
+    // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
+    const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, body].filter(Boolean).join(" "));
     if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
     return err;
   }
@@ -396,7 +400,8 @@ export class Relacia {
   }
 
   private onReply(r: Reply) {
-    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? this.newStub(r.short, r.machine) : undefined;
+    // The copy on disk may already have the thread (a sync just now): read it before making a stub.
+    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? (this.reload(), this.findShort(r.short, r.machine)) ?? this.newStub(r.short, r.machine) : undefined;
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
@@ -424,12 +429,15 @@ export class Relacia {
     } else {
       this.say(r.raw);
       this.status = r.raw.split("\n")[0]!.slice(0, 200);
+      // The gateway did not start the new thread: its message waits no more, and the window gets it back.
+      if (r.raw.startsWith("new: ") && this.pendingNew.shift()) { this.newError = { at: Date.now(), text: r.raw.slice(5) }; }
     }
   }
 
   // A reply about a thread not in the copy: the one `new` just started.
   private newStub(short: string, machine: string) {
-    const n = this.pendingNew.shift();
+    const i = this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
+    const n = i >= 0 ? this.pendingNew.splice(i, 1)[0] : undefined;
     if (!n) return undefined;
     const id = stubId(short, machine);
     const m = n.model ?? MODELS.find((x) => x.alias === DEFAULT_MODEL)!; // the gateway starts it on the default

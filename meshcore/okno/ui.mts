@@ -11,7 +11,7 @@ type State = {
   here: string; gateway: string; online?: boolean; radio: { ok: boolean; name: string };
   delivery?: { ok: boolean; at: string };
   copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
-  status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string;
+  status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string; newError?: { at: number; text: string };
   models: { alias: string; label: string; provider?: string }[]; defaultModel: string;
   nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
 };
@@ -42,7 +42,7 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false, newBefore: string | undefined, newText = ""; // a new thread was asked for: open it once its first reply names it
+let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0; // a new thread was asked for: open it once its first reply names it
 
 // Text
 
@@ -132,6 +132,14 @@ const refresh = async () => {
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
     if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; follow = ""; select(state.lastNew, false); }
+    // The gateway did not start it: the text comes back to the box, the hint says why.
+    else if (newSent && state.newError && state.newError.at > newErrorSeen) {
+      newSent = false;
+      if (selected === "nove" && !text.value.trim()) text.value = newText;
+      else if (!drafts.get("nove")) drafts.set("nove", newText);
+      newText = ""; drawn.thread = "";
+    }
+    newErrorSeen = state.newError?.at ?? newErrorSeen;
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
       const [short, on] = selected.slice(5).split("@");
@@ -175,7 +183,7 @@ const projectName = (name: string) => name && name !== "No project" ? name : "be
 // In a new thread: which thread it goes on from, with ✕ to drop it.
 const followNote = () => {
   const t = state?.threads.find((x) => x.id === follow);
-  return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“: nové vlákno pobeží tam, kde ono, na ${esc(t.machine)} v projekte ${esc(projectName(t.project))}, a jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
+  return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“: nové vlákno pobeží tam, kde ono, na ${esc(t.machine)}${t.project && t.project !== "No project" ? ` v projekte ${esc(t.project)}` : ", bez projektu"}, a jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
 };
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
   <span class="r1"><span class="proj">${projectIcon(t.project)}<span class="clip">${esc(projectName(t.project))}</span></span>${pill(t)}</span>
@@ -249,7 +257,7 @@ const drawThread = () => {
     const sending = /^posielam/.test(state.status ?? "");
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
-    body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
+    body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -306,7 +314,7 @@ const drawComposer = () => {
   const value = text.value.trim();
   const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
   const follows = state.threads.find((x) => x.id === follow);
-  const command = selected === "nove" ? ["new", project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, value].filter(Boolean).join(" ")
+  const command = selected === "nove" ? ["new", !follows && project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, value].filter(Boolean).join(" ")
     : t ? `${t.address} ${value}` : value;
   // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
   const label = selected === "nove" ? chosen?.label : t ? t.model ?? "Model ?" : undefined;
@@ -317,7 +325,7 @@ const drawComposer = () => {
   modelBtn.classList.toggle("fixed", selected !== "nove");
   modelBtn.title = selected === "nove" ? "Model nového vlákna"
     : "Model tohto vlákna. Cez rádio ho nezmeníš (T3 príkaz, ktorý správu doručí, model nemení); vieš však pokračovať v novom vlákne s iným modelom.";
-  if (modelBtn.disabled) modelMenu.hidden = true;
+  if (modelBtn.disabled) { modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false"); }
   const fresh = state.status && Date.now() - statusAt < 15_000;
   hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené/.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
@@ -441,12 +449,13 @@ const drawMenu = () => {
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;
-  if (!modelMenu.hidden) { drawMenu(); (modelMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? modelMenu.querySelector<HTMLButtonElement>("button"))?.focus(); }
+  modelBtn.setAttribute("aria-expanded", String(!modelMenu.hidden));
+  if (!modelMenu.hidden) { drawMenu(); (modelMenu.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? modelMenu.querySelector<HTMLButtonElement>("button:not([data-current])"))?.focus(); }
 });
 modelMenu.addEventListener("click", (e) => {
   const pick = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
   if (!pick) return;
-  modelMenu.hidden = true;
+  modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false");
   const from = selected !== "nove" ? state?.threads.find((t) => t.id === selected) : undefined;
   if (from && pick.dataset.current !== undefined) { modelBtn.focus(); return; } // the model it already runs on
   model = pick.dataset.model!;
@@ -469,11 +478,11 @@ modelMenu.addEventListener("click", (e) => {
 modelMenu.addEventListener("keydown", (e) => {
   const items = [...modelMenu.querySelectorAll<HTMLButtonElement>("button")];
   const i = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (e.key === "Escape") { modelMenu.hidden = true; modelBtn.focus(); }
+  if (e.key === "Escape") { modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false"); modelBtn.focus(); }
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
 });
 document.addEventListener("click", (e) => {
-  if (!modelMenu.hidden && !(e.target as HTMLElement).closest("#modelMenu, #modelBtn")) modelMenu.hidden = true;
+  if (!modelMenu.hidden && !(e.target as HTMLElement).closest("#modelMenu, #modelBtn")) { modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false"); }
 });
 text.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }

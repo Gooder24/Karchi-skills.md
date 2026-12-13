@@ -60,6 +60,7 @@ const state = (r: Relacia) => {
     models: MODELS.map((m) => ({ alias: m.alias, label: m.label, provider: providerOf(m.provider) })),
     defaultModel: DEFAULT_MODEL,
     lastNew: r.lastNew,
+    newError: r.newError,
     nodes: { packets: r.nodes.packets, list: r.nodes.list(), lastAdvert: r.lastAdvert || undefined, advertEvery: ADVERT_EVERY },
   };
 };

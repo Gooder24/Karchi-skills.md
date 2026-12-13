@@ -273,17 +273,24 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.newThread("weft", "~/weft padá", "haiku"); await r.newThread("scratch", "ahoj", "opus"); await r.newThread("", "~sol ahoj");
      await r.newThread("scratch", "pokračuj", "sol", "0e1543@dell");
      // a thread that goes on from one on dell runs on dell: its first reply makes a stub there
-     r["pendingNew"].splice(0); r["pendingNew"].push({ project: "Weft", text: "pokračuj" });
+     r["pendingNew"].splice(0); r["pendingNew"].push({ project: "Weft", text: "pokračuj", machine: "dell" });
      r["onReply"]({ kind: "reply", short: "def456", machine: "dell", raw: "", body: "beží na delli", status: "completed" });
      const stub = r.mirror.threads["mesh:def456@dell"];
      sent.push(stub && stub.machine === "dell" && r.lastNew === "mesh:def456@dell" ? "stub on dell" : "no stub");
+     // once the copy brings the real thread, the list shows it once
+     r.mirror.threads["mcp:def45600-0000"] = { ...stub, id: "mcp:def45600-0000", messages: [] };
+     sent.push(r.threads().filter((t) => t.id.includes("def456")).map((t) => t.id).join(","));
+     // a new thread the gateway could not start: its message waits no more and the window is told why
+     r["pendingNew"].push({ project: "", text: "nepôjde", machine: "dell" });
+     r["onReply"]({ kind: "reply", raw: "new: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
+     sent.push(r["pendingNew"].length === 0 && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new scratch ~sol ^0e1543@dell pokračuj", "stub on dell"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "error back"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
