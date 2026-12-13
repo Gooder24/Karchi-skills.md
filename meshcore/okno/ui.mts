@@ -42,8 +42,14 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0;
-let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send // a new thread was asked for: open it once its first reply names it
+let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0; // a new thread was asked for: open it once its first reply names it
+let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send
+// A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
+const giveBack = (sent: string) => {
+  const join = (typed: string) => typed.trim() ? `${sent}\n${typed}` : sent;
+  if (selected === "nove") { text.value = join(text.value); drawComposer(); }
+  else drafts.set("nove", join(drafts.get("nove") ?? ""));
+};
 
 // Text
 
@@ -137,10 +143,7 @@ const refresh = async () => {
     else if (newSent && state.newError && state.newError.at > newErrorSeen) {
       newSent = false;
       newFailed = state.newError.text;
-      // back where it was typed, before anything typed meanwhile
-      const join = (typed: string) => typed.trim() ? `${newText}\n${typed}` : newText;
-      if (selected === "nove") text.value = join(text.value);
-      else drafts.set("nove", join(drafts.get("nove") ?? ""));
+      giveBack(newText);
       newText = ""; drawn.thread = "";
     }
     newErrorSeen = state.newError?.at ?? newErrorSeen;
@@ -262,7 +265,7 @@ const drawThread = () => {
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, ""))}. Text je späť v políčku; Enter to skúsi znova.</div>` : ""}
+      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -334,9 +337,10 @@ const drawComposer = () => {
   const fresh = state.status && Date.now() - statusAt < 15_000;
   hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené|^new: |^! /.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
+    : selected === "nove" && newSent ? "čakám, kým asus založí predošlé vlákno"
     : value ? `ide rádiom na asus · ${bytes(command)} B · ${plural(parts(command), "správa", "správy", "správ")}`
     : "Enter pošle · Shift+Enter nový riadok";
-  sendBtn.disabled = !!ro || !value;
+  sendBtn.disabled = !!ro || !value || (selected === "nove" && newSent);
   text.style.height = "auto";
   text.style.height = `${Math.min(160, text.scrollHeight)}px`;
 };
@@ -385,6 +389,7 @@ const select = (id: string, focus = true) => {
 const send = () => {
   const value = text.value.trim();
   if (!value || text.disabled) return;
+  if (selected === "nove" && newSent) return; // one new thread at a time: the window follows only one
   if (selected === "nove") {
     newSent = true;
     newFailed = "";
@@ -397,9 +402,9 @@ const send = () => {
         if (res.ok) return;
         newSent = false;
         newText = "";
+        newFailed = "rádio správu neposlalo";
         drawn.thread = ""; drawThread();
-        if (selected === "nove" && !text.value.trim()) { text.value = value; drawComposer(); }
-        else if (!drafts.get("nove")) drafts.set("nove", value);
+        giveBack(value);
       });
   }
   else void act({ kind: "write", thread: selected, text: value });
@@ -449,7 +454,7 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
   const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
-  const head = selected === "nove" ? "" : `<div class="menu-head">Pokračovať v novom vlákne s modelom</div>`;
+  const head = selected === "nove" ? "" : `<div class="menu-head">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
     : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.label === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");

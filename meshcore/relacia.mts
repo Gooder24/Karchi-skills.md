@@ -433,7 +433,7 @@ export class Relacia {
       this.say(r.raw);
       this.status = r.raw.split("\n")[0]!.slice(0, 200);
       // The gateway did not start the new thread: its message waits no more, and the window gets it back.
-      // The gateway answers commands in order and refuses at once, so it is the newest `new` (on the machine it names).
+      // The newest `new` on the machine the error names is the likeliest (the window sends one at a time).
       if (r.raw.startsWith("new: ") && this.pendingNew.length) {
         const on = r.raw.match(/^new: ! ([a-z0-9]+):/)?.[1];
         const i = on ? this.pendingNew.findLastIndex((p) => p.machine === on) : -1;
