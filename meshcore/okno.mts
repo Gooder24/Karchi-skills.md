@@ -82,6 +82,7 @@ type Action =
   | { kind: "s" | "v" | "stop"; thread: string }
   | { kind: "new"; project: string; text: string; model?: string; from?: string }
   | { kind: "retry" | "drop"; id: number }
+  | { kind: "nowait"; machine?: string }
   | { kind: "advert" | "sync" };
 
 const act = async (r: Relacia, a: Action) => {
@@ -92,6 +93,7 @@ const act = async (r: Relacia, a: Action) => {
     case "new": return r.newThread(a.project, a.text, a.model, a.from);
     case "retry": return r.retry(a.id);
     case "drop": return r.drop(a.id);
+    case "nowait": return r.dropNew(a.machine);
     case "advert": return r.advert();
     case "sync": return r.syncNow();
   }
