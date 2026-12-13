@@ -126,7 +126,7 @@ export class Relacia {
   readonly restLost = new Set<string>();
   // An `s` or `v` that reached asus: its reply comes in seconds, not after an agent's run, so one that has not come
   // in a minute was lost on the way.
-  private asked = new Map<string, { what: "s" | "v"; at: number }>();
+  private asked = new Map<string, { what: "s" | "v"; at: number; sending?: boolean }>();
   // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
   // Which reply (counted in `replies`) last started in each thread, not the rest of an earlier one still coming.
   private answeredAt = new Map<string, number>();
@@ -254,11 +254,12 @@ export class Relacia {
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
     // Asked before it goes: its reply can come before the radio confirms the command.
-    const entry = { what, at: Date.now() };
+    const entry: { what: "s" | "v"; at: number; sending?: boolean } = { what, at: Date.now(), sending: true };
     this.asked.set(threadId, entry);
     this.wait(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
-    if (this.asked.get(threadId) === entry) { if (sent) entry.at = Date.now(); else this.asked.delete(threadId); }
+    // The minute for its reply counts from delivery: a send behind others can take long.
+    if (this.asked.get(threadId) === entry) { if (sent) Object.assign(entry, { at: Date.now(), sending: false }); else this.asked.delete(threadId); }
     this.wait(threadId);
     this.changed();
     return sent;
@@ -272,7 +273,7 @@ export class Relacia {
       this.lost(id, true);
       this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
     }
-    for (const [id, { what, at }] of this.asked) if (Date.now() - at > 60_000) {
+    for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
       this.wait(id);
       if (what === "v") this.lost(id, true);
@@ -403,7 +404,7 @@ export class Relacia {
       else { this.forAnswer.delete(th.id); this.asked.delete(th.id); }
       this.wait(th.id);
       this.replies++;
-      if (!r.cont) this.answeredAt.set(th.id, this.replies);
+      if (!r.cont && asked !== "s") this.answeredAt.set(th.id, this.replies); // an s's reply answers no message
       // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
       if (r.body.endsWith(LOST_END)) this.lost(th.id, true);
       else if (!r.cont) this.lost(th.id, false);

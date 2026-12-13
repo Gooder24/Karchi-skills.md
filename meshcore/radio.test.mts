@@ -243,7 +243,14 @@ test("a reply that comes before the radio confirms its command does not leave th
      // the earlier reply again while the agent works on the new message, back before the radio confirms the s
      r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" }); return undefined; };
      await r.ask(id, "s");
-     const stillWaits = r.waiting.has(id);
+     let stillWaits = r.waiting.has(id);
+     // an s and right after it a message: the s's reply comes while the message is being sent
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na tú otázku", status: "completed" });
+     r["sendRaw"] = async () => undefined;
+     await r.ask(id, "s");
+     r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na s", status: "completed" }); return undefined; };
+     await r.write(id, "ďalšia otázka");
+     stillWaits &&= r.waiting.has(id);
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na novú otázku", status: "completed" });
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, stillWaits, answered: !r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
