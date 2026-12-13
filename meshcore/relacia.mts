@@ -254,12 +254,13 @@ export class Relacia {
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
     // Asked before it goes: its reply can come before the radio confirms the command.
+    if (what === "s") this.fetching.delete(threadId); // the reply starts over; its own [+N] fetches the rest again
     const entry: { what: "s" | "v"; at: number; sending?: boolean } = { what, at: Date.now(), sending: true };
     this.asked.set(threadId, entry);
     this.wait(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
     // The minute for its reply counts from delivery: a send behind others can take long.
-    if (this.asked.get(threadId) === entry) { if (sent) Object.assign(entry, { at: Date.now(), sending: false }); else this.asked.delete(threadId); }
+    if (this.asked.get(threadId) === entry) { if (sent) Object.assign(entry, { at: Date.now(), sending: false }); else { this.asked.delete(threadId); this.fetching.delete(threadId); } }
     this.wait(threadId);
     this.changed();
     return sent;
@@ -272,7 +273,8 @@ export class Relacia {
     for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
       this.wait(id);
-      if (what === "v") { this.fetching.delete(id); this.lost(id, true); }
+      this.fetching.delete(id);
+      if (what === "v") this.lost(id, true);
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
     return this.asked.size < before;
