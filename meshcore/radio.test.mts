@@ -434,8 +434,8 @@ test("a long command comes in counted parts, and a message without a mark is alw
   const a = commandAssembler();
   assert.deepEqual([a("x", parts[0]!, 0), a("x", parts[1]!, 1000), a("x", parts[2]!, 2000)], [{}, {}, { run: long }]);
   // the last part lost, then a short message: it runs alone, the unfinished one is dropped
-  a("x", parts[0]!, 10_000); a("x", parts[1]!, 11_000);
-  const short = a("x", "abc123 ok", 12_000);
+  a("x", parts[0]!, 70_000); a("x", parts[1]!, 71_000); // (a minute later: within it, the same parts are copies)
+  const short = a("x", "abc123 ok", 72_000);
   assert.equal(short.run, "abc123 ok");
   assert.ok(short.dropped && long.startsWith(short.dropped));
   // a part whose start was lost, or that came after the gap, is reported, not run
@@ -450,6 +450,12 @@ test("a long command comes in counted parts, and a message without a mark is alw
   // a part the radio sent twice (its confirmation lost) counts once, in the middle and at the end
   const b = commandAssembler();
   assert.deepEqual([b("x", parts[0]!, 40_000), b("x", parts[1]!, 41_000), b("x", parts[1]!, 42_000), b("x", parts[2]!, 43_000)], [{}, {}, {}, { run: long }]);
-  assert.deepEqual(b("x", parts[2]!, 44_000), { lost: true }); // a copy after it ran: reported, nothing runs
-  assert.deepEqual([b("x", parts[0]!, 50_000), b("x", parts[0]!, 50_500), b("x", parts[1]!, 51_000), b("x", parts[2]!, 52_000)], [{}, {}, {}, { run: long }]);
+  assert.deepEqual(b("x", parts[2]!, 44_000), {}); // a copy of the last part after it ran: ignored, nothing runs twice
+  assert.deepEqual(b("x", parts[1]!, 44_500), {}); // and of a middle one
+  assert.deepEqual([b("x", parts[0]!, 150_000), b("x", parts[0]!, 150_500), b("x", parts[1]!, 151_000), b("x", parts[2]!, 152_000)], [{}, {}, {}, { run: long }]);
+  // a short command flooded again within a minute runs once; later it is a new command
+  assert.deepEqual([b("y", "abc123 ok", 200_000).run, b("y", "abc123 ok", 205_000).run, b("y", "abc123 ok", 200_000 + PART_GAP + 1).run], ["abc123 ok", undefined, "abc123 ok"]);
+  // an unfinished command nobody completes is dropped by the timer
+  b("z", parts[0]!, 300_000);
+  assert.deepEqual(b.expire(300_000 + PART_GAP), [{ from: "z", dropped: parts[0]!.slice(2) }]);
 });

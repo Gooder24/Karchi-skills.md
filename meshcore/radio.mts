@@ -328,30 +328,56 @@ export const commandParts = (command: string) => {
 // The gateway's side: messages from one sender back into commands. `run` is a whole command to run; `lost` says a
 // part came with no command it belongs to (its start was lost, or it came too late), so the sender is told.
 export const PART_GAP = 60_000; // parts follow within seconds; an unfinished command older than this is dropped
+// A message the radio sent twice (its confirmation lost, then flooded again) arrives twice: a part or a short command
+// equal to the last one a sender completed, within PART_GAP, is that copy and is ignored. `expire` drops unfinished
+// commands nobody completed (the gateway calls it on a timer and answers them).
 export const commandAssembler = () => {
   const open = new Map<string, { parts: string[]; need: number; at: number }>();
+  const done = new Map<string, { parts: string[]; text: string; at: number }>();
   const textOf = (c: { parts: string[] }) => c.parts.join("");
-  return (from: string, text: string, now = Date.now()): { run?: string; lost?: boolean; dropped?: string } => {
+  const copy = (from: string, now: number, part: string, index?: number) => {
+    const d = done.get(from);
+    return !!d && now - d.at < PART_GAP && (index === undefined ? d.text === part : d.parts[index] === part);
+  };
+  const finish = (from: string, parts: string[], now: number) => {
+    const text = parts.join("");
+    done.set(from, { parts, text, at: now });
+    return text;
+  };
+  const add = (from: string, text: string, now = Date.now()): { run?: string; lost?: boolean; dropped?: string } => {
     const before = open.get(from);
     const live = before && now - before.at < PART_GAP ? before : undefined;
     const first = text.match(/^«([0-9a-z])/);
     if (first) {
       if (live && live.parts[0] === text.slice(2)) { live.at = now; return {}; } // the first part again
+      if (!live && copy(from, now, text.slice(2), 0)) return {}; // a copy of a command already run
       open.set(from, { parts: [text.slice(2)], need: parseInt(first[1]!, 36), at: now });
       return before ? { dropped: textOf(before) } : {};
     }
     const next = text.match(/^»([0-9a-z])/);
     if (next) {
-      if (!live) { open.delete(from); return { lost: true, ...(before ? { dropped: textOf(before) } : {}) }; }
-      live.parts[parseInt(next[1]!, 36)] ??= text.slice(2); // a part sent twice counts once
+      const i = parseInt(next[1]!, 36);
+      if (!live) {
+        if (copy(from, now, text.slice(2), i)) return {};
+        open.delete(from);
+        return { lost: true, ...(before ? { dropped: textOf(before) } : {}) };
+      }
+      live.parts[i] ??= text.slice(2); // a part sent twice counts once
       live.at = now;
       if (live.parts.filter((p) => p !== undefined).length < live.need) return {};
       open.delete(from);
-      return { run: textOf(live) };
+      return { run: finish(from, live.parts, now) };
     }
     open.delete(from);
-    return { run: text, ...(before ? { dropped: textOf(before) } : {}) };
+    if (!before && copy(from, now, text)) return {}; // the same short command again within a minute: its copy
+    return { run: finish(from, [text], now), ...(before ? { dropped: textOf(before) } : {}) };
   };
+  const expire = (now = Date.now()) => {
+    const out: { from: string; dropped: string }[] = [];
+    for (const [from, c] of open) if (now - c.at >= PART_GAP) { open.delete(from); out.push({ from, dropped: textOf(c) }); }
+    return out;
+  };
+  return Object.assign(add, { expire });
 };
 
 // Text cut into direct-message pieces of at most `size` bytes: at a line break or a space when one is in the
