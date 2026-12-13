@@ -156,7 +156,7 @@ export class Relacia {
   // one is told apart if the copy brings it first.
   // `req`: its number, which the gateway echoes, so an answer finds its own request even out of order.
   // `dropped`: the window stopped waiting for it; a late answer still gets its row, but the window does not jump to it.
-  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string; dropped?: boolean }[] = [];
+  private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string; dropped?: boolean; at?: number }[] = [];
   private lastReq = "";
   // Random, so a late answer to a window that was closed and opened again does not match a new request.
   private newReq = () => Math.floor(Math.random() * 46656).toString(36);
@@ -288,6 +288,7 @@ export class Relacia {
   // A reply to `s` or `v` (also the window's own `v`) comes about 12 s after delivery; one that has not come in a
   // minute was lost.
   private dropStale() {
+    this.pendingNew = this.pendingNew.filter((p) => !p.at || Date.now() - p.at < 35 * 60_000);
     const before = this.asked.size;
     for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
@@ -317,7 +318,7 @@ export class Relacia {
     const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => shortId(t.id)));
     const req = this.newReq();
     this.lastReq = req;
-    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req };
+    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req, at: Date.now() };
     this.pendingNew.push(pending);
     this.newRequest = { req, text: body, project, ...(chosen ? { model: chosen.alias } : {}), ...(from ? { from } : {}), machine, state: "posiela sa" };
     this.changed();
@@ -479,8 +480,8 @@ export class Relacia {
     }
   }
 
-  // The window stopped waiting for its new thread (Nečakať): the newest pending one is let go, and its late answer,
-  // carrying its own number, finds nothing to take.
+  // The window stopped waiting for its new thread (Nečakať): its request ends, and a late answer, carrying its number,
+  // still gets its own row but opens nothing. A request nothing answered goes after 35 minutes (the gateway's 30 + slack).
   dropNew(req = this.lastReq) {
     const p = this.pendingNew.find((x) => x.req === req);
     if (p) p.dropped = true;
