@@ -116,7 +116,8 @@ const sendOne = async (to: string, text: string) => {
   const at = Math.floor(Date.now() / 1000);
   for (let attempt = 0; attempt < 2; attempt++) {
     const t0 = Date.now();
-    const r = await radio.sendText(to, text, attempt, at).catch((e: Error) => (console.error(`send: ${e.message}`), null));
+    // attempts 0/1, then 2/3: one timestamp, but each try a distinct packet the radio acks (it drops one it has seen)
+    const r = await radio.sendText(to, text, attempt * 2, at).catch((e: Error) => (console.error(`send: ${e.message}`), null));
     console.log(`→ ${r?.delivered ? `${Date.now() - t0} ms` : "lost"}${r?.flood ? " flood" : ""}: ${text.slice(0, 50).replace(/\n/g, "⏎")}`);
     if (r?.delivered) return true;
   }

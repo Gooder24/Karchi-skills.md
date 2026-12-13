@@ -267,7 +267,8 @@ export class Radio {
   // last; when that route is gone (one side moved, a repeater went down) and `toKey` is a full 64-hex key, it forgets
   // the route and floods the message once through the whole mesh, which also learns the new route.
   // Every try of one message carries the same timestamp `at`: when an earlier one arrived and only its ack was lost,
-  // the receiver knows the next for a copy (radioCopies). A caller that retries on its own passes the same `at`.
+  // the receiver knows the next for a copy (radioCopies). A caller that retries on its own passes the same `at` and a
+  // higher `attempt`, so the radio does not take the try for a packet it already saw.
   async sendText(toKey: string, text: string, attempt = 0, at = Math.floor(Date.now() / 1000)) {
     const r = await this.sendOnce(toKey, text, attempt, at);
     if (r.delivered || r.flood || toKey.length !== 64) return r;
@@ -340,9 +341,9 @@ export const radioCopies = () => {
   return (from: string, stamp: number, text: string, now = Date.now()) => {
     for (const [k, at] of seen) if (now - at >= PART_GAP) seen.delete(k);
     const key = `${from}|${stamp}|${text}`;
-    if (seen.has(key)) return true;
-    seen.set(key, now);
-    return false;
+    const copy = seen.has(key);
+    seen.set(key, now); // a copy keeps it: the tries of one message can span more than a minute
+    return copy;
   };
 };
 
