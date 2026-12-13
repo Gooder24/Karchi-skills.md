@@ -32,10 +32,11 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
   let sending = Promise.resolve<string | undefined>(undefined);
   const send = (command: string) => (sending = sending.then(async () => {
     try {
-      // One message carries 160 B; a longer command goes as parts, all but the last starting with ».
+      // One message carries 160 B; a longer command goes as parts: the first starts with «, the others but the last
+      // with », so the gateway knows where a command begins and never glues a lost one's start to the next.
       const parts = chunks(command, MAX_TEXT - 2);
       for (const [i, p] of parts.entries()) {
-        const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
+        const r = await radio.sendText(gw.key, i === parts.length - 1 ? p : i === 0 ? `«${p}` : `»${p}`);
         // „príjem nepotvrdil“: the whole command went out but asus did not confirm (it may still have it). A part before
         // the last: the rest never went, so asus cannot act on it.
         if (!r.delivered) return i === parts.length - 1 ? `${gw.name} príjem nepotvrdil` : `${gw.name} nedostal časť ${i + 1}/${parts.length}`;
