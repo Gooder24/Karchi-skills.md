@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
-import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Thread } from "./zrkadlo.mts";
+import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
 
 export const SYSTEM = "asus"; // the gateway's own entry: replies that belong to no thread (ls, ?, errors)
 export const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
@@ -68,6 +68,25 @@ export const replies = () => {
   return Object.assign(add, { flush });
 };
 
+// A reply cut for the radio and its rest asked for with v are one message; `more` is how many radio messages are left.
+export const joined = (messages: Msg[]) => {
+  const out: (Msg & { more?: number })[] = [];
+  for (const m of messages) {
+    const cut = m.role === "assistant" && m.via;
+    const more = cut ? Number(m.text.match(MORE)?.[1]) || undefined : undefined;
+    // The gateway cut the text after a line break or space and added " [+N, v id]": what is left before it, minus
+    // that one space, is the break the text had there.
+    const text = cut ? m.text.replace(MORE, (tail) => tail.match(/^\s*/)![0].slice(0, -1)) : m.text;
+    const prev = out.at(-1);
+    // Only onto a part that came over the radio too: a copy taken meanwhile replaces those parts with T3's whole reply.
+    if (m.cont && prev?.role === "assistant" && prev.via) Object.assign(prev, { text: prev.text + text, more, at: m.at });
+    // The same reply again from its start (Posledná odpoveď) takes the place of a copy that came incomplete.
+    else if (cut && !m.cont && prev?.role === "assistant" && prev.via && (prev.more || prev.text.endsWith(LOST_END))) Object.assign(prev, { ...m, text, more });
+    else out.push({ ...m, text: m.cont ? `… ${text}` : text, more });
+  }
+  return out;
+};
+
 // A message typed in the window on its way to asus; once delivered it moves into the thread in the mirror.
 export type Outgoing = { id: number; thread: string; text: string; at: number; state: "posiela sa" | "nedoručené"; error?: string };
 
@@ -96,6 +115,9 @@ export class Relacia {
   // An `s` or `v` that reached asus: its reply comes in seconds, not after an agent's run, so one that has not come
   // in a minute was lost on the way.
   private asked = new Map<string, { what: "s" | "v"; at: number }>();
+  // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
+  private repliedAt = new Map<string, number>();
+  private repliedSince(id: string, at: number) { return (this.repliedAt.get(id) ?? 0) >= at; }
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -203,8 +225,9 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
+    const at = Date.now();
     const sent = await this.send(`${what} ${address(t)}`);
-    if (sent) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
+    if (sent && !this.repliedSince(threadId, at)) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
     this.changed();
     return sent;
   }
@@ -275,11 +298,12 @@ export class Relacia {
     out.state = "posiela sa";
     delete out.error;
     this.changed();
+    const at = Date.now();
     const err = t ? await this.sendRaw(`${address(t)} ${out.text}`) : "vlákno už nie je v kópii";
     if (err) { out.state = "nedoručené"; out.error = err; this.changed(); return; }
     this.outbox.splice(this.outbox.indexOf(out), 1);
     this.mirror = addMessage(out.thread, { role: "user", text: out.text, via: "mesh" });
-    this.waiting.set(out.thread, Date.now());
+    if (!this.repliedSince(out.thread, at)) this.waiting.set(out.thread, Date.now());
     this.changed();
   }
 
@@ -339,6 +363,7 @@ export class Relacia {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
       this.waiting.delete(th.id);
       this.asked.delete(th.id);
+      this.repliedAt.set(th.id, Date.now());
       // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
       if (r.body.endsWith(LOST_END)) this.restLost.add(th.id);
       else if (!r.cont) this.restLost.delete(th.id);

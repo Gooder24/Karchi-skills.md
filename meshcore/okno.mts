@@ -11,7 +11,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ADVERT_EVERY, MORE, NEW_PROJECTS, Relacia, SYSTEM, said } from "./relacia.mts";
+import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, joined, said } from "./relacia.mts";
 import { GATEWAY_MACHINE, address, machineOf, shortId, type Msg, type Thread } from "./zrkadlo.mts";
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), "okno");
@@ -29,7 +29,8 @@ const summary = (r: Relacia, t: Thread) => ({
   settled: t.settled,
   waitingReply: r.waiting.has(t.id),
   fetchingMore: r.fetching.has(t.id),
-  restLost: r.restLost.has(t.id),
+  // Also after the window was reopened: the copy keeps a reply whose end got lost.
+  restLost: r.restLost.has(t.id) || !!t.messages.at(-1)?.text.endsWith(LOST_END),
   readOnly: r.readOnly(t),
 });
 
@@ -57,22 +58,6 @@ const state = (r: Relacia) => {
   };
 };
 
-// A reply cut for the radio and its rest asked for with v are one message; `more` is how many radio messages are left.
-const joined = (messages: Msg[]) => {
-  const out: (Msg & { more?: number })[] = [];
-  for (const m of messages) {
-    const cut = m.role === "assistant" && m.via;
-    const more = cut ? Number(m.text.match(MORE)?.[1]) || undefined : undefined;
-    // The gateway cut the text after a line break or space and added " [+N, v id]": what is left before it, minus
-    // that one space, is the break the text had there.
-    const text = cut ? m.text.replace(MORE, (tail) => tail.match(/^\s*/)![0].slice(0, -1)) : m.text;
-    const prev = out.at(-1);
-    // Only onto a part that came over the radio too: a copy taken meanwhile replaces those parts with T3's whole reply.
-    if (m.cont && prev?.role === "assistant" && prev.via) Object.assign(prev, { text: prev.text + text, more, at: m.at });
-    else out.push({ ...m, text: m.cont ? `… ${text}` : text, more });
-  }
-  return out;
-};
 
 const thread = (r: Relacia, id: string) => {
   if (id === SYSTEM) return { id, system: true, messages: r.systemLog.map((m) => ({ role: m.text.startsWith("> ") ? "user" : "assistant", text: m.text.replace(/^> /, ""), at: new Date(m.at).toISOString(), via: "mesh" })), outbox: [] };
