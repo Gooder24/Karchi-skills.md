@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { app } from "./app.mts";
+import { okno } from "./okno.mts";
 import { flash } from "./dfu.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
@@ -28,12 +29,14 @@ mesh flash [zip] [--touch]    MeshCore companion USB firmware (default ${FIRMWAR
                               --touch reboots a running app into the bootloader first
 mesh t3 <command>             T3 Code on asus over the radio (mesh t3 ? for help)
 mesh chat                     mesh t3 typed line by line, the radio held for the whole session
-mesh app                      one window: the threads of asus, x270, dell and e540 (from the copy, also offline),
+mesh app                      one terminal window: the threads of asus, x270, dell and e540 (from the copy, also offline),
                               messages over the radio, the nodes the radio hears
+mesh okno [--server]          the same as a window like T3 (Electron): threads left, the thread right, a box to write
+                              in; --server only serves the page and prints its address
 mesh sync                     copy every machine's threads here for mesh app (needs internet)
 mesh zrkadlo [--since iso]    this machine's threads changed since then as JSON (what mesh sync fetches)
 mesh najdi <short id>         this machine's thread with that short id (what the gateway asks other machines)
-mesh auto                     x270 service: keeps the copy fresh, opens mesh app when asus is out of reach`;
+mesh auto                     x270 service: keeps the copy fresh, opens mesh okno when asus is out of reach`;
 
 const [cmd, ...args] = process.argv.slice(2);
 const fail = (msg: string): never => {
@@ -169,13 +172,13 @@ const auto = async () => {
     const radio = existsSync(process.env.MESH_AUTO_RADIO ?? "/dev/meshcore");
     if (up && onMesh) {
       onMesh = false;
-      notify("T3 je späť cez internet", "Okno T3 cez mesh môžeš zavrieť (q).");
+      notify("T3 je späť cez internet", "Okno T3 cez mesh môžeš zavrieť.");
     } else if (misses >= 3 && radio && (!onMesh || !radioWas)) {
       if (!onMesh) notify("Bez internetu – T3 ide cez mesh", "Okno T3 cez mesh: vlákna z kópie, správy idú rádiom.");
       onMesh = true;
       // Started by Hyprland (its config is Lua in KarchiOS), so restarting this service does not close the window.
       if (!chatWindowOpen()) {
-        const window = `uwsm-app -- foot --app-id karchi-mesh-chat --title "T3 cez mesh" ${process.argv[1]} app`;
+        const window = `uwsm-app -- ${process.argv[1]} okno`;
         execFile("hyprctl", ["dispatch", `hl.dsp.exec_cmd(${JSON.stringify(window)})`], () => {});
       }
     }
@@ -317,6 +320,9 @@ switch (cmd) {
     break;
   case "app":
     await app();
+    break;
+  case "okno":
+    await okno(args.includes("--server"));
     break;
   case "sync": {
     const r = await sync();

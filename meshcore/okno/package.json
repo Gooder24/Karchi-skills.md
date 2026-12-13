@@ -1,0 +1,7 @@
+{
+  "name": "karchi-mesh-chat",
+  "productName": "T3 cez mesh",
+  "private": true,
+  "type": "module",
+  "main": "main.mts"
+}

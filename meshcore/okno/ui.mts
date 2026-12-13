@@ -1,0 +1,353 @@
+// The page of `mesh okno` (okno.mts serves it with the types stripped). It only draws what the server says and sends
+// what is clicked or typed: every change of the session comes as one event, and the page then asks for the thread
+// list and the open thread again. The address ends with #<thread id> or #nove, so each view can be opened directly.
+
+type Summary = {
+  id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
+  updatedAt: string; settled: boolean; waitingReply: boolean; fetchingMore: boolean; readOnly?: string;
+};
+type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
+type State = {
+  here: string; gateway: string; online?: boolean; radio: { ok: boolean; name: string };
+  delivery?: { ok: boolean; at: string };
+  copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
+  status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string;
+  nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
+};
+type Msg = { role: string; text: string; via?: string; at?: string; more?: number };
+type Out = { id: number; text: string; state: string; error?: string; at: string };
+type Detail = Partial<Summary> & { id: string; system?: boolean; messages: Msg[]; outbox: Out[] };
+
+const SYSTEM = "asus";
+const MAX_TEXT = 160; // one radio message
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const app = $<HTMLDivElement>("app"), list = $<HTMLDivElement>("list"), chips = $<HTMLDivElement>("chips");
+const head = $<HTMLElement>("head"), timeline = $<HTMLDivElement>("timeline"), scroller = $<HTMLDivElement>("scroll");
+const text = $<HTMLTextAreaElement>("text"), hint = $<HTMLSpanElement>("hint"), sendBtn = $<HTMLButtonElement>("send");
+const radioBox = $<HTMLDivElement>("radio"), nodesBox = $<HTMLDivElement>("nodes"), q = $<HTMLInputElement>("q");
+
+let state: State | undefined;
+let detail: Detail | undefined;
+let selected = decodeURIComponent(location.hash.slice(1)) || SYSTEM; // a thread id, SYSTEM or "nove"
+let machine = ""; // the filter: "" every machine
+let project = "scratch"; // where a new thread starts
+let drawn = { list: "", thread: "", radio: "" };
+let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
+let statusSeen: string | undefined, statusAt = 0, opened = false;
+const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
+let newSent = false; // a new thread was asked for: open it once its first reply names it
+
+// Text
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const hhmm = (d: Date) => d.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+const when = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? hhmm(d) : `${d.getDate()}. ${d.getMonth() + 1}. ${hhmm(d)}`;
+};
+const age = (iso: string) => {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  return !(s >= 0) ? "" : s < 3600 ? `${Math.max(1, Math.floor(s / 60))}m` : s < 86_400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86_400)}d`;
+};
+const ago = (ms: number) => {
+  const s = Math.round((Date.now() - ms) / 1000);
+  return s < 60 ? `pred ${s} s` : s < 3600 ? `pred ${Math.round(s / 60)} min` : `pred ${Math.round(s / 3600)} h`;
+};
+const plural = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+// How many radio messages a command takes: 160 B each, all but the last start with » (klient.mts).
+const parts = (command: string) => Math.max(1, Math.ceil(bytes(command) / (MAX_TEXT - 2)));
+// T3's replies are Markdown; the radio carries them plain. Bold, code, lists and links (their text) are kept.
+const inline = (s: string) => esc(s)
+  .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+  .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+  .replace(/`([^`]+)`/g, "<code>$1</code>");
+const markdown = (s: string) => {
+  const out: string[] = [];
+  let items: string[] = [], para: string[] = [];
+  const close = () => {
+    if (para.length) out.push(`<p>${inline(para.join("\n"))}</p>`);
+    if (items.length) out.push(`<ul>${items.map((i) => `<li>${inline(i)}</li>`).join("")}</ul>`);
+    para = []; items = [];
+  };
+  let fence: string[] | undefined; // the lines of a ``` block, shown as they are
+  for (const line of s.replace(/\r/g, "").split("\n")) {
+    if (/^\s*```/.test(line)) {
+      if (fence) { out.push(`<pre><code>${esc(fence.join("\n"))}</code></pre>`); fence = undefined; }
+      else { close(); fence = []; }
+      continue;
+    }
+    if (fence) { fence.push(line); continue; }
+    const item = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (item) { if (para.length) { out.push(`<p>${inline(para.join("\n"))}</p>`); para = []; } items.push(item[1]!); }
+    else if (!line.trim()) close();
+    else if (items.length && /^\s{2,}/.test(line)) items[items.length - 1] += `\n${line.trim()}`;
+    else { if (items.length) { out.push(`<ul>${items.map((i) => `<li>${inline(i)}</li>`).join("")}</ul>`); items = []; } para.push(line); }
+  }
+  if (fence) out.push(`<pre><code>${esc(fence.join("\n"))}</code></pre>`); // a block whose end did not come
+  close();
+  return out.join("");
+};
+
+const ICON = {
+  monitor: '<svg class="i" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  folder: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg>',
+  radio: '<svg class="i" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
+  back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+};
+
+// Talking to okno.mts
+
+const act = (body: Record<string, unknown>) =>
+  fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+
+let refreshing = false, again = false;
+const refresh = async () => {
+  if (refreshing) { again = true; return; }
+  refreshing = true;
+  try {
+    state = await (await fetch("stav")).json() as State;
+    // A status from before the window opened is not news.
+    if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
+    opened = true;
+    if (newSent && state.lastNew && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; select(state.lastNew, false); }
+    // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
+    if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
+      const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === state!.gateway && t.short === selected.slice(5));
+      if (real) { drafts.set(real.id, drafts.get(selected) ?? ""); selected = real.id; history.replaceState(null, "", `#${encodeURIComponent(real.id)}`); }
+      else selected = SYSTEM;
+    }
+    detail = selected === "nove" ? undefined : await (await fetch(`vlakno/${encodeURIComponent(selected)}`)).json() as Detail;
+    draw();
+  } catch { hint.textContent = "okno stratilo spojenie so svojím procesom; zavri ho a otvor znova"; hint.className = "hint err"; }
+  finally {
+    refreshing = false;
+    if (again) { again = false; void refresh(); }
+  }
+};
+
+// Drawing
+
+const visible = () => {
+  const needle = q.value.trim().toLowerCase();
+  return (state?.threads ?? []).filter((t) => (!machine || t.machine === machine) &&
+    (!needle || `${t.title} ${t.project} ${t.machine} ${t.address}`.toLowerCase().includes(needle)));
+};
+
+const drawList = () => {
+  if (!state) return;
+  const machines = [...new Set(state.threads.map((t) => t.machine))].sort((a, b) => (a === state!.gateway ? -1 : b === state!.gateway ? 1 : a.localeCompare(b)));
+  const chipHtml = [["", "Všetky", state.threads.length] as const, ...machines.map((m) => [m, m, state!.threads.filter((t) => t.machine === m).length] as const)]
+    .map(([id, name, n]) => `<button class="chip" data-machine="${esc(id)}" aria-pressed="${machine === id}">${esc(name)} <span class="n">${n}</span></button>`).join("");
+  const rows = visible();
+  const system = `<button class="row" role="option" data-id="${SYSTEM}" aria-selected="${selected === SYSTEM}">
+    <span class="r1"><span class="proj">${ICON.radio} brána asus</span>${state.system.unread ? `<time>${state.system.unread}</time>` : ""}</span>
+    <span class="r2">Príkazy pre asus</span>
+    <span class="r3"><span class="mach">ls, ? a odpovede bez vlákna</span></span></button>`;
+  const html = (q.value || machine ? "" : system) + rows.map((t) => {
+    const st = t.waitingReply ? `<span class="st reply">čaká na odpoveď</span>` : `<span class="st ${esc(t.status)}">${esc(t.statusText)}</span>`;
+    return `<button class="row${t.settled ? " settled" : ""}" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
+      <span class="r1"><span class="proj">${ICON.folder} ${esc(t.project || "bez projektu")}</span><time>${age(t.updatedAt)}</time></span>
+      <span class="r2">${esc(t.title)}</span>
+      <span class="r3"><span class="mach">${ICON.monitor} ${esc(t.machine)}${t.readOnly ? " · len čítanie" : ""}</span>${st}</span></button>`;
+  }).join("") + (rows.length ? "" : `<div class="empty">${q.value ? "nič sa nenašlo" : "v kópii nie sú vlákna; keď bude internet, okno si ich stiahne samo"}</div>`);
+  const key = chipHtml + html;
+  if (key === drawn.list) return;
+  drawn.list = key;
+  chips.innerHTML = chipHtml;
+  const top = list.scrollTop;
+  list.innerHTML = html;
+  list.scrollTop = top;
+};
+
+const drawRadio = () => {
+  if (!state) return;
+  const s = state;
+  const missing = s.copy.missing.map((m) => m.machine).join(", ");
+  const copy = s.copy.newest ? `Kópia vlákien ${when(s.copy.newest)}${missing ? ` · bez ${esc(missing)}` : ""}` : "Kópia vlákien: žiadna";
+  const heard = s.nodes.list;
+  const html = `
+    <div class="line" title="${esc(s.radio.name)}"><span class="dot ${s.radio.ok ? "ok" : "warn"}"></span>${s.radio.ok ? `Rádio <b>${esc(s.radio.name)}</b>` : `<b>${esc(s.radio.name)}</b>`}</div>
+    <div class="line"><span class="dot ${s.online === undefined ? "" : s.online ? "ok" : "bad"}"></span>Internet ${s.online === undefined ? "?" : s.online ? "áno" : "nie"}</div>
+    <div class="line"><span class="dot ${s.delivery ? (s.delivery.ok ? "ok" : "bad") : ""}"></span>${s.delivery ? `asus: ${s.delivery.ok ? "" : "ne"}doručené ${esc(s.delivery.at)}` : "asus: zatiaľ nič neposlané"}</div>
+    <div class="line" title="${esc(s.copy.missing.map((m) => `${m.machine}: ${m.error ?? ""}`).join("\n"))}"><span class="dot ${missing ? "warn" : ""}"></span>${copy}</div>
+    <div class="actions"><button class="btn small" id="nodesBtn" aria-expanded="${!nodesBox.hidden}">Uzly (${heard.length})</button><button class="btn small" id="syncBtn" ${s.online ? "" : 'disabled title="kópia sa sťahuje cez internet"'}>Obnoviť kópiu</button></div>`;
+  const wait = s.nodes.lastAdvert ? s.nodes.lastAdvert + s.nodes.advertEvery - Date.now() : 0;
+  const nodes = `<h3>Uzly, ktoré rádio počuje</h3>
+    <p>${plural(s.nodes.packets, "paket", "pakety", "paketov")}${s.nodes.lastAdvert ? ` · ohlásené ${ago(s.nodes.lastAdvert)}` : ""}</p>
+    ${heard.map((n) => `<div class="node"><span>${esc(n.name)}</span><span>snr ${n.snr}</span><span class="meta">${ago(n.last)} · ${n.count}×${n.rssi ? ` · rssi ${n.rssi}` : ""}${n.heardMe ? ` · <span class="heard">počul ťa ${ago(n.heardMe)}</span>` : ""}</span></div>`).join("") || "<p>zatiaľ nič</p>"}
+    <p><button class="btn small" id="advertBtn" ${!s.radio.ok || wait > 0 ? "disabled" : ""}>Ohlásiť sa celou sieťou</button>${wait > 0 ? ` ďalšie o ${Math.ceil(wait / 60_000)} min` : ""}</p>
+    <p>Ohlásenie prejde celou sieťou; repeater, ktorý ho zachytí, sa tu ukáže s „počul ťa“.</p>`;
+  if (html + nodes === drawn.radio) return;
+  drawn.radio = html + nodes;
+  radioBox.innerHTML = html;
+  nodesBox.innerHTML = nodes;
+};
+
+const drawThread = () => {
+  if (!state) return;
+  const t = selected === "nove" || selected === SYSTEM ? undefined : state.threads.find((x) => x.id === selected);
+  let headHtml: string, body: string;
+  const back = `<button class="icon-btn back" id="backBtn" title="Späť na vlákna">${ICON.back}</button>`;
+  if (selected === "nove") {
+    headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na asuse cez rádio</span></div>`;
+    body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
+      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`;
+  } else if (selected === SYSTEM) {
+    headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
+    body = `<p class="lead">Čo napíšeš sem, ide bráne na asuse tak, ako je: <code>ls</code> ukáže posledné vlákna, <code>?</code> pomoc. Sem prídu aj odpovede, ktoré nepatria žiadnemu vláknu.</p>`
+      + (detail?.messages ?? []).map((m) => message(m)).join("");
+  } else if (t && detail) {
+    headHtml = `${back}<div class="where"><span class="proj">${esc(t.project || "bez projektu")}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
+      <div class="tags"><span class="tag">${ICON.monitor} ${esc(t.machine)}</span><span class="tag ${esc(t.status)}">${esc(t.statusText)}</span></div>
+      <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button></div>`;
+    const msgs = detail.messages.map((m, i) => message(m, i === detail!.messages.length - 1 && t.fetchingMore)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
+    const outs = detail.outbox.map((o) => `<div class="msg user out${o.state === "nedoručené" ? " failed" : ""}"><div class="bubble">${esc(o.text)}</div>
+      <div class="meta">${o.state === "nedoručené" ? `nedoručené: ${esc(o.error ?? "")}<span class="acts"><button class="btn small" data-retry="${o.id}">Skúsiť znova</button><button class="btn small" data-drop="${o.id}">Zahodiť</button></span>` : "posiela sa rádiom…"}</div></div>`).join("");
+    const waiting = t.fetchingMore ? "" : t.waitingReply ? `<div class="note">Doručené na asus. Čakám na odpoveď, príde sama (dlhšia práca trvá aj niekoľko minút).</div>`
+      : t.status === "running" && !t.readOnly ? `<div class="note">Vlákno beží na ${esc(t.machine)}; odpoveď príde sama.</div>` : "";
+    const ro = t.readOnly ? `<div class="note warn">Toto vlákno je na tomto počítači (${esc(t.machine)}). Rádio posiela správy agentom na asus, dell a e540; agent tohto počítača bez internetu nebeží, preto mu napíš priamo v T3.</div>` : "";
+    body = msgs + outs + waiting + ro;
+  } else {
+    headHtml = `${back}<div class="where"><b>Vlákno nie je v kópii</b></div>`;
+    body = "";
+  }
+  const key = headHtml + body;
+  if (key === drawn.thread) return;
+  const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  const switched = drawnId !== selected;
+  drawn.thread = key;
+  drawnId = selected;
+  head.innerHTML = headHtml;
+  timeline.innerHTML = body;
+  if (atBottom || switched) scroller.scrollTop = scroller.scrollHeight;
+};
+
+// A long reply comes in parts of three radio messages; the window asks for the next part by itself (fetching).
+const message = (m: Msg, fetching = false) => {
+  const meta = `${m.via ? "cez rádio" : "z kópie"}${m.at ? ` · ${when(m.at)}` : ""}`;
+  if (m.role === "user") return `<div class="msg user"><div class="bubble">${esc(m.text)}</div><div class="meta">${meta}</div></div>`;
+  const left = m.more ? `ešte ${plural(m.more, "správa", "správy", "správ")} rádiom` : "";
+  const more = !m.more ? "" : fetching
+    ? `<div class="more meta">Zvyšok odpovede prichádza sám, ${left} (asi ${Math.ceil(m.more / 3) * 13} s) <button class="btn small" data-stop>Zastaviť</button></div>`
+    : `<div class="more"><button class="btn small" data-more>Zobraziť ďalej</button> <span class="meta">${left}</span></div>`;
+  return `<div class="msg assistant"><div class="body">${markdown(m.text)}</div>${more}<div class="meta">T3 · ${meta}</div></div>`;
+};
+
+// The composer: where it sends, how many radio messages that takes, why it cannot.
+const drawComposer = () => {
+  if (!state) return;
+  const t = state.threads.find((x) => x.id === selected);
+  const ro = t?.readOnly;
+  text.disabled = !!ro;
+  text.placeholder = ro ? "Do vlákna na tomto počítači sa bez internetu písať nedá" :
+    selected === "nove" ? "O čom má byť nové vlákno?" : selected === SYSTEM ? "Príkaz pre asus, napríklad ls" : `Napíš správu do ${t?.title ?? "vlákna"}…`;
+  const value = text.value.trim();
+  const command = selected === "nove" ? `new ${project} ${value}` : t ? `${t.address} ${value}` : value;
+  const fresh = state.status && Date.now() - statusAt < 15_000;
+  hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené/.test(state.status!) ? " err" : ""}`;
+  hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
+    : value ? `ide rádiom na asus · ${bytes(command)} B · ${plural(parts(command), "správa", "správy", "správ")}`
+    : "Enter pošle · Shift+Enter nový riadok";
+  sendBtn.disabled = !!ro || !value;
+  text.style.height = "auto";
+  text.style.height = `${Math.min(160, text.scrollHeight)}px`;
+};
+
+// The session logs the gateway command it sends; the window says what it means.
+const plain = (status: string) => {
+  const sent = status.match(/^posielam: (\S+)/)?.[1];
+  if (!sent) return status;
+  return sent === "v" ? "sťahujem zvyšok odpovede…" : sent === "s" ? "pýtam si poslednú odpoveď…" : sent === "new" ? "zakladám nové vlákno…" : "posielam rádiom…";
+};
+
+const draw = () => {
+  app.classList.toggle("open", selected !== SYSTEM || location.hash !== "");
+  drawList();
+  drawRadio();
+  drawThread();
+  drawComposer();
+};
+
+// Doing
+
+const swapDraft = (id: string) => {
+  if (id === selected) return;
+  drafts.set(selected, text.value);
+  text.value = drafts.get(id) ?? "";
+};
+const select = (id: string, focus = true) => {
+  swapDraft(id);
+  selected = id;
+  history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+  drawn.thread = "";
+  void refresh().then(() => { if (focus && !text.disabled) text.focus(); });
+};
+
+const send = () => {
+  const value = text.value.trim();
+  if (!value || text.disabled) return;
+  if (selected === "nove") { newSent = true; void act({ kind: "new", project, text: value }); }
+  else void act({ kind: "write", thread: selected, text: value });
+  text.value = "";
+  drafts.delete(selected);
+  drawComposer();
+};
+
+list.addEventListener("click", (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
+  if (row) select(row.dataset.id!);
+});
+chips.addEventListener("click", (e) => {
+  const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-machine]");
+  if (!chip) return;
+  machine = chip.dataset.machine!;
+  drawn.list = "";
+  drawList();
+});
+q.addEventListener("input", () => { drawn.list = ""; drawList(); });
+q.addEventListener("keydown", (e) => {
+  const rows = visible();
+  if (e.key === "Escape") { q.value = ""; drawn.list = ""; drawList(); text.focus(); }
+  else if (e.key === "Enter" && rows[0]) { e.preventDefault(); select(rows[0].id); }
+});
+$<HTMLButtonElement>("new").addEventListener("click", () => select("nove"));
+document.addEventListener("click", (e) => {
+  const el = e.target as HTMLElement;
+  const button = el.closest<HTMLElement>("button");
+  if (!button) return;
+  if (button.id === "sBtn") void act({ kind: "s", thread: selected });
+  else if (button.dataset.more !== undefined) void act({ kind: "v", thread: selected });
+  else if (button.dataset.stop !== undefined) void act({ kind: "stop", thread: selected });
+  else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });
+  else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
+  else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
+  else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
+  else if (button.id === "syncBtn") void act({ kind: "sync" });
+  else if (button.id === "advertBtn") void act({ kind: "advert" });
+  else if (button.id === "backBtn") { history.replaceState(null, "", location.pathname); swapDraft(SYSTEM); selected = SYSTEM; app.classList.remove("open"); drawn.thread = ""; draw(); }
+});
+$<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
+text.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+text.addEventListener("input", drawComposer);
+// Ctrl+N a new thread, Ctrl+K the search, Alt+↑/↓ the thread above or below.
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === "n") { e.preventDefault(); select("nove"); }
+  else if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); q.focus(); q.select(); }
+  else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault();
+    const ids = [...(q.value || machine ? [] : [SYSTEM]), ...visible().map((t) => t.id)];
+    const i = ids.indexOf(selected);
+    const next = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === "ArrowUp" ? -1 : 1)))];
+    if (next) { select(next); list.querySelector(`[aria-selected="true"]`)?.scrollIntoView({ block: "nearest" }); }
+  }
+});
+
+addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== selected) select(id); });
+const events = new EventSource("udalosti");
+events.onmessage = () => void refresh();
+setInterval(() => { drawn = { list: "", thread: drawn.thread, radio: "" }; draw(); }, 30_000); // "16m", "pred 2 min"
+text.focus();

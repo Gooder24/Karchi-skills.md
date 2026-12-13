@@ -21,7 +21,7 @@ asus through `/etc/udev/rules.d/70-meshcore.rules` (a copy is here: `sudo cp 70-
 ## mesh
 
 `mesh` (every machine, node) talks to the radio on this machine's USB: `info`, `setup [name]`, `advert`,
-`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `app`, `sync`, `zrkadlo`, `najdi`, `auto`; `mesh` alone
+`contacts`, `send`, `recv`, `listen`, `bench`, `flash`, `t3`, `chat`, `okno`, `app`, `sync`, `zrkadlo`, `najdi`, `auto`; `mesh` alone
 prints the usage. On asus stop
 `mesh-t3` first (`systemctl --user stop mesh-t3`, then `start`): only one program can hold the radio.
 
@@ -36,9 +36,21 @@ prints the usage. On asus stop
 `MESH_T3_WAIT=<s>`); the reply's last message ends with ■.
 `mesh chat` is the same typed line by line (`q` or Ctrl-D ends it), the radio held for the whole session.
 
-`mesh app` is the window for it (Karchi, 2026-12-12: "využiť state, v ktorom je aplikácia, a zobraziť to v termináli",
-"v jednej aplikácii aj na ktoré nodes dočiahne", "všetky vlákna, nie iba z asusu"). Left the threads of asus, x270,
-dell and e540, right the selected thread's messages, below the nodes the radio hears:
+`mesh okno` is the window for it (Karchi, 2026-12-13: "urob tú aplikáciu tak isto intuitívnu [ako T3 app] s tým že
+je tam taký istý throughput ako doteraz"; 2026-12-12: "v jednej aplikácii aj na ktoré nodes dočiahne", "všetky
+vlákna, nie iba z asusu"). An Electron window (the system `electron`, class `karchi-mesh-chat`; without it Helium
+`--app`) in the look of x270's T3: left the threads of asus, x270, dell and e540 with search, machine filter and the
+nodes the radio hears, right the selected thread, below it a box to write in, as in T3. `okno.mts` serves it from
+127.0.0.1 on a random port behind a random token (`--server` only prints the address); closing the window frees the
+radio. `mesh app` is the same in one terminal. Both run on `relacia.mts`, so they send exactly the same radio messages:
+
+- Writing: Enter sends to the selected thread, Shift+Enter is a new line; the box shows how many bytes and radio
+  messages it takes. A message on its way says „posiela sa rádiom…“, one that did not reach asus stays with
+  „Skúsiť znova“ and „Zahodiť“. „Nové vlákno“ (Ctrl+N) picks the project, „Posledná odpoveď“ is `s`. Ctrl+K search,
+  Alt+↑↓ the next thread; a draft stays with its thread.
+- Long replies: the window asks for the rest (`v`) by itself and adds it to the same message, with „Zastaviť“.
+  Measured 2026-12-13 on 0 hops: about 300 characters every 12 s, a 2 570-character reply complete in 73 s, a
+  natural question about 8 threads (490 characters) answered in 46 s, most of it the agent's own run.
 
 - The threads come from a copy on x270, `~/.local/state/mesh/zrkadlo.json`: every thread T3 shows in its sidebar on
   each of the four machines changed in the last 30 days (no archived, subagent, delegated or side-chat threads), with
@@ -48,10 +60,10 @@ dell and e540, right the selected thread's messages, below the nodes the radio h
   out of reach keeps its threads from the last copy and shows `!` after its time in the header. `mesh auto` refreshes
   it every 3 minutes while asus is in reach, so without internet the window shows what T3 showed until then. The whole
   history and tool output stay on their machine: at 25–30 B/s they would take hours.
-- A line typed goes over the radio to the selected thread (`<id> <text>` for the gateway, any project; a thread of
+- A message goes over the radio to the selected thread (`<id> <text>` for the gateway, any project; a thread of
   dell, e540 or x270 is `<id>@<stroj>`, the gateway runs `t3` there over ssh and finds the thread with that machine's
-  `mesh najdi`) and the reply is added to it, marked „cez mesh“. x270's own threads are only to read in the window:
-  without internet asus cannot reach x270 and their agents need the internet anyway. `/new [projekt] <text>` starts a thread, `/s` asks for the selected thread's
+  `mesh najdi`) and the reply is added to it, marked „cez rádio“ (in `mesh app` „cez mesh“). x270's own threads are only to read in the window:
+  without internet asus cannot reach x270 and their agents need the internet anyway. In `mesh app`, `/new [projekt] <text>` starts a thread, `/s` asks for the selected thread's
   last reply, `/v` for the rest of a long one, `/sync` refreshes the copy, `/q` quits. On the first entry („asus“) a
   line goes to the gateway as typed (`ls weft`, `?`). ↑↓ thread, PgUp/PgDn messages, Tab goes through all machines,
   each machine and each project. A thread of another machine than asus has its name before the title (`dell · …`).
@@ -66,11 +78,11 @@ dell and e540, right the selected thread's messages, below the nodes the radio h
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
 runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes `asus:22` every 20 s. Out of reach three
 times in a row (about 40 s awake; a suspend starts the count anew) with the radio plugged in: a notification
-„Bez internetu – T3 ide cez mesh“ and a foot window „T3 cez mesh“ (`app-id karchi-mesh-chat`) with `mesh app`,
+„Bez internetu – T3 ide cez mesh“ and the window „T3 cez mesh“ (`mesh okno`, also in the app launcher),
 once per outage and again when the radio is plugged back in. Back in reach: „T3 je späť cez internet“; the window
 stays until closed. Without the radio the window waits for it and takes it when it comes. `install.sh` restarts the
 service on x270 when the meshcore code changes. `MESH_AUTO_PROBE=host:port` points the probe elsewhere (a closed
-port simulates an outage, also for `mesh app`), `MESH_AUTO_RADIO=<file>` stands in for the radio.
+port simulates an outage, also for `mesh okno` and `mesh app`), `MESH_AUTO_RADIO=<file>` stands in for the radio.
 
 | ⚪ Command | 🔵 Does |
 |---|---|
@@ -81,12 +93,12 @@ port simulates an outage, also for `mesh app`), `MESH_AUTO_RADIO=<file>` stands 
 | `s <id>[@stroj]` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
 
-A reply about a thread starts with its id and state (`03598d ✓: …`, `9f2c1a@dell ✓: …`, `+` for the rest of a long one), so `mesh app`
+A reply about a thread starts with its id and state (`03598d ✓: …`, `9f2c1a@dell ✓: …`, `+` for the rest of a long one), so the window
 files it under the thread; the messages of one reply never mix with another's.
 
 Projects: `scratch` (default), `spotrex`, `weft`; more in `~/.config/mesh-t3/config.json` on asus
 (`{"projects": {...}, "allow": [...]}` overrides the defaults in `mesh-t3.mts`). A reply is at most 3 messages
-of 140 B (every one but the first starts with », so `mesh app` never takes a reply whose end got lost for the start
+of 140 B (every one but the first starts with », so the window never takes a reply whose end got lost for the start
 of the next one; it files such a reply marked „koniec sa stratil“), the rest waits for `v`. A run longer than 20 s first sends `▶ beží`; the gateway waits until the thread
 is at rest (a run that waited for background work goes on as the next run), at most 30 min, then says to ask
 `s <id>` later. The agent is asked to answer in 300 characters. The gateway answers only radios whose full public

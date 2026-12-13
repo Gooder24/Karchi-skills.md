@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>T3 cez mesh</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* T3 Code's theme on x270, KarchiOS · Desktop Future (~/.t3/userdata/themes/karchios-desktop-future.json):
+   the same colour roles, the same pixel font on its 11 px grid, rounding 8 px (rows, buttons) and 12 px (composer,
+   bubbles), solid surfaces, no motion. Light, as T3 on x270 is (the theme's "appearance"). */
+:root {
+  --canvas: #f3f6f3; --chrome: #e9efeb; --surface: #ffffff; --text: #17221e; --muted: #52615a;
+  --border: #b9c7bf; --focus: #46656e; --accent: #46656e; --accent-fg: #ffffff; --secondary: #dfe7e1;
+  --error: #a7332c; --error-fg: #8f2a24; --error-surface: #fbe8e5; --warning: #805b20; --warning-surface: #f8eedb;
+  --update: #28686b; --update-surface: #e0f1ef; --accent-surface: #dce9e8; --accent-surface-fg: #304f58;
+  --message: #dfeae5; --code: #edf2ee; --sidebar: #e9efeb; --row-hover: #dfe7e1; --row-selected: #d3dfd7;
+  --sidebar-border: #c3cec7; --control: #dfe7e1; --control-hover: #d3dfd7; --scrollbar: #a4b6aa;
+  --font: "Karchi Pixel Legible", "Departure Mono Pixel", "Departure Mono", monospace;
+  --mono: "Departure Mono", monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; animation: none !important; transition: none !important; } /* avoid-ai-design-ignore: M6 – this turns all motion off */
+html, body { margin: 0; height: 100%; }
+body { font: 11px/1.66 var(--font); color: var(--text); background: var(--canvas); overflow: hidden; -webkit-font-smoothing: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100vh; }
+
+/* Sidebar: the threads, as T3's */
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); border-right: 1px solid var(--sidebar-border); }
+.side-top { display: flex; align-items: center; gap: 6px; padding: 10px 10px 6px; }
+.search { flex: 1; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; color: var(--muted); }
+.search:focus-within { background: var(--surface); color: var(--text); outline: 1px solid var(--border); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--text); }
+.search input::placeholder { color: var(--muted); }
+.icon-btn { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.icon-btn:hover { background: var(--control-hover); color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+.chip { height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); }
+.chip:hover { background: var(--row-hover); color: var(--text); }
+.chip[aria-pressed="true"] { background: var(--row-selected); color: var(--text); }
+.chip .n { color: var(--muted); }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
+.row { display: block; width: 100%; text-align: left; padding: 5px 8px 6px; margin: 0 0 2px; border: 0; border-radius: 8px; background: none; }
+.row:hover { background: var(--row-hover); }
+.row[aria-selected="true"] { background: var(--row-selected); }
+.row .r1, .row .r3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
+.row .r1 .proj, .row .r3 .mach { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .r1 time { flex: none; }
+.row .r2 { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.settled .r2 { font-weight: 400; color: var(--muted); }
+.row .r3 svg.i { width: 12px; height: 12px; }
+.st { flex: none; }
+.st.running { color: var(--update); }
+.st.waiting { color: var(--warning); }
+.st.failed { color: var(--error); }
+.st.reply { color: var(--accent); }
+.empty { padding: 16px 10px; color: var(--muted); }
+
+.radio { border-top: 1px solid var(--sidebar-border); padding: 8px 10px 10px; }
+.radio .line { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.radio .line b { color: var(--text); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 6px; height: 6px; flex: none; border-radius: 2px; background: var(--muted); }
+.dot.ok { background: var(--update); }
+.dot.bad { background: var(--error); }
+.dot.warn { background: var(--warning); }
+.radio .actions { display: flex; gap: 4px; margin-top: 6px; }
+.btn { white-space: nowrap; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.btn:hover:not(:disabled) { background: var(--control-hover); }
+.btn:disabled { color: var(--muted); cursor: default; opacity: .7; }
+.btn.small { height: 22px; padding: 0 8px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+
+.nodes { max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--sidebar-border); padding: 8px 10px; background: var(--surface); }
+.nodes h3 { margin: 0 0 4px; font-size: 11px; }
+.nodes .node { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 3px 0; border-bottom: 1px solid var(--secondary); }
+.nodes .node .meta { grid-column: 1 / -1; color: var(--muted); }
+.nodes .heard { color: var(--update); }
+.nodes p { margin: 4px 0; color: var(--muted); }
+
+/* Main: the thread */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--sidebar-border); background: var(--canvas); }
+.head .where { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .where .proj { color: var(--muted); }
+.head .where .sep { color: var(--muted); padding: 0 6px; }
+.head .where b { font-weight: 700; }
+.head .tags { display: flex; gap: 6px; align-items: center; flex: none; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 8px; background: var(--chrome); }
+.tag.running { background: var(--update-surface); color: var(--update); }
+.tag.waiting { background: var(--warning-surface); color: var(--warning); }
+.tag.failed { background: var(--error-surface); color: var(--error-fg); }
+.head .acts { display: flex; gap: 6px; flex: none; }
+
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.timeline { max-width: 780px; margin: 0 auto; padding: 18px 20px 12px; }
+.msg { margin: 0 0 16px; }
+.msg .meta { color: var(--muted); margin-top: 3px; }
+.msg.user { display: flex; flex-direction: column; align-items: flex-end; }
+.msg.user .bubble { max-width: 85%; padding: 7px 11px; border-radius: 12px; background: var(--message); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user.out .bubble { background: none; border: 1px dashed var(--border); }
+.msg.user.failed .bubble { border-color: var(--error); }
+.msg.user .meta { text-align: right; }
+.msg.user.failed .meta { color: var(--error-fg); }
+.msg.assistant .body { overflow-wrap: anywhere; }
+.msg.assistant .body p { margin: 0 0 8px; white-space: pre-wrap; }
+.msg.assistant .body ul { margin: 0 0 8px; padding-left: 18px; }
+.msg.assistant .body li { margin: 0 0 2px; white-space: pre-wrap; }
+.msg.assistant .body code { font-family: var(--mono); background: var(--code); padding: 0 3px; border-radius: 4px; } /* avoid-ai-design-ignore: T7 – Departure Mono is a system font on x270, as in its T3 */
+.msg.assistant .body pre { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--code); overflow-x: auto; }
+.msg.assistant .body pre code { padding: 0; background: none; }
+.msg .more { margin-top: 6px; }
+.msg .meta .acts { display: inline-flex; gap: 6px; margin-left: 8px; }
+.note { margin: 0 0 16px; padding: 8px 11px; border-radius: 12px; background: var(--accent-surface); color: var(--accent-surface-fg); }
+.note.warn { background: var(--warning-surface); color: var(--warning); }
+.lead { color: var(--muted); margin: 0 0 16px; }
+
+.composer-wrap { padding: 0 20px 14px; }
+.composer { max-width: 780px; margin: 0 auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.composer:focus-within { border-color: var(--focus); }
+.composer textarea { display: block; width: 100%; min-height: 40px; max-height: 160px; resize: none; border: 0; outline: none; background: none; padding: 10px 12px 4px; line-height: 1.66; }
+.composer textarea::placeholder { color: var(--muted); }
+.composer textarea:disabled { cursor: not-allowed; }
+.composer .foot { display: flex; align-items: center; gap: 8px; padding: 4px 6px 6px 12px; }
+.composer .hint { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer .hint.err { color: var(--error-fg); }
+.send { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); }
+.send:disabled { background: var(--control); color: var(--muted); cursor: default; }
+.projects { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.foot-line { max-width: 780px; margin: 6px auto 0; color: var(--muted); text-align: center; }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .app.open .side { display: none; }
+  .app:not(.open) .main { display: none; }
+  .back { display: grid !important; }
+}
+.back { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="side-top">
+      <label class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="q" placeholder="Hľadať" autocomplete="off" spellcheck="false"></label>
+      <button class="icon-btn" id="new" title="Nové vlákno (Ctrl+N)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a1 1 0 0 1 3 3l-9 9a2 2 0 0 1-.9.5l-2.9.8a.5.5 0 0 1-.6-.6l.8-2.9a2 2 0 0 1 .5-.9z"/></svg></button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list" role="listbox" aria-label="Vlákna"></div>
+    <div class="nodes" id="nodes" hidden></div>
+    <div class="radio" id="radio"></div>
+  </aside>
+  <main class="main">
+    <header class="head" id="head"></header>
+    <div class="scroll" id="scroll"><div class="timeline" id="timeline"></div></div>
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <textarea id="text" rows="1" placeholder="Napíš správu…"></textarea>
+        <div class="foot"><span class="hint" id="hint"></span><button class="send" id="send" type="submit" title="Poslať (Enter)"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+      </form>
+    </div>
+  </main>
+</div>
+<script type="module" src="ui.js"></script>
+</body>
+</html>
