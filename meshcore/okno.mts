@@ -61,8 +61,7 @@ const state = (r: Relacia) => {
     projects: NEW_PROJECTS,
     models: MODELS.map((m) => ({ alias: m.alias, label: m.label, provider: providerOf(m.provider), key: modelKey(m) })),
     defaultModel: DEFAULT_MODEL,
-    lastNew: r.lastNew,
-    newError: r.newError,
+    newRequest: r.newRequest,
     nodes: { packets: r.nodes.packets, list: r.nodes.list(), lastAdvert: r.lastAdvert || undefined, advertEvery: ADVERT_EVERY },
   };
 };
@@ -84,7 +83,7 @@ type Action =
   | { kind: "s" | "v" | "stop"; thread: string }
   | { kind: "new"; project: string; text: string; model?: string; from?: string }
   | { kind: "retry" | "drop"; id: number }
-  | { kind: "nowait" }
+  | { kind: "nowait" | "seen"; req: string }
   | { kind: "advert" | "sync" };
 
 const act = async (r: Relacia, a: Action) => {
@@ -95,7 +94,8 @@ const act = async (r: Relacia, a: Action) => {
     case "new": return r.newThread(a.project, a.text, a.model, a.from);
     case "retry": return r.retry(a.id);
     case "drop": return r.drop(a.id);
-    case "nowait": return r.dropNew();
+    case "nowait": return r.dropNew(a.req);
+    case "seen": return r.seenNew(a.req);
     case "advert": return r.advert();
     case "sync": return r.syncNow();
   }
@@ -146,7 +146,13 @@ export const okno = async (serverOnly: boolean) => {
         try { a = JSON.parse(body) as Action; } catch { json(res, { error: "zlá požiadavka" }, 400); return; }
         const failed = (e: unknown) => { r.status = `chyba: ${e instanceof Error ? e.message : String(e)}`; changed(); return r.status; };
         // A new thread has no place in the window yet, so the page waits for it to keep the text when it did not go.
-        if (a.kind === "new") { void r.newThread(a.project, a.text, a.model, a.from).catch(failed).then((error) => json(res, { ok: !error, error })); return; }
+        // `req`: the session took it as a request (state.newRequest tells how it goes); without one it refused it outright.
+        if (a.kind === "new") {
+          const before = r.newRequest?.req;
+          void r.newThread(a.project, a.text, a.model, a.from).catch(failed)
+            .then((error) => json(res, { ok: !error, error, req: r.newRequest && r.newRequest.req !== before ? r.newRequest.req : undefined }));
+          return;
+        }
         // The rest is answered at once: the radio takes seconds, and the page follows it through the changes.
         json(res, { ok: true });
         act(r, a).catch(failed);

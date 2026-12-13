@@ -300,8 +300,9 @@ test("a reply that comes before the radio confirms its command does not leave th
      sent.push(r["pendingNew"].find((p) => p.text === "nové čaká")?.dropped ? "let go" : "still waits");
      // a new thread the gateway could not start: its message waits no more and the window is told why
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus", req: "x1" }, { project: "", text: "nepôjde", machine: "dell", req: "x2" });
+     r.newRequest = { req: "x2", text: "nepôjde", project: "", machine: "dell", state: "doručené" };
      r["onReply"]({ kind: "reply", raw: "new%x2: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
-     sent.push(r["pendingNew"].filter((p) => !p.dropped).map((p) => p.text).join() === "staršie, ešte bez odpovede" && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
+     sent.push(r["pendingNew"].filter((p) => !p.dropped).map((p) => p.text).join() === "staršie, ešte bez odpovede" && r.newRequest.state === "odmietnuté" && /dell/.test(r.newRequest.error ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
@@ -340,6 +341,8 @@ test("each answer finds its own new thread by the number the gateway echoes", as
   const [one] = replies()("abc123%5 ✓: hotovo ■");
   const [run] = replies()("▶ abc123@dell%2a beží\n");
   assert.deepEqual([one?.short, one?.req, one?.body, run?.machine, run?.req], ["abc123", "5", "hotovo", "dell", "2a"]);
+  const [late] = replies()("abc123%5 ▶: beží už 30 min; odpoveď si neskôr vypýtaj cez Posledná odpoveď (s abc123) ■");
+  assert.deepEqual([late?.status, late?.body.slice(0, 14)], ["running", "beží už 30 min"]);
   const home = mkdtempSync(join(tmpdir(), "mesh-test-"));
   const child = spawn(process.execPath, ["--input-type=module", "-e",
     `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
@@ -365,11 +368,29 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r.mirror.threads["mesh:bbbbbb"].waiting = true;
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "hotovo", status: "completed" });
      const answered = r.mirror.threads["mesh:bbbbbb"].waiting === false;
-     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew, b2Kept, answered }));`],
+     // the window's view: the session's newRequest; a late end of an older request does not touch the current one
+     r.seenNew(r.newRequest?.req ?? "");
+     let release; r["sendRaw"] = () => new Promise((done) => { release = done; });
+     const c = r.newThread("weft", "C", "sol", "bbbbbb");
+     const cReq = r.newRequest.req;
+     r.dropNew(cReq); const cDropped = r.newRequest.state === "zrušené";
+     const cBack = { from: r.newRequest.from, model: r.newRequest.model, project: r.newRequest.project }; // what comes back
+     r.seenNew(cReq);
+     r["sendRaw"] = async () => undefined; await r.newThread("scratch", "D", "haiku");
+     release("rádio nie je pripojené"); await c; // C's send fails late
+     r["onReply"]({ kind: "reply", raw: "new%" + cReq + ": ! neskoro", body: "" }); // and is refused late
+     const dWaits = r.newRequest.text === "D" && r.newRequest.state === "doručené";
+     r["onReply"]({ kind: "reply", short: "dddddd", machine: "asus", req: r.newRequest.req, raw: "", body: "D beží", status: "completed" });
+     const dStarted = r.newRequest.state === "založené" && r.newRequest.thread === "mesh:dddddd";
+     r.dropNew(r.newRequest.req); // Nečakať too late: the thread is there, it stays
+     const dKept = r.newRequest.state === "založené";
+     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew, b2Kept, answered,
+       cDropped, cBack, dWaits, dStarted, dKept }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:bbbbbb", b2Kept: true, answered: true });
+  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:dddddd", b2Kept: true, answered: true,
+    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true });
 });
