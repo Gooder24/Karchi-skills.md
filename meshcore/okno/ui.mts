@@ -134,7 +134,8 @@ const refresh = async () => {
     if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; follow = ""; select(state.lastNew, false); }
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
-      const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === state!.gateway && t.short === selected.slice(5));
+      const [short, on] = selected.slice(5).split("@");
+      const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === (on ?? state!.gateway) && t.short === short);
       if (real) { drafts.set(real.id, drafts.get(selected) ?? ""); selected = real.id; history.replaceState(null, "", `#${encodeURIComponent(real.id)}`); }
       else selected = SYSTEM;
     }
@@ -174,7 +175,7 @@ const projectName = (name: string) => name && name !== "No project" ? name : "be
 // In a new thread: which thread it goes on from, with ✕ to drop it.
 const followNote = () => {
   const t = state?.threads.find((x) => x.id === follow);
-  return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“ (${esc(t.machine)}); jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
+  return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“: nové vlákno pobeží tam, kde ono, na ${esc(t.machine)} v projekte ${esc(projectName(t.project))}, a jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
 };
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
   <span class="r1"><span class="proj">${projectIcon(t.project)}<span class="clip">${esc(projectName(t.project))}</span></span>${pill(t)}</span>
@@ -242,13 +243,14 @@ const drawThread = () => {
   let headHtml: string, body: string;
   const back = `<button class="icon-btn back" id="backBtn" title="Späť na vlákna">${ICON.back}</button>`;
   if (selected === "nove") {
-    headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na asuse cez rádio</span></div>`;
+    const on = state.threads.find((x) => x.id === follow)?.machine ?? state.gateway;
+    headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na ${esc(on)} cez rádio</span></div>`;
     // What was sent stays in sight until the new thread opens with its first reply.
     const sending = /^posielam/.test(state.status ?? "");
     const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď.</div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      <div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>${followNote()}${sent}`;
+      ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
     body = `<p class="lead">Čo napíšeš sem, ide bráne na asuse tak, ako je: <code>ls</code> ukáže posledné vlákna, <code>?</code> pomoc. Sem prídu aj odpovede, ktoré nepatria žiadnemu vláknu.</p>`
@@ -351,6 +353,7 @@ const swapDraft = (id: string) => {
 const select = (id: string, focus = true) => {
   swapDraft(id);
   selected = id;
+  follow = ""; // only the model menu of a thread sets it, after this
   // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place; a group opened only
   // for it closes again when another thread is opened.
   const sel = state?.threads.find((t) => t.id === id);
@@ -392,7 +395,7 @@ const send = () => {
 
 list.addEventListener("click", (e) => {
   const group = (e.target as HTMLElement).closest<HTMLElement>("[data-group]");
-  if (group) { const id = group.dataset.group!; open.has(id) ? open.delete(id) : open.add(id); drawn.list = ""; drawList(); return; }
+  if (group) { const id = group.dataset.group!; open.has(id) ? open.delete(id) : open.add(id); autoOpened.delete(id); drawn.list = ""; drawList(); return; }
   const row = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
   if (row) select(row.dataset.id!);
 });
@@ -432,7 +435,9 @@ const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
   const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
   const head = selected === "nove" ? "" : `<div class="menu-head">Pokračovať v novom vlákne s modelom</div>`;
-  modelMenu.innerHTML = head + (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
+  modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
+    ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
+    : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.label === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;
@@ -441,9 +446,10 @@ modelBtn.addEventListener("click", () => {
 modelMenu.addEventListener("click", (e) => {
   const pick = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
   if (!pick) return;
-  model = pick.dataset.model!;
   modelMenu.hidden = true;
   const from = selected !== "nove" ? state?.threads.find((t) => t.id === selected) : undefined;
+  if (from && pick.dataset.current !== undefined) { modelBtn.focus(); return; } // the model it already runs on
+  model = pick.dataset.model!;
   if (from) {
     // An existing thread keeps its model: the work goes on in a new thread on the picked one. What was typed goes
     // along, and the gateway tells the new agent the old thread's full id (^address, a few bytes on the radio).
@@ -451,9 +457,10 @@ modelMenu.addEventListener("click", (e) => {
     text.value = "";
     drafts.delete(from.id);
     project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
-    follow = from.id;
     select("nove");
+    follow = from.id;
     if (typed.trim()) text.value = typed;
+    drawn.thread = ""; drawThread();
   }
   drawComposer();
   text.focus();

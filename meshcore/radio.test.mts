@@ -272,13 +272,18 @@ test("a reply that comes before the radio confirms its command does not leave th
      r["sendRaw"] = async (c) => { sent.push(c); return undefined; };
      await r.newThread("weft", "~/weft padá", "haiku"); await r.newThread("scratch", "ahoj", "opus"); await r.newThread("", "~sol ahoj");
      await r.newThread("scratch", "pokračuj", "sol", "0e1543@dell");
+     // a thread that goes on from one on dell runs on dell: its first reply makes a stub there
+     r["pendingNew"].splice(0); r["pendingNew"].push({ project: "Weft", text: "pokračuj" });
+     r["onReply"]({ kind: "reply", short: "def456", machine: "dell", raw: "", body: "beží na delli", status: "completed" });
+     const stub = r.mirror.threads["mesh:def456@dell"];
+     sent.push(stub && stub.machine === "dell" && r.lastNew === "mesh:def456@dell" ? "stub on dell" : "no stub");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new scratch ~sol ^0e1543@dell pokračuj"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new scratch ~sol ^0e1543@dell pokračuj", "stub on dell"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
