@@ -193,7 +193,7 @@ export const app = async () => {
       out.push(`${l}${ESC}${listW + 1}G${dim("│")}${ESC}K${right[i] ?? ""}`);
     }
     const keys = !single
-      ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] text · /s · /v · /ohlas · /sync · /q"
+      ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] [~model] text · /s · /v · /ohlas · /sync · /q"
       : view === "list"
         ? "↑↓ vlákno · Enter otvorí · Tab filter · /q koniec"
         : "Esc späť · Enter pošle · /s · /v · PgUp/PgDn";

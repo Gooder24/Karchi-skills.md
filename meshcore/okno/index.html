@@ -14,6 +14,7 @@
   --border: #b9c7bf; --focus: #46656e; --accent: #46656e; --accent-fg: #ffffff; --secondary: #dfe7e1;
   --error: #a7332c; --error-fg: #8f2a24; --error-surface: #fbe8e5; --warning: #805b20; --warning-surface: #f8eedb;
   --update: #28686b; --update-surface: #e0f1ef; --accent-surface: #dce9e8; --accent-surface-fg: #304f58;
+  --success: #2f7a4b; --input: #7a4fb5; --claude: #c4643f; --gemini: #3d6fd0;
   --message: #dfeae5; --code: #edf2ee; --sidebar: #e9efeb; --row-hover: #dfe7e1; --row-selected: #d3dfd7;
   --sidebar-border: #c3cec7; --control: #dfe7e1; --control-hover: #d3dfd7; --scrollbar: #a4b6aa;
   --font: "Karchi Pixel Legible", "Departure Mono Pixel", "Departure Mono", monospace;
@@ -55,13 +56,28 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
 .row .r1 .proj, .row .r3 .mach { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row .r1 time { flex: none; }
 .row .r2 { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row.settled .r2 { font-weight: 400; color: var(--muted); }
 .row .r3 svg.i { width: 12px; height: 12px; }
-.st { flex: none; }
-.st.running { color: var(--update); }
-.st.waiting { color: var(--warning); }
-.st.failed { color: var(--error); }
-.st.reply { color: var(--accent); }
+/* the state at a row's right, as T3's pills: an icon and a word */
+.pill { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.pill svg.i { width: 12px; height: 12px; }
+.pill.done { color: var(--success); }
+.pill.input { color: var(--input); }
+.pill.running { color: var(--update); }
+.pill.failed { color: var(--error); }
+.pill.reply { color: var(--accent); }
+.row .age { display: none; }
+.row .mono { display: inline-grid; place-items: center; min-width: 14px; height: 14px; padding: 0 2px; border-radius: 4px; background: var(--control); color: var(--text); font-size: 9px; line-height: 1; }
+.row .model { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.prov { display: inline-grid; place-items: center; }
+.prov svg.i { width: 12px; height: 12px; }
+.prov.claude { color: var(--claude); }
+.prov.codex { color: var(--text); }
+.prov.gemini { color: var(--gemini); }
+/* T3's groups under the list: Working, Snoozed, Settled */
+.group { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; margin: 2px 0; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); text-align: left; }
+.group:hover { background: var(--row-hover); color: var(--text); }
+.group span:first-child { flex: 1; }
+.group[aria-expanded="true"] svg.i { transform: rotate(90deg); }
 .empty { padding: 16px 10px; color: var(--muted); }
 
 .radio { border-top: 1px solid var(--sidebar-border); padding: 8px 10px 10px; }
@@ -131,6 +147,15 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
 .composer .foot { display: flex; align-items: center; gap: 8px; padding: 4px 6px 6px 12px; }
 .composer .hint { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer .hint.err { color: var(--error-fg); }
+.composer { position: relative; }
+.model-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.model-btn:not(:disabled):hover { background: var(--control-hover); color: var(--text); }
+.model-btn:disabled { cursor: default; }
+.model-btn svg.i { width: 12px; height: 12px; }
+.model-menu { position: absolute; right: 40px; bottom: 40px; z-index: 5; min-width: 200px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.model-menu button { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.model-menu button:hover, .model-menu button:focus-visible { background: var(--row-hover); outline: none; }
+.model-menu button[aria-checked="true"] { background: var(--row-selected); }
 .send { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); }
 .send:disabled { background: var(--control); color: var(--muted); cursor: default; }
 .projects { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
@@ -163,7 +188,8 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
     <div class="composer-wrap">
       <form class="composer" id="composer">
         <textarea id="text" rows="1" placeholder="Napíš správu…"></textarea>
-        <div class="foot"><span class="hint" id="hint"></span><button class="send" id="send" type="submit" title="Poslať (Enter)"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+        <div class="model-menu" id="modelMenu" role="menu" aria-label="Model" hidden></div>
+        <div class="foot"><span class="hint" id="hint"></span><button type="button" class="model-btn" id="modelBtn" aria-haspopup="menu" hidden></button><button class="send" id="send" type="submit" title="Poslať (Enter)"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
       </form>
     </div>
   </main>

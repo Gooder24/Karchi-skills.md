@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { parseNew, startFlags } from "./modely.mts";
 import { MAX_TEXT, PUSH, Radio, chunks, relayHops, type Message } from "./radio.mts";
 import { GATEWAY_MACHINE, MACHINES, findThread, shortId as short6, t3bin } from "./zrkadlo.mts";
 
@@ -147,7 +148,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] [~model] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -181,11 +182,12 @@ const handle = async (from: string, text: string) => {
   }
 
   if (lw === "new") {
-    const alias = restWords[0] && config.projects[restWords[0]] ? restWords[0] : config.defaultProject;
-    const body = alias === restWords[0] ? rest.slice(alias.length).trim() : rest;
-    if (!body) return reply(from, "new [proj] <text>");
+    const n = parseNew(rest, config.projects, config.defaultProject);
+    if (n.error !== undefined) return reply(from, n.error);
+    if (!n.body) return reply(from, "new [proj] [~model] <text>");
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
-    const r = await run(["thread", "start", projectPath(alias), "-", "--title", body.slice(0, 60), "--json"], body + PROMPT_SUFFIX);
+    const r = await run(["thread", "start", projectPath(n.project), "-", "--title", n.body.slice(0, 60), ...(n.model ? startFlags(n.model) : []), "--json"],
+      n.body + PROMPT_SUFFIX);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
     if (!started.threadId || !started.runId) return reply(from, t3Error(r, GATEWAY_MACHINE));

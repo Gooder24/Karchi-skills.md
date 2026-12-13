@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
+import { MODELS, providerOf, type Model } from "./modely.mts";
 import { PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
 import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
@@ -142,7 +143,7 @@ export class Relacia {
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
   private directory = loadDirectory();
-  private pendingNew: { project: string; text: string }[] = [];
+  private pendingNew: { project: string; text: string; model?: Model }[] = [];
   private assemble = replies();
   private syncing = false;
   private readingRoute = false;
@@ -281,13 +282,17 @@ export class Relacia {
   }
 
   // Undefined once asus has the command, else why not (the window then keeps the text to send again).
-  async newThread(project: string, text: string) {
-    const body = text.trim();
+  // `model`: an alias of MODELS; `~alias` at the start of the text works too, as typed in `mesh app`.
+  async newThread(project: string, text: string, model?: string) {
+    const typed = text.trim().match(/^~(\S+)\s*/);
+    const chosen = MODELS.find((m) => m.alias === (model ?? typed?.[1])?.toLowerCase());
+    if ((model ?? typed) && !chosen) return `neznámy model; ${MODELS.map((m) => `~${m.alias}`).join(" ")}`;
+    const body = (typed ? text.trim().slice(typed[0].length) : text).trim();
     if (!body) return "prázdna správa";
     const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
-    const pending = { project: name === "bez projektu" ? "" : name, text: body };
+    const pending = { project: name === "bez projektu" ? "" : name, text: body, model: chosen };
     this.pendingNew.push(pending);
-    const err = await this.sendRaw(project ? `new ${project} ${body}` : `new ${body}`);
+    const err = await this.sendRaw(["new", project, chosen && `~${chosen.alias}`, body].filter(Boolean).join(" "));
     if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
     return err;
   }
@@ -423,7 +428,8 @@ export class Relacia {
     const n = this.pendingNew.shift();
     if (!n) return undefined;
     const id = `mesh:${short}`;
-    this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running" });
+    const model = n.model ? { model: n.model.label, provider: providerOf(n.model.provider) } : {};
+    this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running", ...model });
     this.lastNew = id;
     return this.mirror.threads[id];
   }
