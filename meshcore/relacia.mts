@@ -199,9 +199,9 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
-    this.restLost.delete(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
-    if (sent) this.waiting.set(threadId, Date.now());
+    // Only an `s` that reached asus starts the reply over; until then the missing part still needs one.
+    if (sent) { this.waiting.set(threadId, Date.now()); if (what === "s") this.restLost.delete(threadId); }
     this.changed();
     return sent;
   }
