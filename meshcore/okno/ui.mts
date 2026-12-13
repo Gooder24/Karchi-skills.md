@@ -457,9 +457,13 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });
   else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
   else if (button.dataset.nowait !== undefined) {
-    // the session lets go of it too, so a late reply or the next new thread is not mixed up with it; the text comes back
-    void act({ kind: "nowait" });
-    newSent = false; giveBack(newText); newText = ""; drawn.thread = ""; drawThread(); text.focus();
+    // Asked once more first: the thread may have come meanwhile (then it opens and nothing comes back to send twice).
+    // Else the session stops waiting too (a late answer still gets its row) and the text comes back.
+    void refresh().then(() => {
+      if (!newSent) return;
+      void act({ kind: "nowait" });
+      newSent = false; giveBack(newText); newText = ""; drawn.thread = ""; drawThread(); text.focus();
+    });
   }
   else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
