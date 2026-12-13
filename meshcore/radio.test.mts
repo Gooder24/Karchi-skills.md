@@ -204,6 +204,9 @@ test("the window shows a long reply as one message, and the same reply fetched a
   assert.deepEqual(joined([radio("začiatok" + LOST_END), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
   assert.deepEqual(joined([radio("prvá časť [+3, v abc123]"), radio("celá odpoveď")]).map((m) => m.text), ["celá odpoveď"]);
   assert.deepEqual(joined([radio("hotová odpoveď"), radio("ďalšia odpoveď")]).length, 2);
+  // a message typed while the rest was still coming stays after the whole reply
+  const typed = joined([radio("začiatok\n [+1, v abc123]"), { role: "user", text: "otázka" }, radio("koniec", true)]);
+  assert.deepEqual(typed.map((m) => m.text), ["začiatok\nkoniec", "otázka"]);
 });
 
 test("a reply that comes before the radio confirms its command does not leave the thread waiting", async () => {
@@ -219,11 +222,17 @@ test("a reply that comes before the radio confirms its command does not leave th
      await new Promise((done) => setTimeout(done, 5));
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "completed" });
      await asking;
-     console.log(JSON.stringify({ waiting: r.waiting.has(id) }));`],
+     const early = r.waiting.has(id);
+     r.restLost.clear(); r["lost"](id, true);
+     const reopened = new Relacia(() => {}).restLost.has(id); // a window opened again still knows the part is missing
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "zvyšok predošlej", status: "completed", cont: true });
+     r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "ešte zvyšok", status: "completed", cont: true }); return undefined; };
+     await r.write(id, "nová otázka"); // the rest of the reply before comes while it is sent
+     console.log(JSON.stringify({ waiting: early, reopened, newWaits: r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true });
 });
