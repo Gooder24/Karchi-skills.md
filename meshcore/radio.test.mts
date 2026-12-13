@@ -408,3 +408,16 @@ test("each answer finds its own new thread by the number the gateway echoes", as
   assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
     cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true, gFailed: true });
 });
+
+test("a snoozed thread wakes for a question or failure that came after it was snoozed, as in T3", async () => {
+  const { asleep } = await import("./relacia.mts");
+  const base = { id: "x", project: "", title: "", status: "completed", waiting: false, settled: false, updatedAt: "", messages: [],
+    snoozedUntil: "2026-12-14T12:00:00Z", snoozedAt: "2026-12-14T08:00:00Z" };
+  const now = Date.parse("2026-12-14T10:00:00Z");
+  assert.equal(asleep(base, now), true);
+  assert.equal(asleep({ ...base, waiting: true, questionAt: "2026-12-14T07:00:00Z" }, now), true); // asked before: later
+  assert.equal(asleep({ ...base, waiting: true, questionAt: "2026-12-14T09:00:00Z" }, now), false); // a new question
+  assert.equal(asleep({ ...base, status: "failed", failedAt: "2026-12-14T07:30:00Z" }, now), true);
+  assert.equal(asleep({ ...base, status: "failed", failedAt: "2026-12-14T09:30:00Z" }, now), false);
+  assert.equal(asleep(base, Date.parse("2026-12-14T13:00:00Z")), false); // its time is up
+});

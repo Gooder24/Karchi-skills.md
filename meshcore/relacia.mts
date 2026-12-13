@@ -100,6 +100,12 @@ export const joined = (messages: Msg[]) => {
   return out;
 };
 
+// T3's snooze: a thread stays snoozed until its time, unless a question or a failure came after it was snoozed (one
+// already there when he snoozed it means „ask me later“).
+export const asleep = (t: Thread, now = Date.now()) => !!t.snoozedUntil && Date.parse(t.snoozedUntil) > now && !(
+  (t.waiting && (!t.snoozedAt || !t.questionAt || t.questionAt > t.snoozedAt))
+  || (t.status === "failed" && (!t.snoozedAt || !!t.failedAt && t.failedAt > t.snoozedAt)));
+
 export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
   state: "posiela sa" | "doručené" | "založené" | "nedoručené" | "odmietnuté" | "zrušené"; error?: string; thread?: string;
@@ -288,12 +294,15 @@ export class Relacia {
   // minute was lost.
   private dropStale() {
     let expired = false;
-    for (const p of this.pendingNew.filter((x) => x.at && Date.now() - x.at > 35 * 60_000)) {
+    for (const p of this.pendingNew.filter((x) => x.at && Date.now() - x.at > 35 * 60_000 && !x.dropped)) {
+      // Unknown how it went: the window stops waiting and gets the text back with a warning, and a late answer
+      // still files its row (kept as dropped for a day).
       expired = true;
-      this.pendingNew.splice(this.pendingNew.indexOf(p), 1);
-      const nr = this.newRequest; // the window stops waiting too, and gets the text back
-      if (nr && nr.req === p.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: "odpoveď neprišla ani za 35 minút" });
+      p.dropped = true;
+      const nr = this.newRequest;
+      if (nr && nr.req === p.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: "odpoveď neprišla ani za 35 minút", maybe: true });
     }
+    this.pendingNew = this.pendingNew.filter((x) => !x.at || Date.now() - x.at < 86_400_000);
     const before = this.asked.size;
     for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
@@ -451,7 +460,9 @@ export class Relacia {
       // `again`: the reply an `s` asked for, which the window shows in place of its incomplete copy.
       const kind = r.cont ? { cont: true as const } : asked === "s" ? { again: true as const } : {};
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...kind },
-        { status: r.status ?? th.status, ...(r.status && !r.cont ? { waiting: r.status === "waiting-input" } : {}) });
+        { status: r.status ?? th.status, ...(r.status && !r.cont ? { waiting: r.status === "waiting-input" } : {}),
+          ...(r.status === "waiting-input" && !th.waiting ? { questionAt: new Date().toISOString() } : {}),
+          ...(r.status === "failed" ? { failedAt: new Date().toISOString() } : {}) });
       // The rest of a reply answers only a `v`, not a message sent after that reply began.
       if (r.cont) { if (asked === "v") this.asked.delete(th.id); }
       else if (asked === "s") this.asked.delete(th.id);

@@ -40,6 +40,9 @@ export type Thread = {
   waiting: boolean;
   settled: boolean;
   snoozedUntil?: string; // T3 shows it under Snoozed until then
+  snoozedAt?: string; // when; a question or failure after it wakes the thread (T3's rule), an older one does not
+  questionAt?: string; // when the open question came
+  failedAt?: string; // when the last run failed
   model?: string; // as T3's composer names it: „Opus 5.5 High“
   modelKey?: string; // instance/model/effort, to tell e.g. two accounts' Sol apart (modely.mts keyOf)
   provider?: string; // claude, codex, gemini, opencode or other: the icon beside it
@@ -50,9 +53,9 @@ type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
 // tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
 export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
-// 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
+// 5: with snoozedAt, questionAt and failedAt (when a snoozed thread wakes); 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
 // delegated threads and without some others)
-const COPY = 4;
+const COPY = 5;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 // v: the kind of copy the machine made (COPY when it read its database); missing from a machine still on older code.
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean; v?: number };
@@ -119,12 +122,15 @@ const described = (json: string | null) => {
 // version while it runs).
 const fromDatabase = async (from: string, keepFrom: string) => {
   const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number;
-    selection: string | null; snoozedUntil: string | null }>(`
+    selection: string | null; snoozedUntil: string | null; snoozedAt: string | null; questionAt: string | null; failedAt: string | null }>(`
     select t.thread_id id, coalesce(p.title, '') project, t.title, t.updated_at updatedAt,
       (select r.status from orchestration_v2_projection_runs r where r.thread_id = t.thread_id order by r.ordinal desc limit 1) status,
       exists(select 1 from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) waiting,
       json_extract(t.payload_json, '$.settledOverride') is 'settled' settled,
-      json_extract(t.payload_json, '$.modelSelection') selection, json_extract(t.payload_json, '$.snoozedUntil') snoozedUntil
+      json_extract(t.payload_json, '$.modelSelection') selection, json_extract(t.payload_json, '$.snoozedUntil') snoozedUntil,
+      json_extract(t.payload_json, '$.snoozedAt') snoozedAt,
+      (select max(x.created_at) from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) questionAt,
+      (select case when r.status = 'failed' then r.completed_at end from orchestration_v2_projection_runs r where r.thread_id = t.thread_id order by r.ordinal desc limit 1) failedAt
     from orchestration_v2_projection_threads t left join projection_projects p on p.project_id = t.project_id
     where ${VISIBLE} and t.updated_at > ${q(keepFrom)}`);
   const changed = rows.filter((r) => r.updatedAt > from);
@@ -139,6 +145,7 @@ const fromDatabase = async (from: string, keepFrom: string) => {
   const threads = changed.map((r): Thread => ({
     id: r.id, project: r.project, title: r.title, status: r.status ?? "idle", waiting: !!r.waiting, settled: !!r.settled, updatedAt: r.updatedAt,
     ...described(r.selection), ...(r.snoozedUntil ? { snoozedUntil: r.snoozedUntil } : {}),
+    ...(r.snoozedAt ? { snoozedAt: r.snoozedAt } : {}), ...(r.questionAt ? { questionAt: r.questionAt } : {}), ...(r.failedAt ? { failedAt: r.failedAt } : {}),
     messages: messages.filter((m) => m.thread === r.id).map((m) => ({ role: m.role, text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text })),
   }));
   return { ids: rows.map((r) => r.id), threads };
@@ -220,6 +227,8 @@ export const addMessage = (threadId: string, msg: Msg, stub?: Partial<Thread>) =
   t.updatedAt = new Date().toISOString();
   if (stub?.status) t.status = stub.status;
   if (stub && "waiting" in stub) t.waiting = !!stub.waiting; // a reply says whether it still asks him something
+  if (stub?.questionAt) t.questionAt = stub.questionAt;
+  if (stub?.failedAt) t.failedAt = stub.failedAt;
   saveMirror(m);
   return m;
 };

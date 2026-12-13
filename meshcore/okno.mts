@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf } from "./modely.mts";
-import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, joined, said } from "./relacia.mts";
+import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, asleep, joined, said } from "./relacia.mts";
 import { GATEWAY_MACHINE, address, machineOf, shortId, type Msg, type Thread } from "./zrkadlo.mts";
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), "okno");
@@ -29,7 +29,7 @@ const summary = (r: Relacia, t: Thread) => ({
   statusText: t.waiting || t.status === "waiting-input" ? "čaká na teba" : said(t.status === "waiting" ? "running" : t.status),
   updatedAt: t.updatedAt,
   settled: t.settled,
-  snoozed: !!t.snoozedUntil && Date.parse(t.snoozedUntil) > Date.now(),
+  snoozed: asleep(t),
   model: t.model,
   modelKey: t.modelKey,
   provider: t.provider,
@@ -148,12 +148,11 @@ export const okno = async (serverOnly: boolean) => {
         // A new thread has no place in the window yet, so the page waits for it to keep the text when it did not go.
         // `req`: the session took it as a request (state.newRequest tells how it goes); without one it refused it outright.
         if (a.kind === "new") {
-          // One new thread at a time from the window: it follows only one, and each answer names its own request.
-          const on = r.newRequest?.state;
-          if (on === "posiela sa" || on === "doručené") { json(res, { ok: false, error: "čaká sa na predošlé nové vlákno" }); return; }
-          const before = r.newRequest;
+          // One new thread at a time from the window, until it has read how the previous one ended (it acks with
+          // `seen`): no result is overwritten, and each answer names its own request.
+          if (r.newRequest) { json(res, { ok: false, error: "čaká sa na predošlé nové vlákno" }); return; }
           const going = r.newThread(a.project, a.text, a.model, a.from);
-          const req = r.newRequest !== before ? r.newRequest?.req : undefined; // set before newThread's first await
+          const req = (r.newRequest as { req: string } | undefined)?.req; // set before newThread's first await
           void going.catch(failed).then((error) => json(res, { ok: !error, error, req }));
           return;
         }
