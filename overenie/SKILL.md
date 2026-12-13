@@ -177,6 +177,22 @@ list of findings of its own: each check the verdict did not pass is a Nehotové 
 `(nedá sa overiť)`, a finding you fixed without another verifier round is a bullet „opravené, neoverené“, and
 only what a verdict passed goes into Hotové. A Broken or Unverified side note you do not fix stays out of the reply. The `Overenie:` line with the path of `verdikt.md` ends it.
 
+### Show it in pictures
+
+Karchi, 2026-12-13, after the T3 cez mesh window was finished and verified: „provenimi to a zobraz ako to vyzerá a
+používa sa to v obrázkoch vždy to tak rob“. A reply after a change he will see or use shows it to him in the reply
+itself, as Markdown images with absolute paths (`![Napíšeš správu a Enter ju pošle](/abs/…/03-pisanie.png)`), which T3
+renders inline. A path, a verdict or a description is not enough.
+
+- Show how it is used, not one still: one screenshot per step he takes, in his order (open it, type, send, what
+  comes back, the hard case: an error, a long result, what cannot be done and why). Name the files `01-…png`, `02-…`.
+- Take them from the finished code, on the real thing where he will use it (his window size, the live service or
+  radio), after the last fix: a picture from before a fix proves nothing. Look at each one before he does.
+- Put each image in the Hotové bullet it proves, with one line saying what it shows. Something only he can see
+  stays a **Ty:** bullet.
+- Made-up data where the real data is private to someone else; his own chats and threads are fine, he is the only reader.
+- The Stop hook sends a turn back once when it edited what he sees, looked with `pozri`, and the reply still has no image.
+
 ## 5. Every miss becomes a check
 
 When Karchi finds something broken that the verification passed, first add a check that fails on it,

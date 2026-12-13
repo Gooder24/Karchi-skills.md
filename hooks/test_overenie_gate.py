@@ -357,13 +357,14 @@ class StartGate(GateTest):
 
 class EndGate(GateTest):
     """Stop: a turn that edited what Karchi sees runs pozri after the last such edit and Reads its screenshot."""
-    OK = "Tlačidlo je modré.\n\nOverenie: neoverené – otvor stránku a uvidíš modré tlačidlo"
+    OK = ("Tlačidlo je modré.\n\n- ![modré tlačidlo](/r/overenie/pozri/20261207-1-x/shot.png)\n\n"
+          "Overenie: neoverené – otvor stránku a uvidíš modré tlačidlo")
 
-    def turn(self, *tools_after, edited="/r/web/app.tsx", stop_hook_active=False):
+    def turn(self, *tools_after, edited="/r/web/app.tsx", stop_hook_active=False, reply=None):
         lines = [user("sprav to"), tool("Edit", file_path=edited), tool_result()]
         for t in tools_after:
             lines += [t, tool_result()]
-        lines.append(say(self.OK))
+        lines.append(say(reply or self.OK))
         path = self.transcript(*lines)
         return gate.decide({"transcript_path": path, "cwd": self.dir, "stop_hook_active": stop_hook_active})
 
@@ -373,6 +374,12 @@ class EndGate(GateTest):
     def test_pozri_and_read_of_its_shot_passes(self):
         self.assertIsNone(self.turn(tool("Bash", command="pozri web https://dvoriste.xyz/"),
                                     tool("Read", file_path="/r/overenie/pozri/20261207-1-x/shot.png")))
+
+    def test_a_reply_without_a_picture_is_sent_back(self):
+        looked = (tool("Bash", command="pozri x270"), tool("Read", file_path="/r/overenie/pozri/a/shot.png"))
+        self.assertBlocked(self.turn(*looked, reply="Hotovo.\n\nOverenie: neoverené – otvor okno"), "no screenshot")
+        self.assertBlocked(self.turn(*looked, reply="Pozri shot.png\n\nOverenie: neoverené – otvor okno"), "no screenshot")
+        self.assertIsNone(self.turn(*looked, reply="- Okno: ![okno](/home/k/ukazka/01-okno.png)\n\nOverenie: neoverené – x"))
 
     def test_pozri_without_reading_the_shot_is_sent_back(self):
         self.assertBlocked(self.turn(tool("Bash", command="pozri web https://dvoriste.xyz/")))

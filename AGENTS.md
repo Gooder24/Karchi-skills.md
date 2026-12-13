@@ -100,7 +100,7 @@ Karchi sa nesmie spoliehať na „hotové“ od agenta, ktorý zmenu robil. Kaž
 Odpoveď po ťahu, ktorý robil prácu, končí prehľadom celej úlohy vlákna (každý bod, ktorý Karchi vo vlákne chcel, nielen tento ťah), aby z nej bez čítania histórie videl, čo je spravené a čo nie. Poradie:
 
 1. Jedna veta: kde je celá úloha.
-2. **Hotové:** odrážky, každá s dôkazom (číslo, commit, verdikt). Neoverené sem nepatrí.
+2. **Hotové:** odrážky, každá s dôkazom (číslo, commit, verdikt); pri zmene, ktorú Karchi vidí alebo používa, aj obrázky krok po kroku priamo v odpovedi (skill overenie, „Show it in pictures“; Karchi, 2026-12-13). Neoverené sem nepatrí.
 3. **Nehotové:** odrážky vlastnými slovami, nie tabuľka (Karchi, 2026-12-08: „tú tabuľku nečítam, nech mi jeho slovami napíše, čo treba robiť a nie je urobené“). Každá odrážka je jedna vec, napísaná tak, ako ju uvidí Karchi (nie názov funkcie či súboru): čo chýba, na čom to stojí (jedna konkrétna prekážka: čaká na tvoje heslo; e540 je vypnutý; na mobile to nikto neskúsil) a čo presne bude ďalej, s údajmi, ktoré na to treba (adresa, názov tokenu, znenie otázky), nie odkaz na skoršiu správu. Keď je na ťahu Karchi, odrážka začína **Ty:** a povie mu, čo spraví a kde (príkaz, adresa, tlačidlo; hodnoty na prepísanie v code blocku; vkus v skille `taste`); keď len čaká na jeho áno, povie to slovami „čakám na tvoje áno“. Patrí sem len to, čo ešte niekto spraví: aj neoverené a každá kontrola, ktorú overovateľ neuznal, so slovom `(neprešlo)` alebo `(nedá sa overiť)`, jedna odrážka na kontrolu. Nález opravený bez ďalšieho kola overenia je odrážka „opravené, neoverené“, nie bod v Hotové. Keď nič nechýba, napíš „Nič nechýba“.
 4. Riadok `Overenie:` ako posledný.
 
