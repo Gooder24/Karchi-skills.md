@@ -182,14 +182,17 @@ test("without a radio a new thread says why it did not go, and a long reply whos
      await r.ask(lost, "s");
      r["asked"].get(lost).at -= 61_000; r["dropStale"](); // and its reply is lost
      const replayLost = r.restLost.has(lost) && !r.waiting.has(lost);
+     const { LOST_END } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "začiatok odznova" + LOST_END, status: "completed" });
+     const cutStillLost = r.restLost.has(lost); // the replay's end got lost too
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "celá odpoveď odznova", status: "completed" });
      const whole = !r.restLost.has(lost);
      const stub = Object.values(r.mirror.threads).find((t) => t.messages.some((m) => m.text.startsWith("prvá časť")));
-     console.log(JSON.stringify({ newError, nothingWaits, stub: !!stub, fetching: r.fetching.size, restLost, replayLost, whole }));`],
+     console.log(JSON.stringify({ newError, nothingWaits, stub: !!stub, fetching: r.fetching.size, restLost, replayLost, cutStillLost, whole }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0, restLost: true, replayLost: true, whole: true });
+  assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0, restLost: true, replayLost: true, cutStillLost: true, whole: true });
 });
