@@ -288,7 +288,18 @@ const select = (id: string, focus = true) => {
 const send = () => {
   const value = text.value.trim();
   if (!value || text.disabled) return;
-  if (selected === "nove") { newSent = true; void act({ kind: "new", project, text: value }); }
+  if (selected === "nove") {
+    newSent = true;
+    // Not sent: the text comes back to the box, the hint says why, Enter tries again.
+    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value }) })
+      .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
+      .then((res) => {
+        if (res.ok) return;
+        newSent = false;
+        if (selected === "nove" && !text.value.trim()) { text.value = value; drawComposer(); }
+        else if (!drafts.get("nove")) drafts.set("nove", value);
+      });
+  }
   else void act({ kind: "write", thread: selected, text: value });
   text.value = "";
   drafts.delete(selected);
