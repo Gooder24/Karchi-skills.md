@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
-import { chunks, lockRadio, relayHops } from "./radio.mts";
+import { chunks, lockRadio, radioCopies, relayHops } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
 
@@ -454,10 +454,9 @@ test("a long command comes in counted parts, and a message without a mark is alw
   // a copy of the first part in the middle of a command does not reset what came
   assert.deepEqual([b("x", parts[0]!, 60_000, 60), b("x", parts[1]!, 61_000, 61), b("x", parts[0]!, 61_500, 60), b("x", parts[2]!, 62_000, 62)], [{}, {}, {}, { run: long }]);
   // the copy check both sides use
-  const { radioCopies } = await import("./radio.mts");
   const copy = radioCopies();
-  assert.deepEqual([copy("g", 7, "abc123 ✓: ok ■", 0), copy("g", 7, "abc123 ✓: ok ■", 5_000), copy("g", 8, "abc123 ✓: ok ■", 6_000), copy("g", 7, "abc123 ✓: ok ■", PART_GAP + 1)],
-    [false, true, false, false]);
+  assert.deepEqual([copy("g", 7, "abc123 ✓: ok ■", 0), copy("g", 7, "abc123 ✓: ok ■", 50_000), copy("g", 8, "abc123 ✓: ok ■", 51_000),
+    copy("g", 7, "abc123 ✓: ok ■", 50_000 + PART_GAP - 1), copy("g", 7, "abc123 ✓: ok ■", 200_000 + PART_GAP)], [false, true, false, true, false]);
   // `v` for the next page is the same text each time, with its own timestamp: it runs every time
   assert.deepEqual([b("y", "v 96d3ec", 200_000, 200).run, b("y", "v 96d3ec", 205_000, 205).run, b("y", "v 96d3ec", 206_000, 205).run], ["v 96d3ec", "v 96d3ec", undefined]);
   // an unfinished command nobody completes is dropped by the timer
