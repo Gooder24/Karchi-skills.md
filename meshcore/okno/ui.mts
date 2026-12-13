@@ -193,8 +193,8 @@ const visible = () => {
 
 // Where T3 puts a thread in its sidebar: on top what wants something of him, below the groups.
 const GROUPS = [["running", "Pracuje"], ["snoozed", "Odložené"], ["settled", "Uzavreté"]] as const;
-// A snoozed thread that asks him something or failed wakes, as in T3.
-const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed && t.status !== "waiting" && t.status !== "failed" ? "snoozed"
+// A snoozed thread that asks something new or failed after it was snoozed wakes, as in T3 (okno.mts summary).
+const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed ? "snoozed" // the session applies T3's wake rule
   : t.status === "running" && !t.waitingReply ? "running" : "";
 
 // The state at the right of a row, as T3's: an icon and a word, or only the age.
@@ -391,10 +391,14 @@ const draw = () => {
 // Drafts by where they go: a thread, a new thread („nove|“), or a new thread going on from one („nove|<address>“), so
 // two continuations never mix and each keeps its source.
 const draftKey = (id = selected, link = follow) => id === "nove" ? `nove|${link}` : id;
+const draftSetup = new Map<string, { project: string; model: string }>(); // a new-thread draft's project and model
 const swapDraft = (id: string, link = "") => {
   if (draftKey(id, link) === draftKey()) return;
   drafts.set(draftKey(), text.value);
+  if (selected === "nove") draftSetup.set(draftKey(), { project, model });
   text.value = drafts.get(draftKey(id, link)) ?? "";
+  const setup = id === "nove" ? draftSetup.get(draftKey(id, link)) : undefined;
+  if (setup) ({ project, model } = setup);
 };
 // `link`: for a new thread, the address of the thread it goes on from (the model menu of that thread).
 const select = (id: string, focus = true, link = "") => {
@@ -423,14 +427,15 @@ const send = () => {
     newFailed = "";
     // How it went comes back as state.newRequest (refresh). Only a request the session refused outright (no number)
     // is given back here.
-    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: follow || undefined }) })
+    const link = follow; // where it goes on from, as it was sent: a refusal comes back to that draft
+    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: link || undefined }) })
       .then((res) => res.json() as Promise<{ ok?: boolean; error?: string; req?: string }>).catch((): { ok?: boolean; error?: string; req?: string } => ({ ok: false }))
       .then((res) => {
         if (res.ok || res.req) return; // a request: its end comes as state.newRequest
         newFailed = res.error ?? "rádio správu neposlalo";
         newFailedHere = false;
         drawn.thread = ""; drawThread();
-        giveBack(value, follow);
+        giveBack(value, link);
       });
   }
   else void act({ kind: "write", thread: selected, text: value });
@@ -520,11 +525,12 @@ modelMenu.addEventListener("click", (e) => {
   if (from) {
     // An existing thread keeps its model: the work goes on in a new thread on the picked one. What was typed goes
     // along, and the gateway tells the new agent the old thread's full id (^address, a few bytes on the radio).
-    const typed = text.value;
+    const typed = text.value, picked = model;
     text.value = "";
     drafts.delete(from.id);
-    project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
     select("nove", true, from.address); // its own draft: a continuation of another thread stays apart
+    model = picked; // the model just picked, over what that draft had
+    project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
     if (typed.trim()) text.value = text.value.trim() ? `${typed}\n${text.value}` : typed;
     drawn.thread = ""; drawThread();
   }
