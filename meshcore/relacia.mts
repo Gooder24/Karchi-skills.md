@@ -124,6 +124,8 @@ export class Relacia {
   private answeredAt = new Map<string, number>();
   private repliedSince(id: string, at: number) { return (this.repliedAt.get(id) ?? 0) >= at; }
   private replies = 0;
+  // `waiting` is for a message's answer (an agent's run, minutes) unless `asked` says it is for an `s` or `v`.
+  private waitsForAnswer(id: string) { return this.waiting.has(id) && !this.asked.has(id); }
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -241,7 +243,8 @@ export class Relacia {
     this.stopped.delete(threadId);
     const at = Date.now();
     const sent = await this.send(`${what} ${address(t)}`);
-    if (sent && !this.repliedSince(threadId, at)) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
+    // A message of Karchi's still waiting for its answer keeps waiting for that, not for this.
+    if (sent && !this.repliedSince(threadId, at) && !this.waitsForAnswer(threadId)) { this.waiting.set(threadId, Date.now()); this.asked.set(threadId, { what, at: Date.now() }); }
     this.changed();
     return sent;
   }
@@ -251,7 +254,7 @@ export class Relacia {
     const before = this.fetching.size + this.asked.size;
     for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
       this.fetching.delete(id);
-      this.waiting.delete(id);
+      if (!this.waitsForAnswer(id)) { this.waiting.delete(id); this.asked.delete(id); }
       this.lost(id, true);
       this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
     }
@@ -317,7 +320,7 @@ export class Relacia {
     if (err) { out.state = "nedoručené"; out.error = err; this.changed(); return; }
     this.outbox.splice(this.outbox.indexOf(out), 1);
     this.mirror = addMessage(out.thread, { role: "user", text: out.text, via: "mesh" });
-    if ((this.answeredAt.get(out.thread) ?? 0) < at) this.waiting.set(out.thread, Date.now());
+    if ((this.answeredAt.get(out.thread) ?? 0) < at) { this.waiting.set(out.thread, Date.now()); this.asked.delete(out.thread); }
     this.changed();
   }
 
@@ -377,8 +380,8 @@ export class Relacia {
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
     } else if (th) {
       this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
-      this.waiting.delete(th.id);
-      this.asked.delete(th.id);
+      // The rest of a reply answers only a `v`, not a message sent after that reply began.
+      if (!r.cont || this.asked.get(th.id)?.what === "v") { this.waiting.delete(th.id); this.asked.delete(th.id); }
       this.repliedAt.set(th.id, Date.now());
       if (!r.cont) this.answeredAt.set(th.id, Date.now());
       this.replies++;

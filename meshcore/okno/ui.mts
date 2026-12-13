@@ -202,7 +202,7 @@ const drawThread = () => {
     headHtml = `${back}<div class="where"><span class="proj">${esc(t.project || "bez projektu")}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
       <div class="tags"><span class="tag">${ICON.monitor} ${esc(t.machine)}</span><span class="tag ${esc(t.status)}">${esc(t.statusText)}</span></div>
       <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button></div>`;
-    const msgs = detail.messages.map((m, i) => message(m, i === detail!.messages.length - 1 ? t : undefined)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
+    const msgs = detail.messages.map((m, i, all) => message(m, i === all.findLastIndex((o) => o.role === "assistant") ? t : undefined)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
     const outs = detail.outbox.map((o) => `<div class="msg user out${o.state === "nedoručené" ? " failed" : ""}"><div class="bubble">${esc(o.text)}</div>
       <div class="meta">${o.state === "nedoručené" ? `nedoručené: ${esc(o.error ?? "")}<span class="acts"><button class="btn small" data-retry="${o.id}">Skúsiť znova</button><button class="btn small" data-drop="${o.id}">Zahodiť</button></span>` : "posiela sa rádiom…"}</div></div>`).join("");
     const waiting = t.fetchingMore ? "" : t.waitingReply ? `<div class="note">Doručené na asus. Čakám na odpoveď, príde sama (dlhšia práca trvá aj niekoľko minút).</div>`
@@ -225,7 +225,7 @@ const drawThread = () => {
 };
 
 // A long reply comes in parts of three radio messages; the window asks for the next part by itself (fetching).
-// `last` is the thread when m is its last message.
+// `last` is the thread when m is its last reply (a message typed after it does not hide its buttons).
 const message = (m: Msg, last?: Summary) => {
   const fetching = !!last?.fetchingMore;
   const meta = `${m.via ? "cez rádio" : "z kópie"}${m.at ? ` · ${when(m.at)}` : ""}`;
