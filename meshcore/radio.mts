@@ -266,18 +266,21 @@ export class Radio {
   // Sends a direct message and resolves when its delivery ack arrives. The radio sends along the route it learned
   // last; when that route is gone (one side moved, a repeater went down) and `toKey` is a full 64-hex key, it forgets
   // the route and floods the message once through the whole mesh, which also learns the new route.
+  // Both tries carry the same timestamp: when the first arrived and only its ack was lost, the receiver knows the
+  // second for a copy (commandAssembler).
   async sendText(toKey: string, text: string, attempt = 0) {
-    const r = await this.sendOnce(toKey, text, attempt);
+    const at = Math.floor(Date.now() / 1000);
+    const r = await this.sendOnce(toKey, text, attempt, at);
     if (r.delivered || r.flood || toKey.length !== 64) return r;
     await this.resetPath(toKey);
-    return this.sendOnce(toKey, text, attempt + 1);
+    return this.sendOnce(toKey, text, attempt + 1, at);
   }
 
-  private async sendOnce(toKeyPrefix: string, text: string, attempt: number) {
+  private async sendOnce(toKeyPrefix: string, text: string, attempt: number, at: number) {
     const body = utf8(text);
     if (body.length > MAX_TEXT) throw new Error(`message is ${body.length} B, at most ${MAX_TEXT}`);
     const s = await this.request(
-      [CMD.sendText, 0, attempt, ...u32(Math.floor(Date.now() / 1000)), ...Buffer.from(toKeyPrefix.slice(0, 12), "hex"), ...body],
+      [CMD.sendText, 0, attempt, ...u32(at), ...Buffer.from(toKeyPrefix.slice(0, 12), "hex"), ...body],
       [RESP.sent],
     );
     const sv = new DataView(s.buffer);
@@ -328,49 +331,39 @@ export const commandParts = (command: string) => {
 // The gateway's side: messages from one sender back into commands. `run` is a whole command to run; `lost` says a
 // part came with no command it belongs to (its start was lost, or it came too late), so the sender is told.
 export const PART_GAP = 60_000; // parts follow within seconds; an unfinished command older than this is dropped
-// A message the radio sent twice (its confirmation lost, then flooded again) arrives twice: a part or a short command
-// equal to the last one a sender completed, within PART_GAP, is that copy and is ignored. `expire` drops unfinished
+// A message the radio sent twice (its ack lost, then flooded again) arrives twice with the same sender timestamp
+// (Radio.sendText): a message whose sender, timestamp and text were seen within PART_GAP is that copy and is ignored.
+// The same text with another timestamp is a new message (`v` for the next page, „áno“ twice). `expire` drops unfinished
 // commands nobody completed (the gateway calls it on a timer and answers them).
 export const commandAssembler = () => {
   const open = new Map<string, { parts: string[]; need: number; at: number }>();
-  const done = new Map<string, { parts: string[]; text: string; at: number }>();
+  const seen = new Map<string, number>(); // from|timestamp|text → when
   const textOf = (c: { parts: string[] }) => c.parts.join("");
-  const copy = (from: string, now: number, part: string, index?: number) => {
-    const d = done.get(from);
-    return !!d && now - d.at < PART_GAP && (index === undefined ? d.text === part : d.parts[index] === part);
-  };
-  const finish = (from: string, parts: string[], now: number) => {
-    const text = parts.join("");
-    done.set(from, { parts, text, at: now });
-    return text;
-  };
-  const add = (from: string, text: string, now = Date.now()): { run?: string; lost?: boolean; dropped?: string } => {
+  const add = (from: string, text: string, now = Date.now(), stamp?: number): { run?: string; lost?: boolean; dropped?: string } => {
+    if (stamp !== undefined) {
+      for (const [k, at] of seen) if (now - at >= PART_GAP) seen.delete(k);
+      const key = `${from}|${stamp}|${text}`;
+      if (seen.has(key)) return {};
+      seen.set(key, now);
+    }
     const before = open.get(from);
     const live = before && now - before.at < PART_GAP ? before : undefined;
     const first = text.match(/^«([0-9a-z])/);
     if (first) {
-      if (live && live.parts[0] === text.slice(2)) { live.at = now; return {}; } // the first part again
-      if (!live && copy(from, now, text.slice(2), 0)) return {}; // a copy of a command already run
       open.set(from, { parts: [text.slice(2)], need: parseInt(first[1]!, 36), at: now });
       return before ? { dropped: textOf(before) } : {};
     }
     const next = text.match(/^»([0-9a-z])/);
     if (next) {
-      const i = parseInt(next[1]!, 36);
-      if (!live) {
-        if (copy(from, now, text.slice(2), i)) return {};
-        open.delete(from);
-        return { lost: true, ...(before ? { dropped: textOf(before) } : {}) };
-      }
-      live.parts[i] ??= text.slice(2); // a part sent twice counts once
+      if (!live) { open.delete(from); return { lost: true, ...(before ? { dropped: textOf(before) } : {}) }; }
+      live.parts[parseInt(next[1]!, 36)] ??= text.slice(2);
       live.at = now;
       if (live.parts.filter((p) => p !== undefined).length < live.need) return {};
       open.delete(from);
-      return { run: finish(from, live.parts, now) };
+      return { run: textOf(live) };
     }
     open.delete(from);
-    if (!before && copy(from, now, text)) return {}; // the same short command again within a minute: its copy
-    return { run: finish(from, [text], now), ...(before ? { dropped: textOf(before) } : {}) };
+    return { run: text, ...(before ? { dropped: textOf(before) } : {}) };
   };
   const expire = (now = Date.now()) => {
     const out: { from: string; dropped: string }[] = [];
