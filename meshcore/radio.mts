@@ -35,7 +35,7 @@ export const lockRadio = async (device: string) => {
   await new Promise<void>((resolve, reject) => {
     server.once("error", (e: NodeJS.ErrnoException) =>
       reject(e.code === "EADDRINUSE"
-        ? new Error("rádio používa iný program (na asuse brána mesh-t3: systemctl --user stop mesh-t3, potom start)")
+        ? new Error("rádio používa iný program (iné okno T3 cez mesh alebo mesh app; na asuse brána mesh-t3)")
         : e));
     server.listen(`\0meshcore-${basename(realpathSync(device))}`, () => resolve());
   });
