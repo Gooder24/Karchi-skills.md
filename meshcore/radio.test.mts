@@ -247,6 +247,13 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.ask(id, "s");
      r["asked"].get(id).at -= 61_000; r["dropStale"]();
      const notStuck = !r.fetching.has(id);
+     // Posledná odpoveď while a v's part is still on its way: that part does not start fetching again
+     r.autoMore = true;
+     r.fetching.set(id, Date.now()); r["asked"].set(id, { what: "v", at: Date.now() });
+     await r.ask(id, "s");
+     r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "časť na ceste [+2, v abc123]", status: "completed", cont: true });
+     const sStays = r["asked"].get(id)?.what === "s" && !r.fetching.has(id);
+     r.autoMore = false;
      r["sendRaw"] = async () => undefined;
      // the earlier reply again while the agent works on the new message, back before the radio confirms the s
      r["sendRaw"] = async () => { r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď znova", status: "running" }); return undefined; };
@@ -260,11 +267,11 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.write(id, "ďalšia otázka");
      stillWaits &&= r.waiting.has(id);
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď na novú otázku", status: "completed" });
-     console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, stillWaits, answered: !r.waiting.has(id) }));`],
+     console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id) }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, stillWaits: true, answered: true });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true });
 });
