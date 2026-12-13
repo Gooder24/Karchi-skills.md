@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
-import { DEFAULT_MODEL, MODELS, providerOf, type Model } from "./modely.mts";
+import { DEFAULT_MODEL, MODELS, modelKey, providerOf, type Model } from "./modely.mts";
 import { PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
 import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
@@ -149,7 +149,9 @@ export class Relacia {
   // one is told apart if the copy brings it first.
   // `req`: its number, which the gateway echoes, so an answer finds its own request even out of order.
   private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string }[] = [];
-  private nextReq = 0;
+  private lastReq = "";
+  // Random, so a late answer to a window that was closed and opened again does not match a new request.
+  private newReq = () => Math.floor(Math.random() * 46656).toString(36);
   private assemble = replies();
   private syncing = false;
   private readingRoute = false;
@@ -305,13 +307,15 @@ export class Relacia {
     const machine = earlier ? machineOf(earlier) : GATEWAY_MACHINE;
     this.reload();
     const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => shortId(t.id)));
-    const req = ((this.nextReq = this.nextReq % 1295 + 1)).toString(36);
+    const req = this.newReq();
+    this.lastReq = req;
     const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req };
     this.pendingNew.push(pending);
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
     // `%req` is the last token: the text after it is never read as one (`~/weft …` stays text).
     const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" "));
-    if (err) this.pendingNew.splice(this.pendingNew.indexOf(pending), 1);
+    const at = this.pendingNew.indexOf(pending);
+    if (err && at >= 0) this.pendingNew.splice(at, 1); // Nečakať may have let it go already
     return err;
   }
 
@@ -424,7 +428,8 @@ export class Relacia {
       const asked = this.asked.get(th.id)?.what;
       // `again`: the reply an `s` asked for, which the window shows in place of its incomplete copy.
       const kind = r.cont ? { cont: true as const } : asked === "s" ? { again: true as const } : {};
-      this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...kind }, { status: r.status ?? th.status });
+      this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...kind },
+        { status: r.status ?? th.status, ...(r.status && !r.cont ? { waiting: r.status === "waiting-input" } : {}) });
       // The rest of a reply answers only a `v`, not a message sent after that reply began.
       if (r.cont) { if (asked === "v") this.asked.delete(th.id); }
       else if (asked === "s") this.asked.delete(th.id);
@@ -449,8 +454,9 @@ export class Relacia {
       const no = r.raw.match(/^new(?:%([0-9a-z]{1,3}))?: (?:! ([a-z0-9]+):)?/);
       if (no && this.pendingNew.length) {
         // its own request by number; from an older gateway without one, the newest on the machine it names
+        const legacy = this.pendingNew.map((p, i) => [p, i] as const).filter(([p]) => !p.req);
         const i = no[1] ? this.pendingNew.findIndex((p) => p.req === no[1])
-          : no[2] ? this.pendingNew.findLastIndex((p) => p.machine === no[2]) : this.pendingNew.length - 1;
+          : (no[2] ? legacy.findLast(([p]) => p.machine === no[2]) : legacy.at(-1))?.[1] ?? -1;
         if (i >= 0) {
           this.pendingNew.splice(i, 1);
           this.newError = { at: Date.now(), text: r.raw.slice(no[0].indexOf(":") + 2) };
@@ -461,12 +467,15 @@ export class Relacia {
 
   // The window stopped waiting for its new thread (Nečakať): the newest pending one is let go, and its late answer,
   // carrying its own number, finds nothing to take.
-  dropNew() { this.pendingNew.pop(); }
+  dropNew() {
+    const i = this.pendingNew.findIndex((p) => p.req === this.lastReq);
+    if (i >= 0) this.pendingNew.splice(i, 1);
+  }
 
   // A thread of the copy that was not there when a pending `new` went out on its machine is that new thread.
   private claimNew(th: Thread, req?: string) {
     const i = req ? this.pendingNew.findIndex((p) => p.req === req)
-      : this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
+      : this.pendingNew.findIndex((p) => !p.req && (p.machine ?? GATEWAY_MACHINE) === machineOf(th) && p.known && !p.known.has(shortId(th.id)));
     if (i < 0) return;
     this.pendingNew.splice(i, 1);
     this.lastNew = th.id;
@@ -474,12 +483,13 @@ export class Relacia {
 
   // A reply about a thread not in the copy: the one `new` just started.
   private newStub(short: string, machine: string, req?: string) {
-    const i = req ? this.pendingNew.findIndex((p) => p.req === req) : this.pendingNew.findIndex((p) => (p.machine ?? GATEWAY_MACHINE) === machine);
+    // A numbered request takes only its own answer; an answer without a number only a request sent without one.
+    const i = req ? this.pendingNew.findIndex((p) => p.req === req) : this.pendingNew.findIndex((p) => !p.req && (p.machine ?? GATEWAY_MACHINE) === machine);
     const n = i >= 0 ? this.pendingNew.splice(i, 1)[0] : undefined;
     if (!n) return undefined;
     const id = stubId(short, machine);
     const m = n.model ?? MODELS.find((x) => x.alias === DEFAULT_MODEL)!; // the gateway starts it on the default
-    const model = { model: m.label, provider: providerOf(m.provider) };
+    const model = { model: m.label, provider: providerOf(m.provider), modelKey: modelKey(m) };
     this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running", machine, ...model });
     this.lastNew = id;
     return this.mirror.threads[id];

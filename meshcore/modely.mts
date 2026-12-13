@@ -53,6 +53,10 @@ export const modelLabel = (s: Selection | undefined) => {
   const effort = s.options?.find((o) => o.id === "effort" || o.id === "reasoningEffort" || o.id === "thought_level" || o.id === "variant")?.value;
   return typeof effort === "string" && effort !== "t3:default" ? `${name} ${effort[0]!.toUpperCase()}${effort.slice(1)}` : name;
 };
+// One model with its account and effort, comparable between a thread (T3's selection) and MODELS.
+const EFFORT = ["effort", "reasoningEffort", "thought_level", "variant"];
+export const keyOf = (s: Selection) => `${s.instanceId ?? ""}/${s.model ?? ""}/${String(s.options?.find((o) => EFFORT.includes(o.id))?.value ?? "")}`;
+export const modelKey = (m: Model) => keyOf({ instanceId: m.provider, model: m.model, options: m.options.map((o) => ({ id: o.split("=")[0]!, value: o.split("=")[1] })) });
 export const providerOf = (instanceId: string | undefined) =>
   !instanceId ? undefined : instanceId.startsWith("claude") ? "claude" : instanceId.startsWith("codex") ? "codex"
     : instanceId.startsWith("antigravity") ? "gemini" : instanceId.startsWith("opencode") ? "opencode" : "other";
