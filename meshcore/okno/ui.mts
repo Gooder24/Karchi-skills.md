@@ -12,7 +12,7 @@ type State = {
   delivery?: { ok: boolean; at: string };
   copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
   status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][];
-  newRequest?: { req: string; text: string; project: string; model?: string; from?: string; machine: string; state: string; error?: string; thread?: string };
+  newRequest?: { req: string; text: string; project: string; model?: string; from?: string; machine: string; state: string; error?: string; thread?: string; maybe?: boolean };
   models: { alias: string; label: string; provider?: string; key: string }[]; defaultModel: string;
   nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
 };
@@ -157,7 +157,7 @@ const refresh = async () => {
       handledReq = nr.req;
       void act({ kind: "seen", req: nr.req });
       newFailed = nr.state === "zrušené" ? "" : nr.error ?? "";
-      newFailedHere = nr.state === "nedoručené" && /^nedoručené/.test(nr.error ?? ""); // sent, but asus did not confirm
+      newFailedHere = !!nr.maybe; // it went out, asus did not confirm: the thread may still appear
       if (nr.model) model = nr.model;
       if (!nr.from) project = nr.project || project;
       if (selected === "nove" && follow !== (nr.from ?? "")) select("nove", false, nr.from ?? ""); // its own draft, in view
@@ -288,7 +288,7 @@ const drawThread = () => {
     const sent = nr ? `<div class="msg user out"><div class="bubble">${esc(nr.text)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !waitingNew() ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Ak ho asus predsa dostal, vlákno sa objaví po obnovení kópie." : ""}</div>` : ""}
+      ${newFailed && !waitingNew() ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Asus ho mohol predsa dostať: ak áno, vlákno sa tu objaví samo, tak ho neposielaj hneď znova." : ""}</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;

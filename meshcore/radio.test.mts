@@ -277,7 +277,7 @@ test("a reply that comes before the radio confirms its command does not leave th
      r["pendingNew"].splice(0); r["pendingNew"].push({ project: "Weft", text: "pokračuj", machine: "dell" });
      r["onReply"]({ kind: "reply", short: "def456", machine: "dell", raw: "", body: "beží na delli", status: "completed" });
      const stub = r.mirror.threads["mesh:def456@dell"];
-     sent.push(stub && stub.machine === "dell" && r.lastNew === "mesh:def456@dell" ? "stub on dell" : "no stub");
+     sent.push(stub && stub.machine === "dell" ? "stub on dell" : "no stub");
      // once the copy brings the real thread, the list shows it once
      r.mirror.threads["mcp:def45600-0000"] = { ...stub, id: "mcp:def45600-0000", messages: [] };
      sent.push(r.threads().filter((t) => t.id.includes("def456")).map((t) => t.id).join(","));
@@ -286,7 +286,7 @@ test("a reply that comes before the radio confirms its command does not leave th
      await r.newThread("scratch", "skôr v kópii ako odpoveď", "opus");
      r.mirror = addMessage("mcp:77777700-0000", { role: "user", text: "skôr v kópii ako odpoveď" }, { machine: "asus", title: "skôr v kópii", project: "", status: "running" });
      r["onReply"]({ kind: "reply", short: "777777", machine: "asus", req: "5", raw: "", body: "prvá odpoveď", status: "completed" });
-     sent.push(r.lastNew === "mcp:77777700-0000" && !r["pendingNew"].some((p) => p.text === "skôr v kópii ako odpoveď") && !r.mirror.threads["mesh:777777"] ? "claimed" : "not claimed");
+     sent.push(r.newRequest?.thread === "mcp:77777700-0000" && !r["pendingNew"].some((p) => p.text === "skôr v kópii ako odpoveď") && !r.mirror.threads["mesh:777777"] ? "claimed" : "not claimed");
      // an older thread whose stub the copy replaced answers while a new one waits: the new one keeps waiting
      r.mirror = addMessage("mesh:888888", { role: "user", text: "staré cez rádio" }, { machine: "asus", title: "staré", project: "", status: "running" });
      await r.newThread("scratch", "nové čaká", "opus");
@@ -295,8 +295,8 @@ test("a reply that comes before the radio confirms its command does not leave th
      copy.threads["mcp:88888800-0000"] = { id: "mcp:88888800-0000", machine: "asus", project: "", title: "staré", status: "completed", waiting: false, settled: false, updatedAt: new Date().toISOString(), messages: [] };
      saveMirror(copy); r.mirror = copy;
      r["onReply"]({ kind: "reply", short: "888888", machine: "asus", raw: "", body: "odpoveď starému", status: "completed" });
-     sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") && r.lastNew !== "mcp:88888800-0000" ? "old not claimed" : "old claimed");
-     r.dropNew();
+     sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") && r.newRequest.state === "doručené" ? "old not claimed" : "old claimed");
+     r.dropNew(r.newRequest.req);
      sent.push(r["pendingNew"].find((p) => p.text === "nové čaká")?.dropped ? "let go" : "still waits");
      // a new thread the gateway could not start: its message waits no more and the window is told why
      r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus", req: "x1" }, { project: "", text: "nepôjde", machine: "dell", req: "x2" });
@@ -350,17 +350,17 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      let n = 0; r["newReq"] = () => String(++n);
      r["sendRaw"] = async () => undefined;
      await r.newThread("scratch", "A", "opus"); // %1
-     r.dropNew(); // Nečakať
+     r.dropNew(r.newRequest.req); // Nečakať
      await r.newThread("scratch", "B", "opus"); // %2
      r["onReply"]({ kind: "reply", short: "aaaaaa", machine: "asus", req: "1", raw: "", body: "neskorá odpoveď A", status: "completed" });
      // A's late answer: a row of its own, but the window keeps waiting for B
-     const aIgnored = r.mirror.threads["mesh:aaaaaa"]?.title === "A" && r.lastNew !== "mesh:aaaaaa" && r["pendingNew"].map((p) => p.text).join() === "B";
+     const aIgnored = r.mirror.threads["mesh:aaaaaa"]?.title === "A" && r.newRequest.text === "B" && r.newRequest.state === "doručené" && r["pendingNew"].map((p) => p.text).join() === "B";
      r["onReply"]({ kind: "reply", raw: "new%1: ! dell: neskoré odmietnutie A", body: "" });
      const bKept = r["pendingNew"].map((p) => p.text).join() === "B";
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", req: "2", raw: "", body: "odpoveď B", status: "completed" });
      // A's send fails only after Nečakať and after B went: B stays
      let fail; r["sendRaw"] = () => new Promise((done) => { fail = done; });
-     const a2 = r.newThread("scratch", "A2", "opus"); r.dropNew();
+     const a2 = r.newThread("scratch", "A2", "opus"); r.dropNew(r.newRequest.req);
      r["sendRaw"] = async () => undefined; await r.newThread("scratch", "B2", "opus");
      fail("rádio nie je pripojené"); await a2;
      const b2Kept = r["pendingNew"].some((p) => p.text === "B2");
@@ -388,13 +388,19 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r.seenNew(r.newRequest.req); await r.newThread("scratch", "E", "opus");
      r["pendingNew"].at(-1).at -= 36 * 60_000; r["dropStale"]();
      const eExpired = r.newRequest.text === "E" && r.newRequest.state === "odmietnuté";
-     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew, b2Kept, answered,
-       cDropped, cBack, dWaits, dStarted, dKept, eExpired }));`],
+     // sent but not confirmed: the window is told it may exist, and a late answer still gets its row
+     r.seenNew(r.newRequest.req); r["sendRaw"] = async () => "CE216F02 príjem nepotvrdil";
+     await r.newThread("scratch", "F", "opus"); const fReq = r.newRequest.req;
+     const fMaybe = r.newRequest.state === "nedoručené" && r.newRequest.maybe === true;
+     r["onReply"]({ kind: "reply", short: "ffffff", machine: "asus", req: fReq, raw: "", body: "F predsa beží", status: "completed" });
+     const fRow = r.mirror.threads["mesh:ffffff"]?.title === "F" && r.newRequest.state === "nedoručené";
+     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
+       cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:dddddd", b2Kept: true, answered: true,
-    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true });
+  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
+    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true });
 });
