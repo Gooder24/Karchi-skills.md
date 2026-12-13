@@ -90,8 +90,8 @@ export const joined = (messages: Msg[]) => {
     const start = m.cont ? out.findLast((o) => o.role === "assistant") : undefined;
     if (start?.via) Object.assign(start, { text: start.text + text, more, at: m.at });
     // The same reply again from its start (Posledná odpoveď) takes the place of a copy that came incomplete, also
-    // above a message typed after it; it is known by its beginning.
-    else if (cut && !m.cont && (incomplete = out.findLast((o) => o.role === "assistant"))?.via && (incomplete.more || incomplete.text.endsWith(LOST_END))
+    // above a message typed after it; it is an `s` reply that begins as that copy.
+    else if (m.again && (incomplete = out.findLast((o) => o.role === "assistant"))?.via && (incomplete.more || incomplete.text.endsWith(LOST_END))
       && sameStart(incomplete.text, text)) Object.assign(incomplete, { ...m, text, more });
     else out.push({ ...m, text: m.cont ? `… ${text}` : text, more });
   }
@@ -128,11 +128,8 @@ export class Relacia {
   // in a minute was lost on the way.
   private asked = new Map<string, { what: "s" | "v"; at: number }>();
   // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
-  // Which reply (counted in `replies`) each thread got last; `answeredAt` counts only a reply's start, not the rest of
-  // an earlier one that is still coming.
-  private repliedAt = new Map<string, number>();
+  // Which reply (counted in `replies`) last started in each thread, not the rest of an earlier one still coming.
   private answeredAt = new Map<string, number>();
-  private repliedSince(id: string, n: number) { return (this.repliedAt.get(id) ?? 0) > n; }
   private replies = 0;
   // A thread waits for its message's answer (an agent's run, minutes: `forAnswer`) or for an `s` or `v` (seconds:
   // `asked`), both at once too; a reply's start answers an `s` first, since that comes back long before an agent's run ends.
@@ -256,9 +253,13 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
-    const at = this.replies;
+    // Asked before it goes: its reply can come before the radio confirms the command.
+    const entry = { what, at: Date.now() };
+    this.asked.set(threadId, entry);
+    this.wait(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
-    if (sent && !this.repliedSince(threadId, at)) { this.asked.set(threadId, { what, at: Date.now() }); this.wait(threadId); }
+    if (this.asked.get(threadId) === entry) { if (sent) entry.at = Date.now(); else this.asked.delete(threadId); }
+    this.wait(threadId);
     this.changed();
     return sent;
   }
@@ -392,14 +393,16 @@ export class Relacia {
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
     } else if (th) {
-      this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
-      // The rest of a reply answers only a `v`, not a message sent after that reply began.
       const asked = this.asked.get(th.id)?.what;
+      // `again`: the reply an `s` asked for, which the window shows in place of its incomplete copy.
+      const kind = r.cont ? { cont: true as const } : asked === "s" ? { again: true as const } : {};
+      this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...kind }, { status: r.status ?? th.status });
+      // The rest of a reply answers only a `v`, not a message sent after that reply began.
       if (r.cont) { if (asked === "v") this.asked.delete(th.id); }
       else if (asked === "s") this.asked.delete(th.id);
       else { this.forAnswer.delete(th.id); this.asked.delete(th.id); }
       this.wait(th.id);
-      this.repliedAt.set(th.id, ++this.replies);
+      this.replies++;
       if (!r.cont) this.answeredAt.set(th.id, this.replies);
       // A whole reply from its start leaves nothing missing; one whose end got lost needs to start over too.
       if (r.body.endsWith(LOST_END)) this.lost(th.id, true);
