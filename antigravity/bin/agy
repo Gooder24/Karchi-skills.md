@@ -2,5 +2,7 @@
 # Antigravity for T3 with only Karchi's models (agy-guard.mts). Named agy because T3 accepts a custom
 # Antigravity executable only under that name. T3's PATH has no ~/.local/bin, where node lives on the
 # headless machines.
+# Gemini compacts at 350k tokens, like Codex (Karchi, 2026-12-13).
+export AGY_CLI_AUTO_COMPACT_OVERRIDE=${AGY_CLI_AUTO_COMPACT_OVERRIDE:-350000}
 node=$(command -v node || echo "$HOME/.local/bin/node")
 exec "$node" "$(dirname "$(readlink -f "$0")")/../agy-guard.mts" "$@"
