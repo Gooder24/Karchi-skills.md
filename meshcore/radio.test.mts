@@ -384,13 +384,17 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      const dStarted = r.newRequest.state === "založené" && r.newRequest.thread === "mesh:dddddd";
      r.dropNew(r.newRequest.req); // Nečakať too late: the thread is there, it stays
      const dKept = r.newRequest.state === "založené";
+     // nothing answers for 35 minutes: the request ends and the window gets the text back
+     r.seenNew(r.newRequest.req); await r.newThread("scratch", "E", "opus");
+     r["pendingNew"].at(-1).at -= 36 * 60_000; r["dropStale"]();
+     const eExpired = r.newRequest.text === "E" && r.newRequest.state === "odmietnuté";
      console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew, b2Kept, answered,
-       cDropped, cBack, dWaits, dStarted, dKept }));`],
+       cDropped, cBack, dWaits, dStarted, dKept, eExpired }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
   assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:dddddd", b2Kept: true, answered: true,
-    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true });
+    cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true });
 });
