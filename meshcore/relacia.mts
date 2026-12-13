@@ -103,6 +103,7 @@ export const joined = (messages: Msg[]) => {
 export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
   state: "posiela sa" | "doručené" | "založené" | "nedoručené" | "odmietnuté" | "zrušené"; error?: string; thread?: string;
+  maybe?: boolean; // nedoručené, but it went out: asus may have started it anyway
 };
 
 // A message typed in the window on its way to asus; once delivered it moves into the thread in the mirror.
@@ -121,7 +122,6 @@ export class Relacia {
   readonly outbox: Outgoing[] = [];
   readonly waiting = new Map<string, number>(); // thread id → when its message was delivered, until its reply comes
   readonly nodes: NodeLog;
-  lastNew: string | undefined; // the thread `new` started last, once its first reply named it
   // The newest new thread from sending to its first reply, by its request number: the one place that knows how it
   // went, so the window only shows it (and gives back text, link, model and project when it did not start).
   newRequest: NewRequest | undefined;
@@ -157,7 +157,6 @@ export class Relacia {
   // `req`: its number, which the gateway echoes, so an answer finds its own request even out of order.
   // `dropped`: the window stopped waiting for it; a late answer still gets its row, but the window does not jump to it.
   private pendingNew: { project: string; text: string; model?: Model; machine?: string; known?: Set<string>; req?: string; dropped?: boolean; at?: number }[] = [];
-  private lastReq = "";
   // Random, so a late answer to a window that was closed and opened again does not match a new request.
   private newReq = () => Math.floor(Math.random() * 46656).toString(36);
   private assemble = replies();
@@ -288,7 +287,9 @@ export class Relacia {
   // A reply to `s` or `v` (also the window's own `v`) comes about 12 s after delivery; one that has not come in a
   // minute was lost.
   private dropStale() {
+    let expired = false;
     for (const p of this.pendingNew.filter((x) => x.at && Date.now() - x.at > 35 * 60_000)) {
+      expired = true;
       this.pendingNew.splice(this.pendingNew.indexOf(p), 1);
       const nr = this.newRequest; // the window stops waiting too, and gets the text back
       if (nr && nr.req === p.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: "odpoveď neprišla ani za 35 minút" });
@@ -301,7 +302,7 @@ export class Relacia {
       if (what === "v") this.lost(id, true);
       this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
-    return this.asked.size < before;
+    return expired || this.asked.size < before;
   }
 
   // Undefined once asus has the command, else why not (the window then keeps the text to send again).
@@ -321,18 +322,20 @@ export class Relacia {
     this.reload();
     const known = new Set(Object.values(this.mirror.threads).filter((t) => machineOf(t) === machine).map((t) => shortId(t.id)));
     const req = this.newReq();
-    this.lastReq = req;
-    const pending = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req, at: Date.now() };
+    const pending: (typeof this.pendingNew)[number] = { project: earlier ? earlier.project : name === "bez projektu" ? "" : name, text: body, model: chosen, machine, known, req, at: Date.now() };
     this.pendingNew.push(pending);
     this.newRequest = { req, text: body, project, ...(chosen ? { model: chosen.alias } : {}), ...(from ? { from } : {}), machine, state: "posiela sa" };
     this.changed();
     // With `from` the gateway takes the old thread's project, so the alias would be bytes for nothing.
     // `%req` is the last token: the text after it is never read as one (`~/weft …` stays text).
     const err = await this.sendRaw(["new", !from && project, chosen && chosen.alias !== DEFAULT_MODEL && `~${chosen.alias}`, from && `^${from}`, `%${req}`, body].filter(Boolean).join(" "));
+    // Sent but not confirmed: asus may have it, so its late answer still gets a row (dropped: it opens nothing).
+    // Not sent at all: nothing will answer.
+    const maybe = !!err && /príjem nepotvrdil/.test(err);
     const at = this.pendingNew.indexOf(pending);
-    if (err && at >= 0) this.pendingNew.splice(at, 1); // Nečakať may have let it go already
+    if (err && at >= 0) { if (maybe) pending.dropped = true; else this.pendingNew.splice(at, 1); } // Nečakať may have let it go already
     const nr = this.newRequest;
-    if (nr?.req === req && nr.state === "posiela sa") Object.assign(nr, err ? { state: "nedoručené", error: err } : { state: "doručené" });
+    if (nr?.req === req && nr.state === "posiela sa") Object.assign(nr, err ? { state: "nedoručené", error: err, ...(maybe ? { maybe } : {}) } : { state: "doručené" });
     this.changed();
     return err;
   }
@@ -391,7 +394,8 @@ export class Relacia {
     const err = await this.t3.send(command);
     this.delivery = { ok: !err, at: Date.now() };
     // A reply may come before the radio confirms the command; then nothing is waited for any more.
-    this.event(err ? `nedoručené (${err}); asus je mimo dosahu rádia` : this.replies === replies ? "doručené na asus, čakám na odpoveď…" : "doručené na asus");
+    this.event(err ? (/príjem nepotvrdil/.test(err) ? `nedoručené: ${err}; asus je asi mimo dosahu rádia` : `nedoručené: ${err}`)
+      : this.replies === replies ? "doručené na asus, čakám na odpoveď…" : "doručené na asus");
     return err;
   }
 
@@ -486,7 +490,7 @@ export class Relacia {
 
   // The window stopped waiting for its new thread (Nečakať): its request ends, and a late answer, carrying its number,
   // still gets its own row but opens nothing. A request nothing answered goes after 35 minutes (the gateway's 30 + slack).
-  dropNew(req = this.lastReq) {
+  dropNew(req: string) {
     const p = this.pendingNew.find((x) => x.req === req);
     if (p) p.dropped = true;
     const nr = this.newRequest;
@@ -500,7 +504,6 @@ export class Relacia {
   // Its first reply named the thread: the window opens it (unless he stopped waiting).
   private started(p: { req?: string; dropped?: boolean }, id: string) {
     if (p.dropped) return;
-    this.lastNew = id;
     const nr = this.newRequest;
     if (nr && nr.req === p.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "založené", thread: id });
   }

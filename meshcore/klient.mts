@@ -36,7 +36,8 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
       const parts = chunks(command, MAX_TEXT - 2);
       for (const [i, p] of parts.entries()) {
         const r = await radio.sendText(gw.key, i < parts.length - 1 ? `»${p}` : p);
-        if (!r.delivered) return `part ${i + 1}/${parts.length} not delivered to ${gw.name}`;
+        // „príjem nepotvrdil“: it went out but asus did not confirm (it may still have it); other errors: it did not go
+        if (!r.delivered) return `${gw.name} príjem nepotvrdil${parts.length > 1 ? ` (časť ${i + 1}/${parts.length})` : ""}`;
       }
       void show();
       return undefined;
