@@ -1,6 +1,6 @@
 // node --test meshcore/radio.test.mts
 import assert from "node:assert/strict";
-import { LOST_END, LOST_START, replies } from "./app.mts";
+import { LOST_END, LOST_START, replies } from "./relacia.mts";
 import { NodeLog, nameOf } from "./uzly.mts";
 import { address, shortId } from "./zrkadlo.mts";
 import { test } from "node:test";
@@ -133,6 +133,15 @@ test("a reply whose last piece got lost does not swallow the next one", () => {
   assert.deepEqual(r.flush(60_000), []);
   assert.deepEqual(r.flush(4 * 60_000).map((x) => x.body), [`a${LOST_END}`]);
   assert.deepEqual(r.flush(10 * 60_000), []);
+});
+
+test("the rest of a long reply (v) is marked as the continuation of the reply before it", () => {
+  const add = replies();
+  const [first] = add("5895c3 ✓: začiatok dlhej odpovede [+4, v 5895c3] ■");
+  assert.equal(first?.cont, false);
+  assert.equal(first?.status, "completed");
+  const [rest] = add("5895c3@dell +: a jej pokračovanie ■");
+  assert.deepEqual([rest?.short, rest?.machine, rest?.cont, rest?.body, rest?.status], ["5895c3", "dell", true, "a jej pokračovanie", undefined]);
 });
 
 test("a thread of another machine than asus goes over the radio as <short id>@<machine>", () => {

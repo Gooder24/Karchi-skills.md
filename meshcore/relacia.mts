@@ -1,0 +1,365 @@
+// The session of T3 over the mesh on x270, shared by the window (`mesh okno`, okno.mts) and the terminal (`mesh app`):
+// the radio taken and taken again after a replug, the gateway's replies joined into whole replies and filed under
+// their threads in the mirror (zrkadlo.mts), what is typed sent to the gateway on asus, whether asus is in reach, the
+// copy of the threads refreshed while online, and the nodes the radio hears. Both views only draw it and call it.
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { openGateway, reachable, type Gateway } from "./klient.mts";
+import { PUSH, type Message } from "./radio.mts";
+import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
+import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, sync, thisMachine, type Mirror, type Thread } from "./zrkadlo.mts";
+
+export const SYSTEM = "asus"; // the gateway's own entry: replies that belong to no thread (ls, ?, errors)
+export const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
+// The projects `new` starts a thread in: mesh-t3's defaults on asus (its config.json may add more), the first by default.
+export const NEW_PROJECTS: readonly (readonly [alias: string, name: string])[] = [["scratch", "bez projektu"], ["spotrex", "SPOTREX"], ["weft", "Weft"]];
+
+// A thread's status as T3 names it, in words.
+const statusText: Record<string, string> = { running: "beží", completed: "hotové", failed: "zlyhalo", idle: "nečinné", interrupted: "prerušené", cancelled: "zrušené", rolled_back: "vrátené späť", waiting: "čaká na teba", "waiting-input": "čaká na teba" };
+export const said = (status: string) => statusText[status] ?? status;
+// The mark mesh-t3 puts after a thread's id ("<id> <mark>: <text>"); "+" is the rest of a long reply.
+const statusOf: Record<string, string> = { "✓": "completed", "? čaká": "waiting-input", "!": "failed", "▶": "running" };
+
+// The gateway's replies, joined from their pieces: "▶ <id> beží" alone, else everything up to ■. A reply about a
+// thread starts with "<id> <mark>: "; <id> is the short id, with @<machine> for a thread of another machine than asus.
+// Every piece but a reply's first starts with », so a piece without it starts a new reply: a reply whose last piece got
+// lost ends there (or after GAP of silence, `flush`) and is given as it is, marked, so the next reply is not glued to
+// it and filed under the wrong thread. A continuation whose start got lost is given without a thread.
+const HEAD = /^([0-9a-f]{6})(?:@([a-z0-9]+))? ([^:\n]{1,40}): ([\s\S]*)$/;
+const RUN = /^▶ ([0-9a-f]{6})(?:@([a-z0-9]+))? beží\n$/;
+const GAP = 3 * 60_000; // the pieces of one reply go one right after another
+export const LOST_END = " … (koniec sa stratil: /s)";
+// The end of a reply cut for the radio: "[+<radio messages left>, v <id>]"; v asks for the next three.
+export const MORE = /\s*\[\+(\d+), v [^\]]*\]\s*$/;
+export const LOST_START = "(začiatok sa stratil) … ";
+export type Reply = { kind: "running" | "reply"; short?: string; machine?: string; raw: string; body: string; status?: string; cont?: boolean };
+export const replies = () => {
+  let piece = "", last = 0;
+  const done = (raw: string): Reply => {
+    const m = raw.match(HEAD);
+    if (!m) return { kind: "reply", raw, body: raw };
+    const status = statusOf[m[3]!] ?? (/^[a-z]+$/.test(m[3]!) ? m[3]! : undefined);
+    return { kind: "reply", short: m[1]!, machine: m[2] ?? GATEWAY_MACHINE, raw, body: m[4]!, status, cont: m[3] === "+" };
+  };
+  const lost = (): Reply[] => {
+    if (!piece) return [];
+    const r = { ...done(piece.trimEnd() + LOST_END), status: undefined };
+    piece = "";
+    return [r];
+  };
+  const add = (text: string, now = Date.now()): Reply[] => {
+    last = now;
+    let out: Reply[] = [];
+    if (text.startsWith("»")) piece = piece ? piece + text.slice(1) : LOST_START + text.slice(1);
+    else {
+      out = lost();
+      const run = text.match(RUN);
+      if (run) return [...out, { kind: "running", short: run[1]!, machine: run[2] ?? GATEWAY_MACHINE, raw: text.trim(), body: "", status: "running" }];
+      piece = text;
+    }
+    if (!piece.trimEnd().endsWith("■")) return out;
+    const raw = piece.trimEnd().replace(/\s*■$/, "");
+    piece = "";
+    return [...out, done(raw)];
+  };
+  // Called now and then: a reply that has waited GAP for its next piece will not get it.
+  const flush = (now = Date.now()) => (piece && now - last > GAP ? lost() : []);
+  return Object.assign(add, { flush });
+};
+
+// A message typed in the window on its way to asus; once delivered it moves into the thread in the mirror.
+export type Outgoing = { id: number; thread: string; text: string; at: number; state: "posiela sa" | "nedoručené"; error?: string };
+
+export class Relacia {
+  mirror: Mirror = loadMirror();
+  readonly here = thisMachine();
+  online: boolean | undefined;
+  t3: Gateway | undefined;
+  radioState = "hľadám rádio…";
+  delivery: { ok: boolean; at: number } | undefined;
+  lastAdvert: number;
+  status: string | undefined; // the last event, in words
+  readonly systemLog: { text: string; at: number }[] = [];
+  readonly outbox: Outgoing[] = [];
+  readonly waiting = new Map<string, number>(); // thread id → when its message was delivered, until its reply comes
+  readonly nodes: NodeLog;
+  lastNew: string | undefined; // the thread `new` started last, once its first reply named it
+  // The window asks for the rest of a long reply by itself, three radio messages at a time, as v typed by hand would,
+  // until the end or until stopMore; `fetching` are the threads whose rest is on its way.
+  autoMore = false;
+  readonly fetching = new Set<string>();
+  private stopped = new Set<string>();
+  private mirrorTime = 0;
+  private contactsKnown: Known[] = [];
+  private directory = loadDirectory();
+  private pendingNew: { project: string; text: string }[] = [];
+  private assemble = replies();
+  private syncing = false;
+  private readingRoute = false;
+  private readAgain: (() => void)[] = [];
+  private timers: ReturnType<typeof setInterval>[] = [];
+  private nextOut = 1;
+  private closed = false;
+  private changed: () => void;
+  // A flood advert goes through the whole network: at most one per 5 minutes, also across closing and opening the window.
+  private advertFile = join(homedir(), ".local/state/mesh/ohlas");
+
+  constructor(changed: () => void) {
+    this.changed = changed;
+    this.lastAdvert = this.readAdvert();
+    this.nodes = new NodeLog(() => [...this.contactsKnown, ...this.directory], () => this.t3?.self.key);
+    this.reload();
+  }
+
+  // Background: the radio, whether asus is in reach, the copy on disk, the node names, a reply whose end got lost.
+  start() {
+    void this.take();
+    void this.probe();
+    this.timers.push(
+      setInterval(() => void this.probe(), 20_000),
+      setInterval(() => { if (this.reload()) this.changed(); }, 5000),
+      setInterval(() => { for (const r of this.assemble.flush()) this.onReply(r); this.changed(); }, 30_000), // "pred N min", a lost end
+    );
+  }
+
+  close() {
+    this.closed = true;
+    for (const t of this.timers) clearInterval(t);
+    this.t3?.radio.close();
+    this.t3 = undefined;
+  }
+
+  // Whether the copy on disk changed (mesh auto refreshes it too).
+  reload() {
+    try {
+      const t = statSync(MIRROR).mtimeMs;
+      if (t === this.mirrorTime) return false;
+      this.mirrorTime = t;
+      this.mirror = loadMirror();
+      return true;
+    } catch { return false; } // no copy yet
+  }
+
+  threads(machine?: string, project?: string) {
+    return Object.values(this.mirror.threads)
+      .filter((t) => (!machine || machineOf(t) === machine) && (!project || t.project === project))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+
+  // Why a thread cannot be written to from here, or undefined. A thread of this very machine: the gateway reaches it
+  // only over the internet, which is down when the radio is needed, and its agent needs the internet anyway.
+  readOnly(t: Thread) {
+    if (machineOf(t) !== this.here || this.here === GATEWAY_MACHINE) return undefined;
+    return `vlákno je na tomto počítači (${this.here}); bez internetu jeho agent nebeží, napíš mu v T3`;
+  }
+
+  // Actions. Each resolves when the radio has done its part; what happened is in `status`.
+
+  // A message to a thread, or a gateway command as typed (ls, ?) to SYSTEM.
+  async write(threadId: string, text: string) {
+    const line = text.trim();
+    if (!line) return;
+    if (threadId === SYSTEM) { this.say(`> ${line}`); await this.send(line); return; }
+    const t = this.mirror.threads[threadId];
+    if (!t) { this.event("vlákno už nie je v kópii"); return; }
+    const why = this.readOnly(t);
+    if (why) { this.event(why); return; }
+    this.stopped.delete(threadId);
+    const out: Outgoing = { id: this.nextOut++, thread: threadId, text: line, at: Date.now(), state: "posiela sa" };
+    this.outbox.push(out);
+    await this.deliver(out);
+  }
+
+  stopMore(threadId: string) {
+    this.stopped.add(threadId);
+    this.fetching.delete(threadId);
+    this.changed();
+  }
+
+  async retry(id: number) {
+    const out = this.outbox.find((o) => o.id === id);
+    if (out && out.state === "nedoručené") await this.deliver(out);
+  }
+
+  drop(id: number) {
+    const i = this.outbox.findIndex((o) => o.id === id);
+    if (i >= 0) this.outbox.splice(i, 1);
+    this.changed();
+  }
+
+  // The thread's last reply again (s) or the rest of a long reply (v).
+  async ask(threadId: string, what: "s" | "v") {
+    const t = this.mirror.threads[threadId];
+    if (!t) { this.event("vyber vlákno"); return; }
+    const why = this.readOnly(t);
+    if (why) { this.event(why); return; }
+    this.stopped.delete(threadId);
+    if (await this.send(`${what} ${address(t)}`)) this.waiting.set(threadId, Date.now());
+    this.changed();
+  }
+
+  async newThread(project: string, text: string) {
+    const body = text.trim();
+    if (!body) return;
+    const name = NEW_PROJECTS.find(([alias]) => alias === project)?.[1] ?? project;
+    this.pendingNew.push({ project: name === "bez projektu" ? "" : name, text: body });
+    await this.send(project ? `new ${project} ${body}` : `new ${body}`);
+  }
+
+  async advert() {
+    const g = this.t3;
+    if (!g) { this.event("rádio nie je pripojené"); return; }
+    this.lastAdvert = Math.max(this.lastAdvert, this.readAdvert()); // another window
+    if (Date.now() - this.lastAdvert < ADVERT_EVERY) {
+      this.event(`ohlásenie ide celou sieťou, ďalšie o ${Math.ceil((this.lastAdvert + ADVERT_EVERY - Date.now()) / 60_000)} min`);
+      return;
+    }
+    this.lastAdvert = Date.now();
+    mkdirSync(dirname(this.advertFile), { recursive: true });
+    writeFileSync(this.advertFile, String(this.lastAdvert));
+    await g.radio.advertFlood();
+    this.event("ohlásené celou sieťou; repeatery, ktoré ho zachytia, sa ukážu v uzloch s „počul ťa“");
+  }
+
+  async syncNow() {
+    this.event("sťahujem vlákna zo strojov…");
+    try {
+      const r = await sync();
+      this.reload();
+      const missed = Object.entries(r.machines).filter(([, c]) => c.error).map(([m]) => m);
+      this.event(`kópia vlákien obnovená: ${r.changed} zmenených, spolu ${r.total}${missed.length ? `; nedostupné: ${missed.join(", ")}` : ""}`);
+    } catch (e) { this.event(`kópia vlákien: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+
+  // Inside
+
+  private event(text: string) { this.status = text; this.changed(); }
+  private say(text: string) { this.systemLog.push({ text, at: Date.now() }); this.systemLog.splice(0, this.systemLog.length - 50); }
+  private readAdvert() { try { return Number(readFileSync(this.advertFile, "utf8")) || 0; } catch { return 0; } }
+
+  private async deliver(out: Outgoing) {
+    const t = this.mirror.threads[out.thread];
+    out.state = "posiela sa";
+    delete out.error;
+    this.changed();
+    const err = t ? await this.sendRaw(`${address(t)} ${out.text}`) : "vlákno už nie je v kópii";
+    if (err) { out.state = "nedoručené"; out.error = err; this.changed(); return; }
+    this.outbox.splice(this.outbox.indexOf(out), 1);
+    this.mirror = addMessage(out.thread, { role: "user", text: out.text, via: "mesh" });
+    this.waiting.set(out.thread, Date.now());
+    this.changed();
+  }
+
+  private async send(command: string) { return !(await this.sendRaw(command)); }
+  // One command to the gateway: undefined once every part was delivered, else why not.
+  private async sendRaw(command: string) {
+    if (!this.t3) { this.event("rádio nie je pripojené"); return "rádio nie je pripojené"; }
+    this.event(`posielam: ${command.slice(0, 80)}`);
+    const err = await this.t3.send(command);
+    this.delivery = { ok: !err, at: Date.now() };
+    this.event(err ? `nedoručené (${err}); asus je mimo dosahu rádia` : "doručené na asus, čakám na odpoveď…");
+    return err;
+  }
+
+  // One read at a time; a message that comes during a read gets a read of its own after it, since the route may
+  // have changed meanwhile.
+  private readRoute(direct: () => void): void {
+    const g = this.t3;
+    if (!g) return;
+    if (this.readingRoute) { this.readAgain.push(direct); return; }
+    this.readingRoute = true;
+    void g.radio.contacts().then((cs) => {
+      g.gateway.pathLen = cs.find((c) => c.key === g.gateway.key)?.pathLen ?? g.gateway.pathLen;
+      if (g.gateway.pathLen === 0) { direct(); this.changed(); }
+    }, () => {}).finally(() => {
+      this.readingRoute = false;
+      const next = this.readAgain;
+      this.readAgain = [];
+      if (next.length) this.readRoute(() => { for (const d of next) d(); });
+    });
+  }
+
+  private onText = (text: string, msg: Message) => {
+    // The gateway straight in range is a node the radio reaches: a flood with no hops (path length: hops in bits 0-5,
+    // hash size in bits 6-7), or a message along a learned route that has none. The route can be learned after the
+    // window opened (from the path asus sends back), so it is read again for each such message (a few frames on USB).
+    const g = this.t3, snr = msg.snr;
+    if (g && snr !== null) {
+      const direct = () => this.nodes.direct(g.gateway.key, `asus ${g.gateway.name}`, snr);
+      if (msg.pathLen !== 255) { if ((msg.pathLen & 63) === 0) direct(); }
+      else this.readRoute(direct);
+    }
+    for (const r of this.assemble(text)) this.onReply(r);
+    this.changed();
+  };
+
+  private findShort(short: string, machine: string) {
+    return Object.values(this.mirror.threads).find((t) => shortId(t.id) === short && machineOf(t) === machine);
+  }
+
+  private onReply(r: Reply) {
+    const th = r.short && r.machine ? this.findShort(r.short, r.machine) ?? (r.machine === GATEWAY_MACHINE ? this.newStub(r.short) : undefined) : undefined;
+    if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
+      if (th) th.status = "running";
+      this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
+    } else if (th) {
+      this.mirror = addMessage(th.id, { role: "assistant", text: r.body, via: "mesh", ...(r.cont ? { cont: true as const } : {}) }, { status: r.status ?? th.status });
+      this.waiting.delete(th.id);
+      this.status = `odpoveď v ${th.title || r.short}`;
+      if (this.autoMore && MORE.test(r.body) && !this.stopped.has(th.id)) { this.fetching.add(th.id); void this.ask(th.id, "v"); }
+      else this.fetching.delete(th.id);
+    } else {
+      this.say(r.raw);
+      this.status = r.raw.split("\n")[0]!.slice(0, 200);
+    }
+  }
+
+  // A reply about a thread not in the copy: the one `new` just started.
+  private newStub(short: string) {
+    const n = this.pendingNew.shift();
+    if (!n) return undefined;
+    const id = `mesh:${short}`;
+    this.mirror = addMessage(id, { role: "user", text: n.text, via: "mesh" }, { title: n.text.slice(0, 60), project: n.project, status: "running" });
+    this.lastNew = id;
+    return this.mirror.threads[id];
+  }
+
+  // The radio: taken again after a replug or when another program lets it go.
+  private async take() {
+    while (!this.closed) {
+      try {
+        const g = await openGateway(this.onText, (e) => this.event(`chyba pri čítaní odpovede: ${e.message}`));
+        if (this.closed) { g.radio.close(); return; }
+        g.radio.onPush((f) => { if (f[0] === PUSH.logRxData) { this.nodes.add(f); this.changed(); } });
+        g.radio.onClose(() => {
+          if (this.t3 !== g) return;
+          this.t3 = undefined;
+          g.radio.close();
+          this.radioState = "rádio sa odpojilo, čakám…";
+          this.changed();
+          void this.take();
+        });
+        this.t3 = g;
+        try { this.contactsKnown = (await g.radio.contacts()).map((c) => ({ key: c.key, name: c.name, type: 0 })); } catch { /* names from the map */ }
+        this.changed();
+        return;
+      } catch (e) {
+        this.radioState = `rádio: ${e instanceof Error ? e.message : String(e)}`;
+        this.changed();
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  }
+
+  private async probe() {
+    this.online = await reachable();
+    this.changed();
+    const tried = Object.values(this.mirror.machines).map((c) => Date.parse(c.tried ?? c.at ?? "") || 0);
+    if (this.online && !this.syncing && (!tried.length || Date.now() - Math.min(...tried) > 10 * 60_000)) {
+      this.syncing = true;
+      try { await sync(); this.reload(); this.changed(); } catch { /* mesh auto or /sync tries again */ } finally { this.syncing = false; }
+    }
+    if (this.online) refreshDirectory().then((fresh) => { if (fresh) this.directory = loadDirectory(); }, () => {});
+  }
+}
