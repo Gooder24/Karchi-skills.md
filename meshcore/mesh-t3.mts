@@ -110,10 +110,12 @@ const self = await radio.start();
 console.log(`mesh-t3: radio ${self.name} ${self.key.slice(0, 12)} on ${radio.device}, ${self.freqMHz} MHz SF${self.sf}`);
 
 let sending = Promise.resolve();
+let lastAt = 0;
 const sendOne = async (to: string, text: string) => {
   // sendText already falls back to a flood once; a second round covers a flood that met a busy channel. One timestamp
   // for all of them, so the window shows a copy once (radioCopies).
-  const at = Math.floor(Date.now() / 1000);
+  // never the second of the message before: the window tells messages apart by timestamp and text
+  const at = lastAt = Math.max(Math.floor(Date.now() / 1000), lastAt + 1);
   for (let attempt = 0; attempt < 2; attempt++) {
     const t0 = Date.now();
     // attempts 0/1, then 2/3: one timestamp, but each try a distinct packet the radio acks (it drops one it has seen)
