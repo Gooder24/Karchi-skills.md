@@ -63,7 +63,8 @@ const PROMPT_SUFFIX =
 // `t3` here, or on another machine over ssh (stdin goes along). The other machine's own `mesh` stands in for
 // what this one reads from its database.
 const shq = (a: string) => `'${a.replace(/'/g, `'\\''`)}'`;
-const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3" | "mesh" = "t3") =>
+// `timeoutMs`: a look that hangs (a machine gone half away) ends as a failure instead of holding the caller.
+const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3" | "mesh" = "t3", timeoutMs = 0) =>
   new Promise<{ code: number; out: string; err: string }>((resolve) => {
     const remote = cmd === "mesh" ? "$HOME/.local/bin/mesh" : `"$T"`;
     const p = machine === GATEWAY_MACHINE
@@ -75,7 +76,8 @@ const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3
     p.stdout!.on("data", (d: Buffer) => (out += d));
     p.stderr!.on("data", (d: Buffer) => (err += d));
     if (input !== undefined) p.stdin!.end(input);
-    p.on("close", (code) => resolve({ code: code ?? 1, out, err }));
+    const timer = timeoutMs ? setTimeout(() => { err += `časový limit ${timeoutMs / 1000} s`; p.kill(); }, timeoutMs) : undefined;
+    p.on("close", (code) => { clearTimeout(timer); resolve({ code: code ?? 1, out, err }); });
   });
 
 type ThreadRow = { threadId: string; title: string; status: string; waitingForInput: boolean; updatedAt: string };
@@ -244,12 +246,13 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
   for (;;) {
     await new Promise((r) => setTimeout(r, machine === GATEWAY_MACHINE ? 3000 : 6000)); // over ssh: a login each time
     // Checked before the look, so a machine that stops answering still ends in a reply.
-    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${head} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
+    // `▶` is a state the window knows (running); the text says how to get the answer later.
+    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${head} ▶: beží už 30 min; odpoveď si neskôr vypýtaj cez Posledná odpoveď (s ${id})`);
     if (!told && Date.now() - t0 > 20_000) {
       told = true;
       void sendQueued(to, `▶ ${head} beží\n`);
     }
-    const r = await run(["thread", "show", threadId, "--messages", "6", "--json"], undefined, machine);
+    const r = await run(["thread", "show", threadId, "--messages", "6", "--json"], undefined, machine, "t3", 60_000);
     let shown: Shown = {};
     try { shown = JSON.parse(r.out); } catch { continue; }
     const t = shown.thread;

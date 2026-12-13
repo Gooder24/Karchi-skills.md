@@ -11,7 +11,8 @@ type State = {
   here: string; gateway: string; online?: boolean; radio: { ok: boolean; name: string };
   delivery?: { ok: boolean; at: string };
   copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
-  status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string; newError?: { at: number; text: string };
+  status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][];
+  newRequest?: { req: string; text: string; project: string; model?: string; from?: string; machine: string; state: string; error?: string; thread?: string };
   models: { alias: string; label: string; provider?: string; key: string }[]; defaultModel: string;
   nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
 };
@@ -43,7 +44,9 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false, newBefore: string | undefined, newText = "", newErrorSeen = 0; // a new thread was asked for: open it once its first reply names it
+// The new thread on its way lives in the session (state.newRequest); the window shows it and acts once on its end.
+const waitingNew = () => state?.newRequest?.state === "posiela sa" || state?.newRequest?.state === "doručené";
+let handledReq = ""; // the request whose end was acted on (the session forgets it a moment later)
 let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send
 let newFailedHere = false; // the radio of this window did not get it out (not asus refusing it)
 // A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
@@ -140,16 +143,25 @@ const refresh = async () => {
     // A status from before the window opened is not news.
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
-    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; select(state.lastNew, false); }
-    // The gateway did not start it: the text comes back to the box, the hint says why.
-    else if (newSent && state.newError && state.newError.at > newErrorSeen) {
-      newSent = false;
-      newFailed = state.newError.text;
-      newFailedHere = false;
-      giveBack(newText);
-      newText = ""; drawn.thread = "";
+    const nr = state.newRequest?.req === handledReq ? undefined : state.newRequest;
+    if (nr?.state === "založené" && nr.thread) {
+      // its thread opens: the stub, or the real thread the copy brought in its place (same machine and short id)
+      const [short, on] = nr.thread.startsWith("mesh:") ? nr.thread.slice(5).split("@") : [undefined, undefined];
+      const open = state.threads.find((t) => t.id === nr.thread) ?? state.threads.find((t) => t.machine === (on ?? state!.gateway) && t.short === short);
+      if (open) { handledReq = nr.req; void act({ kind: "seen", req: nr.req }); select(open.id, false); }
+    } else if (nr && (nr.state === "nedoručené" || nr.state === "odmietnuté" || nr.state === "zrušené")) {
+      // it did not start (or he stopped waiting): text, link, model and project come back; the reason stays in sight
+      handledReq = nr.req;
+      void act({ kind: "seen", req: nr.req });
+      newFailed = nr.state === "zrušené" ? "" : nr.error ?? "";
+      newFailedHere = nr.state === "nedoručené" && /^nedoručené/.test(nr.error ?? ""); // sent, but asus did not confirm
+      if (nr.model) model = nr.model;
+      if (!nr.from) project = nr.project || project;
+      const link = nr.from ? state.threads.find((t) => t.address === nr.from)?.id ?? "" : "";
+      if (selected === "nove") follow = link; else followDraft = link;
+      giveBack(nr.text);
+      drawn.thread = "";
     }
-    newErrorSeen = state.newError?.at ?? newErrorSeen;
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
       const [short, on] = selected.slice(5).split("@");
@@ -176,7 +188,9 @@ const visible = () => {
 
 // Where T3 puts a thread in its sidebar: on top what wants something of him, below the groups.
 const GROUPS = [["running", "Pracuje"], ["snoozed", "Odložené"], ["settled", "Uzavreté"]] as const;
-const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed ? "snoozed" : t.status === "running" && !t.waitingReply ? "running" : "";
+// A snoozed thread that asks him something or failed wakes, as in T3.
+const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed && t.status !== "waiting" && t.status !== "failed" ? "snoozed"
+  : t.status === "running" && !t.waitingReply ? "running" : "";
 
 // The state at the right of a row, as T3's: an icon and a word, or only the age.
 const pill = (t: Summary) => {
@@ -268,10 +282,11 @@ const drawThread = () => {
     headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na ${esc(on)} cez rádio</span></div>`;
     // What was sent stays in sight until the new thread opens with its first reply.
     const sending = /^posielam/.test(state.status ?? "");
-    const sent = newSent && newText ? `<div class="msg user out"><div class="bubble">${esc(newText)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
+    const nr = waitingNew() ? state.newRequest : undefined;
+    const sent = nr ? `<div class="msg user out"><div class="bubble">${esc(nr.text)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
     body = `<p class="lead">Správa ide rádiom na asus a ten založí nové vlákno v T3${on === state.gateway ? "" : ` na ${esc(on)}`}. Keď príde prvá odpoveď, vlákno sa tu otvorí samo.</p>
-      ${newFailed && !newSent ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Ak ho asus predsa dostal, vlákno sa objaví po obnovení kópie." : ""}</div>` : ""}
+      ${newFailed && !waitingNew() ? `<div class="note warn">Nové vlákno sa nezaložilo: ${esc(newFailed.replace(/^! /, "").replace(/\.$/, ""))}. Text je späť v políčku; Enter to skúsi znova.${newFailedHere ? " Ak ho asus predsa dostal, vlákno sa objaví po obnovení kópie." : ""}</div>` : ""}
       ${follow ? followNote() : `<div class="projects">${state.projects.map(([alias, name]) => `<button class="chip" data-project="${esc(alias)}" aria-pressed="${project === alias}">${esc(name)}</button>`).join("")}</div>`}${sent}`;
   } else if (selected === SYSTEM) {
     headHtml = `${back}<div class="where"><span class="proj">brána asus</span><span class="sep">/</span><b>Príkazy pre asus</b></div>`;
@@ -343,10 +358,10 @@ const drawComposer = () => {
   const fresh = state.status && Date.now() - statusAt < 15_000;
   hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené|^new: |^! /.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
-    : selected === "nove" && newSent ? "čakám, kým asus založí predošlé vlákno"
+    : selected === "nove" && waitingNew() ? "čakám, kým asus založí predošlé vlákno"
     : value ? `ide rádiom na asus · ${bytes(command)} B · ${plural(parts(command), "správa", "správy", "správ")}`
     : "Enter pošle · Shift+Enter nový riadok";
-  sendBtn.disabled = !!ro || !value || (selected === "nove" && newSent);
+  sendBtn.disabled = !!ro || !value || (selected === "nove" && waitingNew());
   text.style.height = "auto";
   text.style.height = `${Math.min(160, text.scrollHeight)}px`;
 };
@@ -398,21 +413,17 @@ const select = (id: string, focus = true) => {
 const send = () => {
   const value = text.value.trim();
   if (!value || text.disabled) return;
-  if (selected === "nove" && newSent) return; // one new thread at a time: the window follows only one
+  if (selected === "nove" && waitingNew()) return; // one new thread at a time: the window follows only one
   if (selected === "nove") {
-    newSent = true;
     newFailed = "";
-    newBefore = state?.lastNew;
-    newText = value;
-    // Not sent: the text comes back to the box, the hint says why, Enter tries again.
+    // How it went comes back as state.newRequest (refresh). Only a request the session refused outright (no number)
+    // is given back here.
     void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: state?.threads.find((t) => t.id === follow)?.address }) })
-      .then((res) => res.json() as Promise<{ ok?: boolean; error?: string }>).catch((): { ok?: boolean; error?: string } => ({ ok: false }))
+      .then((res) => res.json() as Promise<{ ok?: boolean; error?: string; req?: string }>).catch((): { ok?: boolean; error?: string; req?: string } => ({ ok: false }))
       .then((res) => {
-        if (res.ok) return;
-        newSent = false;
-        newText = "";
+        if (res.ok || res.req) return; // a request: its end comes as state.newRequest
         newFailed = res.error ?? "rádio správu neposlalo";
-        newFailedHere = true;
+        newFailedHere = false;
         drawn.thread = ""; drawThread();
         giveBack(value);
       });
@@ -459,11 +470,9 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.nowait !== undefined) {
     // Asked once more first: the thread may have come meanwhile (then it opens and nothing comes back to send twice).
     // Else the session stops waiting too (a late answer still gets its row) and the text comes back.
-    void refresh().then(() => {
-      if (!newSent) return;
-      void act({ kind: "nowait" });
-      newSent = false; giveBack(newText); newText = ""; drawn.thread = ""; drawThread(); text.focus();
-    });
+    // The session decides: if the thread came meanwhile it opens, else the request ends and its text comes back.
+    const req = state?.newRequest?.req;
+    if (req) void act({ kind: "nowait", req }).then(() => refresh()).then(() => text.focus());
   }
   else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
