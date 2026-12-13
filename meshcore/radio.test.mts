@@ -163,7 +163,7 @@ test("every kind of T3 thread id gives a distinct 6-digit short id", () => {
 
 // Without a radio, the way a window is when asus's gateway or another program holds it; a home of its own, since the
 // session writes its copy of the threads there.
-test("without a radio a new thread says why it did not go, and a long reply does not claim its rest is on the way", async () => {
+test("without a radio a new thread says why it did not go, and a long reply whose rest does not come says so", async () => {
   const home = mkdtempSync(join(tmpdir(), "mesh-test-"));
   const child = spawn(process.execPath, ["--input-type=module", "-e",
     `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
@@ -174,12 +174,15 @@ test("without a radio a new thread says why it did not go, and a long reply does
      r["pendingNew"].push({ project: "", text: "otázka, ktorá prešla" });
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "prvá časť [+5, v abc123]", status: "completed" });
      await new Promise((done) => setTimeout(done, 50));
+     const lost = Object.keys(r.mirror.threads).find((id) => id.startsWith("mesh:"));
+     r.fetching.set(lost, Date.now() - 61_000); r.waiting.set(lost, Date.now() - 61_000); r["dropStale"]();
+     const restLost = r.restLost.has(lost) && !r.waiting.has(lost) && !r.fetching.has(lost);
      const stub = Object.values(r.mirror.threads).find((t) => t.messages.some((m) => m.text.startsWith("prvá časť")));
-     console.log(JSON.stringify({ newError, nothingWaits, stub: !!stub, fetching: r.fetching.size }));`],
+     console.log(JSON.stringify({ newError, nothingWaits, stub: !!stub, fetching: r.fetching.size, restLost }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0 });
+  assert.deepEqual(JSON.parse(out), { newError: "rádio nie je pripojené", nothingWaits: true, stub: true, fetching: 0, restLost: true });
 });

@@ -4,7 +4,7 @@
 
 type Summary = {
   id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
-  updatedAt: string; settled: boolean; waitingReply: boolean; fetchingMore: boolean; readOnly?: string;
+  updatedAt: string; settled: boolean; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
 };
 type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
 type State = {
@@ -35,7 +35,7 @@ let drawn = { list: "", thread: "", radio: "" };
 let drawnId = ""; // the thread whose messages are drawn: another one starts at its end
 let statusSeen: string | undefined, statusAt = 0, opened = false;
 const drafts = new Map<string, string>(); // what was typed and not sent, per thread, as T3 keeps it
-let newSent = false; // a new thread was asked for: open it once its first reply names it
+let newSent = false, newBefore: string | undefined; // a new thread was asked for: open it once its first reply names it
 
 // Text
 
@@ -111,7 +111,7 @@ const refresh = async () => {
     // A status from before the window opened is not news.
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
-    if (newSent && state.lastNew && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; select(state.lastNew, false); }
+    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; select(state.lastNew, false); }
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
     if (selected !== "nove" && selected !== SYSTEM && !state.threads.some((t) => t.id === selected)) {
       const real = selected.startsWith("mesh:") && state.threads.find((t) => t.machine === state!.gateway && t.short === selected.slice(5));
@@ -202,7 +202,7 @@ const drawThread = () => {
     headHtml = `${back}<div class="where"><span class="proj">${esc(t.project || "bez projektu")}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
       <div class="tags"><span class="tag">${ICON.monitor} ${esc(t.machine)}</span><span class="tag ${esc(t.status)}">${esc(t.statusText)}</span></div>
       <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button></div>`;
-    const msgs = detail.messages.map((m, i) => message(m, i === detail!.messages.length - 1 && t.fetchingMore)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
+    const msgs = detail.messages.map((m, i) => message(m, i === detail!.messages.length - 1 ? t : undefined)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
     const outs = detail.outbox.map((o) => `<div class="msg user out${o.state === "nedoručené" ? " failed" : ""}"><div class="bubble">${esc(o.text)}</div>
       <div class="meta">${o.state === "nedoručené" ? `nedoručené: ${esc(o.error ?? "")}<span class="acts"><button class="btn small" data-retry="${o.id}">Skúsiť znova</button><button class="btn small" data-drop="${o.id}">Zahodiť</button></span>` : "posiela sa rádiom…"}</div></div>`).join("");
     const waiting = t.fetchingMore ? "" : t.waitingReply ? `<div class="note">Doručené na asus. Čakám na odpoveď, príde sama (dlhšia práca trvá aj niekoľko minút).</div>`
@@ -225,12 +225,15 @@ const drawThread = () => {
 };
 
 // A long reply comes in parts of three radio messages; the window asks for the next part by itself (fetching).
-const message = (m: Msg, fetching = false) => {
+// `last` is the thread when m is its last message.
+const message = (m: Msg, last?: Summary) => {
+  const fetching = !!last?.fetchingMore;
   const meta = `${m.via ? "cez rádio" : "z kópie"}${m.at ? ` · ${when(m.at)}` : ""}`;
   if (m.role === "user") return `<div class="msg user"><div class="bubble">${esc(m.text)}</div><div class="meta">${meta}</div></div>`;
   const left = m.more ? `ešte ${plural(m.more, "správa", "správy", "správ")} rádiom` : "";
-  const more = !m.more ? "" : fetching
+  const more = !m.more ? "" : !last ? `<div class="more meta">zvyšok tejto odpovede sa nestiahol</div>` : fetching
     ? `<div class="more meta">Zvyšok odpovede prichádza sám, ${left} (asi ${Math.ceil(m.more / 3) * 13} s) <button class="btn small" data-stop>Zastaviť</button></div>`
+    : last?.restLost ? `<div class="more"><button class="btn small" data-again>Stiahnuť odznova</button> <span class="meta">časť odpovede sa cestou stratila</span></div>`
     : `<div class="more"><button class="btn small" data-more>Zobraziť ďalej</button> <span class="meta">${left}</span></div>`;
   return `<div class="msg assistant"><div class="body">${markdown(m.text)}</div>${more}<div class="meta">T3 · ${meta}</div></div>`;
 };
@@ -290,6 +293,7 @@ const send = () => {
   if (!value || text.disabled) return;
   if (selected === "nove") {
     newSent = true;
+    newBefore = state?.lastNew;
     // Not sent: the text comes back to the box, the hint says why, Enter tries again.
     void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value }) })
       .then((res) => res.json() as Promise<{ ok?: boolean }>).catch(() => ({ ok: false }))
@@ -328,7 +332,7 @@ document.addEventListener("click", (e) => {
   const el = e.target as HTMLElement;
   const button = el.closest<HTMLElement>("button");
   if (!button) return;
-  if (button.id === "sBtn") void act({ kind: "s", thread: selected });
+  if (button.id === "sBtn" || button.dataset.again !== undefined) void act({ kind: "s", thread: selected });
   else if (button.dataset.more !== undefined) void act({ kind: "v", thread: selected });
   else if (button.dataset.stop !== undefined) void act({ kind: "stop", thread: selected });
   else if (button.dataset.retry) void act({ kind: "retry", id: Number(button.dataset.retry) });

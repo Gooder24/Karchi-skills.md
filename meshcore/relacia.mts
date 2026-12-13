@@ -90,6 +90,9 @@ export class Relacia {
   // not reach asus, or whose part got lost on the way, ends it, so the window offers „Zobraziť ďalej“ again.
   autoMore = false;
   readonly fetching = new Map<string, number>();
+  // Threads whose asked-for part never came: the gateway moved on when it sent it, so another `v` would skip it;
+  // `s` sends the whole reply again from its start.
+  readonly restLost = new Set<string>();
   private stopped = new Set<string>();
   private mirrorTime = 0;
   private contactsKnown: Known[] = [];
@@ -196,6 +199,7 @@ export class Relacia {
     const why = this.readOnly(t);
     if (why) { this.event(why); return; }
     this.stopped.delete(threadId);
+    this.restLost.delete(threadId);
     const sent = await this.send(`${what} ${address(t)}`);
     if (sent) this.waiting.set(threadId, Date.now());
     this.changed();
@@ -206,7 +210,9 @@ export class Relacia {
   private dropStale() {
     for (const [id, at] of this.fetching) if (Date.now() - at > 60_000) {
       this.fetching.delete(id);
-      this.status = "zvyšok odpovede neprišiel; skús „Zobraziť ďalej“";
+      this.waiting.delete(id);
+      this.restLost.add(id);
+      this.status = "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú";
     }
   }
 

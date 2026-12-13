@@ -29,6 +29,7 @@ const summary = (r: Relacia, t: Thread) => ({
   settled: t.settled,
   waitingReply: r.waiting.has(t.id),
   fetchingMore: r.fetching.has(t.id),
+  restLost: r.restLost.has(t.id),
   readOnly: r.readOnly(t),
 });
 
