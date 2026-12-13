@@ -291,7 +291,12 @@ const drain = async () => {
         const sender = who[0]!.key;
         const got = assemble(m.from, m.text);
         if (got.dropped) console.log(`dropped an unfinished command from ${m.from}: ${got.dropped.slice(0, 60)}`);
-        if (got.lost) { void reply(sender, "! časť dlhého príkazu sa stratila, pošli ho znova"); continue; }
+        if (got.lost) {
+          // a new thread whose start is known answers as its request, so the window ends its wait and gives the text back
+          const req = got.dropped?.match(/^new\b[^\n]*?(?:^|\s)%([0-9a-z]{1,3})(?:\s|$)/)?.[1];
+          void reply(sender, `${req ? `new%${req}: ` : "! "}časť dlhého príkazu sa stratila, pošli ho znova`);
+          continue;
+        }
         if (got.run === undefined) continue;
         const text = got.run;
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
