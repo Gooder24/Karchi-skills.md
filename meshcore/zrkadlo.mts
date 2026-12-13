@@ -7,7 +7,7 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { modelLabel, providerOf } from "./modely.mts";
+import { keyOf, modelLabel, providerOf } from "./modely.mts";
 
 const HOME = homedir();
 export const MIRROR = join(HOME, ".local/state/mesh/zrkadlo.json");
@@ -41,6 +41,7 @@ export type Thread = {
   settled: boolean;
   snoozedUntil?: string; // T3 shows it under Snoozed until then
   model?: string; // as T3's composer names it: „Opus 5.5 High“
+  modelKey?: string; // instance/model/effort, to tell e.g. two accounts' Sol apart (modely.mts keyOf)
   provider?: string; // claude, codex, gemini, opencode or other: the icon beside it
   updatedAt: string;
   messages: Msg[];
@@ -49,9 +50,9 @@ type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
 // tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
 export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
-// 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
+// 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
 // delegated threads and without some others)
-const COPY = 3;
+const COPY = 4;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean };
 
@@ -107,8 +108,8 @@ const VISIBLE = `t.deleted_at is null and t.archived_at is null and json_valid(t
 const described = (json: string | null) => {
   try {
     const sel = json ? JSON.parse(json) as Parameters<typeof modelLabel>[0] : undefined;
-    const model = modelLabel(sel), provider = providerOf(sel?.instanceId);
-    return { ...(model ? { model } : {}), ...(provider ? { provider } : {}) };
+    const model = modelLabel(sel), provider = providerOf(sel?.instanceId), modelKey = sel?.model ? keyOf(sel) : undefined;
+    return { ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(modelKey ? { modelKey } : {}) };
   } catch { return {}; }
 };
 
@@ -217,6 +218,7 @@ export const addMessage = (threadId: string, msg: Msg, stub?: Partial<Thread>) =
   t.messages.push({ ...msg, at: new Date().toISOString() });
   t.updatedAt = new Date().toISOString();
   if (stub?.status) t.status = stub.status;
+  if (stub && "waiting" in stub) t.waiting = !!stub.waiting; // a reply says whether it still asks him something
   saveMirror(m);
   return m;
 };

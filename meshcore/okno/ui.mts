@@ -4,7 +4,7 @@
 
 type Summary = {
   id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
-  updatedAt: string; settled: boolean; snoozed: boolean; model?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
+  updatedAt: string; settled: boolean; snoozed: boolean; model?: string; modelKey?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
 };
 type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
 type State = {
@@ -12,7 +12,7 @@ type State = {
   delivery?: { ok: boolean; at: string };
   copy: { newest?: string; missing: { machine: string; since?: string; error?: string }[] };
   status?: string; threads: Summary[]; system: { unread: number }; projects: [string, string][]; lastNew?: string; newError?: { at: number; text: string };
-  models: { alias: string; label: string; provider?: string }[]; defaultModel: string;
+  models: { alias: string; label: string; provider?: string; key: string }[]; defaultModel: string;
   nodes: { packets: number; list: Node[]; lastAdvert?: number; advertEvery: number };
 };
 type Msg = { role: string; text: string; via?: string; at?: string; more?: number };
@@ -140,7 +140,7 @@ const refresh = async () => {
     // A status from before the window opened is not news.
     if (state.status !== statusSeen) { statusAt = statusSeen === undefined && !opened ? 0 : Date.now(); statusSeen = state.status; }
     opened = true;
-    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; follow = ""; select(state.lastNew, false); }
+    if (newSent && state.lastNew && state.lastNew !== newBefore && state.threads.some((t) => t.id === state!.lastNew)) { newSent = false; newText = ""; select(state.lastNew, false); }
     // The gateway did not start it: the text comes back to the box, the hint says why.
     else if (newSent && state.newError && state.newError.at > newErrorSeen) {
       newSent = false;
@@ -472,12 +472,12 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 // The model menu of a new thread, above the composer as T3's: click or Enter picks, Escape closes.
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
-  const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
+  const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.modelKey;
   const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead" role="presentation">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s iným modelom:</div>`;
   if (head) modelMenu.setAttribute("aria-describedby", "menuHead"); else modelMenu.removeAttribute("aria-describedby");
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
-    : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.label === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.label === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
+    : `<button type="button" role="menuitem" data-model="${esc(m.alias)}"${m.key === now ? ' data-current aria-current="true"' : ""}>${providerIcon(m.provider)}<span>${esc(m.label)}</span>${m.key === now ? `<span class="meta">tento</span>` : ""}</button>`).join("");
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;

@@ -238,9 +238,17 @@ type Shown = {
 const answer = async (to: string, id: string, threadId: string, runId: string, machine: string, req?: string) => {
   const head = req ? `${id}%${req}` : id;
   const t0 = Date.now();
-  let told = false;
+  // A new thread on another machine says at once that it started (over ssh the first look takes seconds).
+  let told = !!req && machine !== GATEWAY_MACHINE;
+  if (told) void sendQueued(to, `▶ ${head} beží\n`);
   for (;;) {
     await new Promise((r) => setTimeout(r, machine === GATEWAY_MACHINE ? 3000 : 6000)); // over ssh: a login each time
+    // Checked before the look, so a machine that stops answering still ends in a reply.
+    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${head} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
+    if (!told && Date.now() - t0 > 20_000) {
+      told = true;
+      void sendQueued(to, `▶ ${head} beží\n`);
+    }
     const r = await run(["thread", "show", threadId, "--messages", "6", "--json"], undefined, machine);
     let shown: Shown = {};
     try { shown = JSON.parse(r.out); } catch { continue; }
@@ -254,11 +262,6 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
       const text = shown.messages?.filter((m) => m.role === "assistant" && ordinal(m.runId) >= ours).at(-1)?.text ?? "";
       const mark = t.waitingForInput ? "? čaká" : t.status === "completed" ? "✓" : t.status;
       return reply(to, `${head} ${mark}: ${text || "(bez odpovede)"}`, id);
-    }
-    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${head} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
-    if (!told && Date.now() - t0 > 20_000) {
-      told = true;
-      void sendQueued(to, `▶ ${head} beží\n`);
     }
   }
 };

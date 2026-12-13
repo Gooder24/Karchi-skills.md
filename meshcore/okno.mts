@@ -11,7 +11,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MODEL, MODELS, providerOf } from "./modely.mts";
+import { DEFAULT_MODEL, MODELS, modelKey, providerOf } from "./modely.mts";
 import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, joined, said } from "./relacia.mts";
 import { GATEWAY_MACHINE, address, machineOf, shortId, type Msg, type Thread } from "./zrkadlo.mts";
 
@@ -31,6 +31,7 @@ const summary = (r: Relacia, t: Thread) => ({
   settled: t.settled,
   snoozed: !!t.snoozedUntil && Date.parse(t.snoozedUntil) > Date.now(),
   model: t.model,
+  modelKey: t.modelKey,
   provider: t.provider,
   waitingReply: r.waiting.has(t.id),
   fetchingMore: r.fetching.has(t.id),
@@ -58,7 +59,7 @@ const state = (r: Relacia) => {
     threads: r.threads().map((t) => summary(r, t)),
     system: { unread: r.systemLog.length },
     projects: NEW_PROJECTS,
-    models: MODELS.map((m) => ({ alias: m.alias, label: m.label, provider: providerOf(m.provider) })),
+    models: MODELS.map((m) => ({ alias: m.alias, label: m.label, provider: providerOf(m.provider), key: modelKey(m) })),
     defaultModel: DEFAULT_MODEL,
     lastNew: r.lastNew,
     newError: r.newError,

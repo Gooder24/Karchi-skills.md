@@ -222,6 +222,7 @@ test("a reply that comes before the radio confirms its command does not leave th
   const child = spawn(process.execPath, ["--input-type=module", "-e",
     `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
      const r = new Relacia(() => {});
+     let n = 0; r["newReq"] = () => String(++n); // numbers 1, 2, … here
      r["pendingNew"].push({ project: "", text: "otázka" });
      r["onReply"]({ kind: "reply", short: "abc123", machine: "asus", raw: "", body: "odpoveď", status: "completed" });
      const id = Object.keys(r.mirror.threads).find((k) => k.startsWith("mesh:"));
@@ -284,7 +285,7 @@ test("a reply that comes before the radio confirms its command does not leave th
      const { addMessage } = await import(${JSON.stringify(new URL("./zrkadlo.mts", import.meta.url).href)});
      await r.newThread("scratch", "skôr v kópii ako odpoveď", "opus");
      r.mirror = addMessage("mcp:77777700-0000", { role: "user", text: "skôr v kópii ako odpoveď" }, { machine: "asus", title: "skôr v kópii", project: "", status: "running" });
-     r["onReply"]({ kind: "reply", short: "777777", machine: "asus", raw: "", body: "prvá odpoveď", status: "completed" });
+     r["onReply"]({ kind: "reply", short: "777777", machine: "asus", req: "5", raw: "", body: "prvá odpoveď", status: "completed" });
      sent.push(r.lastNew === "mcp:77777700-0000" && !r["pendingNew"].some((p) => p.text === "skôr v kópii ako odpoveď") && !r.mirror.threads["mesh:777777"] ? "claimed" : "not claimed");
      // an older thread whose stub the copy replaced answers while a new one waits: the new one keeps waiting
      r.mirror = addMessage("mesh:888888", { role: "user", text: "staré cez rádio" }, { machine: "asus", title: "staré", project: "", status: "running" });
@@ -298,8 +299,8 @@ test("a reply that comes before the radio confirms its command does not leave th
      r.dropNew("asus");
      sent.push(r["pendingNew"].some((p) => p.text === "nové čaká") ? "still waits" : "let go");
      // a new thread the gateway could not start: its message waits no more and the window is told why
-     r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus" }, { project: "", text: "nepôjde", machine: "dell" });
-     r["onReply"]({ kind: "reply", raw: "new: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
+     r["pendingNew"].push({ project: "", text: "staršie, ešte bez odpovede", machine: "asus", req: "x1" }, { project: "", text: "nepôjde", machine: "dell", req: "x2" });
+     r["onReply"]({ kind: "reply", raw: "new%x2: ! dell: ssh: connect to host dell port 22: Connection timed out", body: "" });
      sent.push(r["pendingNew"].map((p) => p.text).join() === "staršie, ešte bez odpovede" && /dell/.test(r.newError?.text ?? "") ? "error back" : "error lost");
      console.log(JSON.stringify({ waiting: early, reopened, newWaits, lateClears, notStuck, sStays, stillWaits, answered: !r.waiting.has(id), sent }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
@@ -342,6 +343,7 @@ test("each answer finds its own new thread by the number the gateway echoes", as
   const child = spawn(process.execPath, ["--input-type=module", "-e",
     `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
      const r = new Relacia(() => {});
+     let n = 0; r["newReq"] = () => String(++n);
      r["sendRaw"] = async () => undefined;
      await r.newThread("scratch", "A", "opus"); // %1
      r.dropNew(); // Nečakať
@@ -351,11 +353,21 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r["onReply"]({ kind: "reply", raw: "new%1: ! dell: neskoré odmietnutie A", body: "" });
      const bKept = r["pendingNew"].map((p) => p.text).join() === "B";
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", req: "2", raw: "", body: "odpoveď B", status: "completed" });
-     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew }));`],
+     // A's send fails only after Nečakať and after B went: B stays
+     let fail; r["sendRaw"] = () => new Promise((done) => { fail = done; });
+     const a2 = r.newThread("scratch", "A2", "opus"); r.dropNew();
+     r["sendRaw"] = async () => undefined; await r.newThread("scratch", "B2", "opus");
+     fail("rádio nie je pripojené"); await a2;
+     const b2Kept = r["pendingNew"].some((p) => p.text === "B2");
+     // a radio reply that no longer asks him anything clears „čaká na teba“
+     r.mirror.threads["mesh:bbbbbb"].waiting = true;
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "hotovo", status: "completed" });
+     const answered = r.mirror.threads["mesh:bbbbbb"].waiting === false;
+     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew, b2Kept, answered }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:bbbbbb" });
+  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:bbbbbb", b2Kept: true, answered: true });
 });
