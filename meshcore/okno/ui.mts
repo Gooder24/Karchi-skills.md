@@ -35,7 +35,10 @@ let selected = decodeURIComponent(location.hash.slice(1)) || SYSTEM; // a thread
 let machine = ""; // the filter: "" every machine
 let project = "scratch"; // where a new thread starts
 let model = ""; // its model (an alias of state.models), the default until one is picked
-let follow = ""; // the thread a new one goes on from (sent as ^address), set by the model menu of a thread
+// The address (`<id>[@stroj]`) of the thread a new one goes on from, sent as ^address; set by a thread's model menu.
+// An address, not a row id: a radio-only row and the real thread the copy brings in its place share it.
+let follow = "";
+const followed = () => state?.threads.find((t) => t.address === follow);
 const autoOpened = new Set<string>(); // groups opened only because the open thread is in them
 const closedByHand = new Set<string>(); // groups he closed himself: the open thread does not reopen them
 const open = new Set<string>(); // the sidebar's groups shown open, as T3's Working, Snoozed and Settled
@@ -50,10 +53,10 @@ let handledReq = ""; // the request whose end was acted on (the session forgets 
 let newFailed = ""; // why the last new thread did not start, shown in the new-thread view until the next send
 let newFailedHere = false; // the radio of this window did not get it out (not asus refusing it)
 // A new thread's text that did not go comes back where it was typed, before anything typed meanwhile.
-const giveBack = (sent: string) => {
+const giveBack = (sent: string, link = "") => {
   const join = (typed: string) => typed.trim() ? `${sent}\n${typed}` : sent;
-  if (selected === "nove") { text.value = join(text.value); drawComposer(); }
-  else drafts.set("nove", join(drafts.get("nove") ?? ""));
+  if (selected === "nove" && follow === link) { text.value = join(text.value); drawComposer(); }
+  else drafts.set(`nove|${link}`, join(drafts.get(`nove|${link}`) ?? ""));
 };
 
 // Text
@@ -157,9 +160,8 @@ const refresh = async () => {
       newFailedHere = nr.state === "nedoručené" && /^nedoručené/.test(nr.error ?? ""); // sent, but asus did not confirm
       if (nr.model) model = nr.model;
       if (!nr.from) project = nr.project || project;
-      const link = nr.from ? state.threads.find((t) => t.address === nr.from)?.id ?? "" : "";
-      if (selected === "nove") follow = link; else followDraft = link;
-      giveBack(nr.text);
+      if (selected === "nove" && follow !== (nr.from ?? "")) select("nove", false, nr.from ?? ""); // its own draft, in view
+      giveBack(nr.text, nr.from ?? "");
       drawn.thread = "";
     }
     // A thread that came only over the radio (mesh:<short id>) gives way to the real one when the copy brings it.
@@ -206,7 +208,7 @@ const providerIcon = (p?: string) => p ? `<span class="prov ${esc(p)}" title="${
 const projectName = (name: string) => name && name !== "No project" ? name : "bez projektu";
 // In a new thread: which thread it goes on from, with ✕ to drop it.
 const followNote = () => {
-  const t = state?.threads.find((x) => x.id === follow);
+  const t = followed();
   return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“: nové vlákno pobeží tam, kde ono, na ${esc(t.machine)}${t.project && t.project !== "No project" ? ` v projekte ${esc(t.project)}` : ", bez projektu"}, a jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
 };
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
@@ -278,10 +280,10 @@ const drawThread = () => {
   let headHtml: string, body: string;
   const back = `<button class="icon-btn back" id="backBtn" title="Späť na vlákna">${ICON.back}</button>`;
   if (selected === "nove") {
-    const on = state.threads.find((x) => x.id === follow)?.machine ?? state.gateway;
+    const on = followed()?.machine ?? state.gateway;
     headHtml = `${back}<div class="where"><b>Nové vlákno</b><span class="sep">·</span><span class="proj">na ${esc(on)} cez rádio</span></div>`;
     // What was sent stays in sight until the new thread opens with its first reply.
-    const sending = /^posielam/.test(state.status ?? "");
+    const sending = state.newRequest?.state === "posiela sa";
     const nr = waitingNew() ? state.newRequest : undefined;
     const sent = nr ? `<div class="msg user out"><div class="bubble">${esc(nr.text)}</div><div class="meta">${sending ? "posiela sa rádiom…" : "cez rádio"}</div></div>
       ${sending ? "" : `<div class="note">Doručené na asus. Zakladá sa nové vlákno; otvorí sa tu samo, keď príde prvá odpoveď. <button type="button" class="btn small" data-nowait title="Keď odpoveď nepríde (asus sa reštartoval, správa sa stratila): uvoľní políčko pre ďalšie nové vlákno">Nečakať</button></div>`}` : "";
@@ -342,8 +344,7 @@ const drawComposer = () => {
     selected === "nove" ? "O čom má byť nové vlákno?" : selected === SYSTEM ? "Príkaz pre asus, napríklad ls" : `Napíš správu do ${t?.title ?? "vlákna"}…`;
   const value = text.value.trim();
   const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
-  const follows = state.threads.find((x) => x.id === follow);
-  const command = selected === "nove" ? ["new", !follows && project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, "%xx", value].filter(Boolean).join(" ")
+  const command = selected === "nove" ? ["new", !follow && project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follow && `^${follow}`, "%xx", value].filter(Boolean).join(" ")
     : t ? `${t.address} ${value}` : value;
   // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
   const label = selected === "nove" ? chosen?.label : t ? t.model ?? "Model ?" : undefined;
@@ -384,18 +385,19 @@ const draw = () => {
 
 // Doing
 
-// A new thread's draft keeps the thread it goes on from: leaving and coming back brings both.
-let followDraft = "";
-const swapDraft = (id: string) => {
-  if (id === selected) return;
-  drafts.set(selected, text.value);
-  if (selected === "nove") followDraft = text.value.trim() ? follow : "";
-  text.value = drafts.get(id) ?? "";
+// Drafts by where they go: a thread, a new thread („nove|“), or a new thread going on from one („nove|<address>“), so
+// two continuations never mix and each keeps its source.
+const draftKey = (id = selected, link = follow) => id === "nove" ? `nove|${link}` : id;
+const swapDraft = (id: string, link = "") => {
+  if (draftKey(id, link) === draftKey()) return;
+  drafts.set(draftKey(), text.value);
+  text.value = drafts.get(draftKey(id, link)) ?? "";
 };
-const select = (id: string, focus = true) => {
-  swapDraft(id);
+// `link`: for a new thread, the address of the thread it goes on from (the model menu of that thread).
+const select = (id: string, focus = true, link = "") => {
+  swapDraft(id, link);
   selected = id;
-  follow = id === "nove" && text.value.trim() ? followDraft : ""; // with its draft; the model menu sets it after this
+  follow = id === "nove" ? link : "";
   // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place; a group opened only
   // for it closes again when another thread is opened.
   const sel = state?.threads.find((t) => t.id === id);
@@ -418,19 +420,19 @@ const send = () => {
     newFailed = "";
     // How it went comes back as state.newRequest (refresh). Only a request the session refused outright (no number)
     // is given back here.
-    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: state?.threads.find((t) => t.id === follow)?.address }) })
+    void fetch("akcia", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "new", project, text: value, model: model || state?.defaultModel, from: follow || undefined }) })
       .then((res) => res.json() as Promise<{ ok?: boolean; error?: string; req?: string }>).catch((): { ok?: boolean; error?: string; req?: string } => ({ ok: false }))
       .then((res) => {
         if (res.ok || res.req) return; // a request: its end comes as state.newRequest
         newFailed = res.error ?? "rádio správu neposlalo";
         newFailedHere = false;
         drawn.thread = ""; drawThread();
-        giveBack(value);
+        giveBack(value, follow);
       });
   }
   else void act({ kind: "write", thread: selected, text: value });
   text.value = "";
-  drafts.delete(selected);
+  drafts.delete(draftKey());
   drawComposer();
 };
 
@@ -474,7 +476,7 @@ document.addEventListener("click", (e) => {
     const req = state?.newRequest?.req;
     if (req) void act({ kind: "nowait", req }).then(() => refresh()).then(() => text.focus());
   }
-  else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
+  else if (button.dataset.unfollow !== undefined) { drafts.delete(draftKey()); follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.dataset.project) { project = button.dataset.project; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
   else if (button.id === "nodesBtn") { nodesBox.hidden = !nodesBox.hidden; drawn.radio = ""; drawRadio(); }
   else if (button.id === "syncBtn") void act({ kind: "sync" });
@@ -513,8 +515,7 @@ modelMenu.addEventListener("click", (e) => {
     text.value = "";
     drafts.delete(from.id);
     project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
-    select("nove");
-    follow = from.id;
+    select("nove", true, from.address); // its own draft: a continuation of another thread stays apart
     if (typed.trim()) text.value = text.value.trim() ? `${typed}\n${text.value}` : typed;
     drawn.thread = ""; drawThread();
   }

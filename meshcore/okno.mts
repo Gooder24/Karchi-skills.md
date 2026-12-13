@@ -148,9 +148,13 @@ export const okno = async (serverOnly: boolean) => {
         // A new thread has no place in the window yet, so the page waits for it to keep the text when it did not go.
         // `req`: the session took it as a request (state.newRequest tells how it goes); without one it refused it outright.
         if (a.kind === "new") {
-          const before = r.newRequest?.req;
-          void r.newThread(a.project, a.text, a.model, a.from).catch(failed)
-            .then((error) => json(res, { ok: !error, error, req: r.newRequest && r.newRequest.req !== before ? r.newRequest.req : undefined }));
+          // One new thread at a time from the window: it follows only one, and each answer names its own request.
+          const on = r.newRequest?.state;
+          if (on === "posiela sa" || on === "doručené") { json(res, { ok: false, error: "čaká sa na predošlé nové vlákno" }); return; }
+          const before = r.newRequest;
+          const going = r.newThread(a.project, a.text, a.model, a.from);
+          const req = r.newRequest !== before ? r.newRequest?.req : undefined; // set before newThread's first await
+          void going.catch(failed).then((error) => json(res, { ok: !error, error, req }));
           return;
         }
         // The rest is answered at once: the radio takes seconds, and the page follows it through the changes.

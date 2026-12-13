@@ -288,7 +288,11 @@ export class Relacia {
   // A reply to `s` or `v` (also the window's own `v`) comes about 12 s after delivery; one that has not come in a
   // minute was lost.
   private dropStale() {
-    this.pendingNew = this.pendingNew.filter((p) => !p.at || Date.now() - p.at < 35 * 60_000);
+    for (const p of this.pendingNew.filter((x) => x.at && Date.now() - x.at > 35 * 60_000)) {
+      this.pendingNew.splice(this.pendingNew.indexOf(p), 1);
+      const nr = this.newRequest; // the window stops waiting too, and gets the text back
+      if (nr && nr.req === p.req && (nr.state === "posiela sa" || nr.state === "doručené")) Object.assign(nr, { state: "odmietnuté", error: "odpoveď neprišla ani za 35 minút" });
+    }
     const before = this.asked.size;
     for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
       this.asked.delete(id);
