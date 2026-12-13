@@ -168,10 +168,11 @@ const projectIcon = (name: string) => !name || name === "No project" ? ICON.noPr
   : `<span class="mono" aria-hidden="true">${esc([...name.replace(/[^\p{L}\p{N}]/gu, "")].slice(0, 2).join("").toUpperCase() || "?")}</span>`;
 const providerIcon = (p?: string) => p ? `<span class="prov ${esc(p)}" title="${esc(p)}">${ICON[p as keyof typeof ICON] ?? ICON.other}</span>` : "";
 
+const projectName = (name: string) => name && name !== "No project" ? name : "bez projektu";
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
-  <span class="r1"><span class="proj">${projectIcon(t.project)} ${esc(t.project && t.project !== "No project" ? t.project : "bez projektu")}</span>${pill(t)}</span>
+  <span class="r1"><span class="proj">${projectIcon(t.project)}<span class="clip">${esc(projectName(t.project))}</span></span>${pill(t)}</span>
   <span class="r2">${esc(t.title)}</span>
-  <span class="r3"><span class="mach">${ICON.monitor} ${esc(t.machine)}${t.readOnly ? " · len čítanie" : ""}</span><span class="model">${esc(t.model ?? "")}${providerIcon(t.provider)}</span></span></button>`;
+  <span class="r3"><span class="mach">${ICON.monitor}<span class="clip">${esc(t.machine)}${t.readOnly ? " · len čítanie" : ""}</span></span><span class="model"><span class="clip">${esc(t.model ?? "")}</span>${providerIcon(t.provider)}</span></span></button>`;
 
 const drawList = () => {
   if (!state) return;
@@ -185,11 +186,11 @@ const drawList = () => {
     <span class="r3"><span class="mach">ls, ? a odpovede bez vlákna</span></span></button>`;
   // Searching lists every match; otherwise the threads that want something, the open one, then T3's groups.
   const searching = !!q.value.trim();
-  const first = searching ? rows : rows.filter((t) => !groupOf(t) || t.id === selected);
+  const first = searching ? rows : rows.filter((t) => !groupOf(t));
   shown = [...(searching || machine ? [] : [SYSTEM]), ...first.map((t) => t.id)];
   let html = (searching || machine ? "" : system) + first.map(row).join("");
   if (!searching) for (const [id, name] of GROUPS) {
-    const members = rows.filter((t) => groupOf(t) === id && t.id !== selected);
+    const members = rows.filter((t) => groupOf(t) === id);
     if (!members.length) continue;
     html += `<button class="group" data-group="${id}" aria-expanded="${open.has(id)}"><span>${name}</span><span class="n">${members.length}</span>${ICON.chevron}</button>`;
     if (open.has(id)) { html += members.map(row).join(""); shown.push(...members.map((t) => t.id)); }
@@ -246,7 +247,7 @@ const drawThread = () => {
     body = `<p class="lead">Čo napíšeš sem, ide bráne na asuse tak, ako je: <code>ls</code> ukáže posledné vlákna, <code>?</code> pomoc. Sem prídu aj odpovede, ktoré nepatria žiadnemu vláknu.</p>`
       + (detail?.messages ?? []).map((m) => message(m)).join("");
   } else if (t && detail) {
-    headHtml = `${back}<div class="where"><span class="proj">${esc(t.project || "bez projektu")}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
+    headHtml = `${back}<div class="where"><span class="proj">${esc(projectName(t.project))}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
       <div class="tags"><span class="tag">${ICON.monitor} ${esc(t.machine)}</span><span class="tag ${esc(t.status)}">${esc(t.statusText)}</span></div>
       <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button></div>`;
     const msgs = detail.messages.map((m, i, all) => message(m, i === all.findLastIndex((o) => o.role === "assistant") ? t : undefined)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
@@ -295,15 +296,18 @@ const drawComposer = () => {
     selected === "nove" ? "O čom má byť nové vlákno?" : selected === SYSTEM ? "Príkaz pre asus, napríklad ls" : `Napíš správu do ${t?.title ?? "vlákna"}…`;
   const value = text.value.trim();
   const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
-  const command = selected === "nove" ? `new ${project} ~${chosen?.alias} ${value}` : t ? `${t.address} ${value}` : value;
+  const command = selected === "nove" ? ["new", project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, value].filter(Boolean).join(" ")
+    : t ? `${t.address} ${value}` : value;
   // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
   const label = selected === "nove" ? chosen?.label : t?.model;
-  const btn = selected === SYSTEM || !label ? "" : `${providerIcon(selected === "nove" ? chosen?.provider : t?.provider)}<span>${esc(label)}</span>${selected === "nove" ? ICON.down : ""}`;
+  const btn = selected === SYSTEM || !label ? "" : `${providerIcon(selected === "nove" ? chosen?.provider : t?.provider)}<span>${esc(label)}</span>${ICON.down}`;
   if (modelBtn.innerHTML !== btn) modelBtn.innerHTML = btn;
   modelBtn.hidden = !btn;
-  modelBtn.disabled = selected !== "nove";
-  modelBtn.title = selected === "nove" ? "Model nového vlákna" : "Model tohto vlákna. Cez rádio ho nezmeníš: T3 príkaz, ktorý správu doručí, model nemení. Nové vlákno si ho vyberie.";
-  if (selected !== "nove") modelMenu.hidden = true;
+  modelBtn.disabled = !!ro;
+  modelBtn.classList.toggle("fixed", selected !== "nove");
+  modelBtn.title = selected === "nove" ? "Model nového vlákna"
+    : "Model tohto vlákna. Cez rádio ho nezmeníš (T3 príkaz, ktorý správu doručí, model nemení); vieš však pokračovať v novom vlákne s iným modelom.";
+  if (modelBtn.disabled) modelMenu.hidden = true;
   const fresh = state.status && Date.now() - statusAt < 15_000;
   hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené/.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
@@ -339,6 +343,9 @@ const swapDraft = (id: string) => {
 const select = (id: string, focus = true) => {
   swapDraft(id);
   selected = id;
+  // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place.
+  const sel = state?.threads.find((t) => t.id === id);
+  if (sel && groupOf(sel)) open.add(groupOf(sel));
   history.replaceState(null, "", `#${encodeURIComponent(id)}`);
   drawn.thread = "";
   void refresh().then(() => { if (focus && !text.disabled) text.focus(); });
@@ -407,8 +414,9 @@ document.addEventListener("click", (e) => {
 $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
 // The model menu of a new thread, above the composer as T3's: click or Enter picks, Escape closes.
 const drawMenu = () => {
-  const current = model || state?.defaultModel;
-  modelMenu.innerHTML = (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`).join("");
+  const current = selected === "nove" ? model || state?.defaultModel : undefined;
+  const head = selected === "nove" ? "" : `<div class="menu-head">Pokračovať v novom vlákne s modelom</div>`;
+  modelMenu.innerHTML = head + (state?.models ?? []).map((m) => `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`).join("");
 };
 modelBtn.addEventListener("click", () => {
   modelMenu.hidden = !modelMenu.hidden;
@@ -419,8 +427,17 @@ modelMenu.addEventListener("click", (e) => {
   if (!pick) return;
   model = pick.dataset.model!;
   modelMenu.hidden = true;
+  const from = selected !== "nove" ? state?.threads.find((t) => t.id === selected) : undefined;
+  if (from) {
+    // An existing thread keeps its model: the conversation goes on in a new thread on the picked one, told where
+    // to pick it up (the agent finds the thread by its title and address).
+    project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
+    select("nove");
+    if (!text.value.trim()) text.value = `Nadviaž na vlákno „${from.title}“ (${from.address}): `;
+  }
   drawComposer();
   text.focus();
+  text.setSelectionRange(text.value.length, text.value.length);
 });
 modelMenu.addEventListener("keydown", (e) => {
   const items = [...modelMenu.querySelectorAll<HTMLButtonElement>("button")];

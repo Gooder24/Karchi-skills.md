@@ -186,7 +186,7 @@ const handle = async (from: string, text: string) => {
     if (n.error !== undefined) return reply(from, n.error);
     if (!n.body) return reply(from, "new [proj] [~model] <text>");
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
-    const r = await run(["thread", "start", projectPath(n.project), "-", "--title", n.body.slice(0, 60), ...(n.model ? startFlags(n.model) : []), "--json"],
+    const r = await run(["thread", "start", projectPath(n.project), "-", "--title", n.body.slice(0, 60), ...startFlags(n.model), "--json"],
       n.body + PROMPT_SUFFIX);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
