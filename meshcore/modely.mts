@@ -13,7 +13,10 @@ export const MODELS: Model[] = [
 ];
 export const DEFAULT_MODEL = "opus";
 
-// `new` after its first word: the project alias, `~model` and `^<id>[@stroj]`, all optional, then the text. Without
+// `new` after its first word, in this order and all optional: the project alias, `~model`, `^<id>[@stroj]` and `%<req>`,
+// then the text. `%req` is the window's number for this request: the gateway puts it into the new thread's first reply
+// (`<id>%req ✓: …`) or its refusal (`new%req: …`), so each answer finds its request; a text after it is never read
+// as a token. Without
 // `~model` the thread starts on DEFAULT_MODEL, so the window's default label is true; the window leaves `~opus` out to
 // save bytes. `^` names the thread the new one goes on from (another model for the same work): the gateway puts its
 // full id into the prompt, so the radio carries only its short address.
@@ -22,13 +25,15 @@ export const parseNew = (rest: string, projects: Record<string, unknown>, defaul
   const first = words.split(/\s+/, 1)[0] ?? "";
   const project = first && first in projects ? first : defaultProject;
   if (project === first) words = words.slice(first.length).trim();
-  const tilde = words.match(/^~(\S+)\s*/);
+  const tilde = words.match(/^~(\S+)(?:\s+|$)/);
   const model = tilde ? MODELS.find((m) => m.alias === tilde[1]!.toLowerCase()) : undefined;
   if (tilde && !model) return { project, error: `neznámy model ~${tilde[1]}; ${MODELS.map((m) => `~${m.alias}`).join(" ")}` };
   if (tilde) words = words.slice(tilde[0].length);
-  const caret = words.match(/^\^([0-9a-f]{6}(?:@[a-z0-9]+)?)\s*/);
+  const caret = words.match(/^\^([0-9a-f]{6}(?:@[a-z0-9]+)?)(?:\s+|$)/);
   if (caret) words = words.slice(caret[0].length);
-  return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, from: caret?.[1], body: words };
+  const req = words.match(/^%([0-9a-z]{1,3})(?:\s+|$)/);
+  if (req) words = words.slice(req[0].length);
+  return { project, model: model ?? MODELS.find((m) => m.alias === DEFAULT_MODEL)!, from: caret?.[1], req: req?.[1], body: words };
 };
 
 // The flags of `t3 thread start` for a model.

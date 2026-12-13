@@ -307,19 +307,22 @@ test("a reply that comes before the radio confirms its command does not leave th
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku ~/weft padá", "new scratch ahoj", "new ~sol ahoj", "new ~sol ^0e1543@dell pokračuj", "stub on dell", "mcp:def45600-0000", "new scratch skôr v kópii ako odpoveď", "claimed", "new scratch nové čaká", "old not claimed", "let go", "error back"] });
+  assert.deepEqual(JSON.parse(out), { waiting: false, reopened: true, newWaits: true, lateClears: true, notStuck: true, sStays: true, stillWaits: true, answered: true, sent: ["new weft ~haiku %1 ~/weft padá", "new scratch %2 ahoj", "new ~sol %3 ahoj", "new ~sol ^0e1543@dell %4 pokračuj", "stub on dell", "mcp:def45600-0000", "new scratch %5 skôr v kópii ako odpoveď", "claimed", "new scratch %6 nové čaká", "old not claimed", "let go", "error back"] });
 });
 
 test("a new thread over the radio may name its model: new [proj] [~model] text", async () => {
   const { parseNew, startFlags, modelLabel } = await import("./modely.mts");
   const projects = { scratch: 1, weft: 1 };
-  assert.deepEqual(parseNew("weft ~haiku ahoj svet", projects, "scratch"), { project: "weft", model: (await import("./modely.mts")).MODELS[2], from: undefined, body: "ahoj svet" });
+  assert.deepEqual(parseNew("weft ~haiku ahoj svet", projects, "scratch"), { project: "weft", model: (await import("./modely.mts")).MODELS[2], from: undefined, req: undefined, body: "ahoj svet" });
   // ^address: the thread a new one goes on from
   assert.deepEqual(parseNew("weft ~sol ^0e1543@dell pokračuj", projects, "scratch").from, "0e1543@dell");
   assert.equal(parseNew("^0e1543 pokračuj", projects, "scratch").body, "pokračuj");
   assert.equal(parseNew("~sol ahoj", projects, "scratch").model?.model, "gpt-6.2-sol");
   // without ~model the gateway starts the window's default, so its label is true
-  assert.deepEqual(parseNew("ahoj ~haiku", projects, "scratch"), { project: "scratch", model: (await import("./modely.mts")).MODELS[0], from: undefined, body: "ahoj ~haiku" });
+  assert.deepEqual(parseNew("ahoj ~haiku", projects, "scratch"), { project: "scratch", model: (await import("./modely.mts")).MODELS[0], from: undefined, req: undefined, body: "ahoj ~haiku" });
+  // %req is the last token: what follows is text, also when it looks like a token
+  assert.deepEqual([parseNew("weft ~sol %1a ~haiku je slovo", projects, "scratch")].map((n) => [n.model?.alias, n.req, n.body]), [["sol", "1a", "~haiku je slovo"]]);
+  assert.equal(parseNew("^1234567 text", projects, "scratch").from, undefined); // a token ends at a space
   assert.match(parseNew("~gpt9 ahoj", projects, "scratch").error ?? "", /neznámy model ~gpt9/);
   assert.deepEqual(startFlags(parseNew("~neon x", projects, "scratch").model!),
     ["--provider", "antigravity_m_j", "--model", "gemini-4-neon", "--option", "thought_level=high"]);
@@ -329,4 +332,30 @@ test("a new thread over the radio may name its model: new [proj] [~model] text",
   assert.equal(modelLabel({ instanceId: "opencode", model: "opencode/deepseek-v4.1-flash-free", options: [{ id: "variant", value: "t3:default" }] }), "Deepseek V4.1 Flash Free");
   assert.equal(modelLabel({ instanceId: "opencode", model: "opencode-go/kimi-k3.1-pro" }), "Kimi K3.1 Pro");
   assert.equal(modelLabel({ instanceId: "antigravity_m_j", model: "gemini-4-neon-medium" }), "Gemini 4 Neon Medium");
+});
+
+test("each answer finds its own new thread by the number the gateway echoes", async () => {
+  const [one] = replies()("abc123%5 ✓: hotovo ■");
+  const [run] = replies()("▶ abc123@dell%2a beží\n");
+  assert.deepEqual([one?.short, one?.req, one?.body, run?.machine, run?.req], ["abc123", "5", "hotovo", "dell", "2a"]);
+  const home = mkdtempSync(join(tmpdir(), "mesh-test-"));
+  const child = spawn(process.execPath, ["--input-type=module", "-e",
+    `const { Relacia } = await import(${JSON.stringify(new URL("./relacia.mts", import.meta.url).href)});
+     const r = new Relacia(() => {});
+     r["sendRaw"] = async () => undefined;
+     await r.newThread("scratch", "A", "opus"); // %1
+     r.dropNew(); // Nečakať
+     await r.newThread("scratch", "B", "opus"); // %2
+     r["onReply"]({ kind: "reply", short: "aaaaaa", machine: "asus", req: "1", raw: "", body: "neskorá odpoveď A", status: "completed" });
+     const aIgnored = !r.mirror.threads["mesh:aaaaaa"] && r["pendingNew"].length === 1;
+     r["onReply"]({ kind: "reply", raw: "new%1: ! dell: neskoré odmietnutie A", body: "" });
+     const bKept = r["pendingNew"].map((p) => p.text).join() === "B";
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", req: "2", raw: "", body: "odpoveď B", status: "completed" });
+     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, lastNew: r.lastNew }));`],
+    { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  child.stdout!.on("data", (d: Buffer) => { out += d; });
+  await once(child, "exit");
+  rmSync(home, { recursive: true });
+  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", lastNew: "mesh:bbbbbb" });
 });

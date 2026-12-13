@@ -36,6 +36,7 @@ let project = "scratch"; // where a new thread starts
 let model = ""; // its model (an alias of state.models), the default until one is picked
 let follow = ""; // the thread a new one goes on from (sent as ^address), set by the model menu of a thread
 const autoOpened = new Set<string>(); // groups opened only because the open thread is in them
+const closedByHand = new Set<string>(); // groups he closed himself: the open thread does not reopen them
 const open = new Set<string>(); // the sidebar's groups shown open, as T3's Working, Snoozed and Settled
 let shown: string[] = []; // the sidebar's rows in order, for Alt+↑/↓
 let drawn = { list: "", thread: "", radio: "" };
@@ -211,6 +212,9 @@ const drawList = () => {
     <span class="r3"><span class="mach">ls, ? a odpovede bez vlákna</span></span></button>`;
   // Searching lists every match; otherwise the threads that want something, the open one, then T3's groups.
   const searching = !!q.value.trim();
+  // The open thread is shown in its group (it may have moved there), unless he closed that group himself.
+  const sel = rows.find((t) => t.id === selected), selGroup = sel ? groupOf(sel) : "";
+  if (selGroup && !open.has(selGroup) && !closedByHand.has(selGroup)) { open.add(selGroup); autoOpened.add(selGroup); }
   const first = searching ? rows : rows.filter((t) => !groupOf(t));
   shown = [...(searching || machine ? [] : [SYSTEM]), ...first.map((t) => t.id)];
   let html = (searching || machine ? "" : system) + first.map(row).join("");
@@ -324,7 +328,7 @@ const drawComposer = () => {
   const value = text.value.trim();
   const chosen = state.models.find((m) => m.alias === (model || state!.defaultModel));
   const follows = state.threads.find((x) => x.id === follow);
-  const command = selected === "nove" ? ["new", !follows && project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, value].filter(Boolean).join(" ")
+  const command = selected === "nove" ? ["new", !follows && project, chosen && chosen.alias !== state.defaultModel && `~${chosen.alias}`, follows && `^${follows.address}`, "%xx", value].filter(Boolean).join(" ")
     : t ? `${t.address} ${value}` : value;
   // The model, where T3 shows it: a new thread picks one, an existing thread says which it runs on.
   const label = selected === "nove" ? chosen?.label : t ? t.model ?? "Model ?" : undefined;
@@ -365,15 +369,18 @@ const draw = () => {
 
 // Doing
 
+// A new thread's draft keeps the thread it goes on from: leaving and coming back brings both.
+let followDraft = "";
 const swapDraft = (id: string) => {
   if (id === selected) return;
   drafts.set(selected, text.value);
+  if (selected === "nove") followDraft = text.value.trim() ? follow : "";
   text.value = drafts.get(id) ?? "";
 };
 const select = (id: string, focus = true) => {
   swapDraft(id);
   selected = id;
-  follow = ""; // only the model menu of a thread sets it, after this
+  follow = id === "nove" && text.value.trim() ? followDraft : ""; // with its draft; the model menu sets it after this
   // A thread in a group shows there, the group opened, as T3 keeps the open thread in its place; a group opened only
   // for it closes again when another thread is opened.
   const sel = state?.threads.find((t) => t.id === id);
@@ -418,7 +425,11 @@ const send = () => {
 
 list.addEventListener("click", (e) => {
   const group = (e.target as HTMLElement).closest<HTMLElement>("[data-group]");
-  if (group) { const id = group.dataset.group!; open.has(id) ? open.delete(id) : open.add(id); autoOpened.delete(id); drawn.list = ""; drawList(); return; }
+  if (group) {
+    const id = group.dataset.group!;
+    if (open.has(id)) { open.delete(id); closedByHand.add(id); } else { open.add(id); closedByHand.delete(id); }
+    autoOpened.delete(id); drawn.list = ""; drawList(); return;
+  }
   const row = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
   if (row) select(row.dataset.id!);
 });
@@ -447,7 +458,7 @@ document.addEventListener("click", (e) => {
   else if (button.dataset.drop) void act({ kind: "drop", id: Number(button.dataset.drop) });
   else if (button.dataset.nowait !== undefined) {
     // the session lets go of it too, so a late reply or the next new thread is not mixed up with it; the text comes back
-    void act({ kind: "nowait", machine: state?.threads.find((t) => t.id === follow)?.machine });
+    void act({ kind: "nowait" });
     newSent = false; giveBack(newText); newText = ""; drawn.thread = ""; drawThread(); text.focus();
   }
   else if (button.dataset.unfollow !== undefined) { follow = ""; drawn.thread = ""; drawThread(); drawComposer(); text.focus(); }
@@ -462,7 +473,7 @@ $<HTMLFormElement>("composer").addEventListener("submit", (e) => { e.preventDefa
 const drawMenu = () => {
   const current = selected === "nove" ? model || state?.defaultModel : undefined;
   const now = selected === "nove" ? undefined : state?.threads.find((t) => t.id === selected)?.model;
-  const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead" role="presentation">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s modelom:</div>`;
+  const head = selected === "nove" ? "" : `<div class="menu-head" id="menuHead" role="presentation">Model tohto vlákna cez rádio nezmeníš. Pokračovať v novom vlákne s iným modelom:</div>`;
   if (head) modelMenu.setAttribute("aria-describedby", "menuHead"); else modelMenu.removeAttribute("aria-describedby");
   modelMenu.innerHTML = head + (state?.models ?? []).map((m) => selected === "nove"
     ? `<button type="button" role="menuitemradio" data-model="${esc(m.alias)}" aria-checked="${m.alias === current}">${providerIcon(m.provider)}<span>${esc(m.label)}</span></button>`
@@ -489,7 +500,7 @@ modelMenu.addEventListener("click", (e) => {
     project = state?.projects.find(([, name]) => name === projectName(from.project))?.[0] ?? "scratch";
     select("nove");
     follow = from.id;
-    if (typed.trim()) text.value = typed;
+    if (typed.trim()) text.value = text.value.trim() ? `${typed}\n${text.value}` : typed;
     drawn.thread = ""; drawThread();
   }
   drawComposer();

@@ -148,7 +148,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] [~model] [^id] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -183,31 +183,34 @@ const handle = async (from: string, text: string) => {
 
   if (lw === "new") {
     const n = parseNew(rest, config.projects, config.defaultProject);
-    // An answer that is not a new thread starts with "new: ", so the window knows its new thread did not start.
-    if (n.error !== undefined) return reply(from, `new: ${n.error}`);
-    if (!n.body) return reply(from, "new: new [proj] [~model] [^id] <text>");
+    // An answer that is not a new thread starts with "new[%req]: ", so the window knows which new thread did not start.
+    const no = `new${n.req ? `%${n.req}` : ""}: `;
+    if (n.error !== undefined) return reply(from, no + n.error);
+    if (!n.body) return reply(from, `${no}new [proj] [~model] [^id] <text>`);
     const earlier = n.from ? await resolveId(n.from) : undefined;
-    if (n.from && !earlier) return reply(from, `new: neznáme vlákno ^${n.from}`);
+    if (n.from && !earlier) return reply(from, `${no}neznáme vlákno ^${n.from}`);
     // A thread that goes on from another runs where that one ran, in its project: its checkout and changes are there.
     const where = earlier?.machine ?? GATEWAY_MACHINE;
-    let project = projectPath(n.project);
+    let project = projectPath(n.project), folder: string | undefined;
     if (earlier) {
       const shown = await run(["thread", "show", earlier.id, "--messages", "0", "--json"], undefined, where);
-      let projectId: string | undefined;
-      try { projectId = (JSON.parse(shown.out) as { thread?: { projectId?: string } }).thread?.projectId; } catch { /* below */ }
-      if (!projectId) return reply(from, `new: ${t3Error(shown, where)} (vlákno ^${n.from} sa nedá prečítať)`);
-      project = projectId;
+      let old: { projectId?: string; worktreePath?: string | null } | undefined;
+      try { old = (JSON.parse(shown.out) as { thread?: typeof old }).thread; } catch { /* below */ }
+      if (!old?.projectId) return reply(from, `${no}${t3Error(shown, where)} (vlákno ^${n.from} sa nedá prečítať)`);
+      project = old.projectId;
+      folder = old.worktreePath ?? undefined;
     }
-    const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}: jeho správy ukáže t3 thread show ${earlier.id} --messages 20.)` : "";
+    // A new thread starts in its project's folder; the old one may have worked in a worktree of its own.
+    const pointer = earlier ? `\n\n(Nadväzuje na vlákno ${earlier.id}${folder ? `, ktoré pracovalo v ${folder}` : ""}: jeho správy ukáže t3 thread show ${earlier.id} --messages 20.)` : "";
     // Not `start --wait`: T3 archives a thread started that way when it ends, and Karchi would not see it.
     const r = await run(["thread", "start", project, "-", "--title", n.body.slice(0, 60), ...startFlags(n.model), "--json"],
       n.body + pointer + PROMPT_SUFFIX, where);
     let started: { threadId?: string; runId?: string } = {};
     try { started = JSON.parse(r.out); } catch { /* error text in stderr */ }
-    if (!started.threadId || !started.runId) return reply(from, `new: ${t3Error(r, where)}`);
+    if (!started.threadId || !started.runId) return reply(from, no + t3Error(r, where));
     const id = shortId(started.threadId, where);
     save();
-    return answer(from, id, started.threadId, started.runId, where);
+    return answer(from, id, started.threadId, started.runId, where, n.req);
   }
   const found = parseAddress(word) ? await resolveId(word) : undefined;
   if (!found || !rest) return reply(from, `nepoznám „${word.slice(0, 20)}“. ${HELP}`);
@@ -231,7 +234,9 @@ type Shown = {
 
 // Waits for the run to end (or to ask a question) and sends its reply. A run longer than 20 s first gets a short
 // "it is running", so the sender knows the message arrived.
-const answer = async (to: string, id: string, threadId: string, runId: string, machine: string) => {
+// `req`: the window's number of the `new` that started the thread; its first reply carries it (`<id>%req`).
+const answer = async (to: string, id: string, threadId: string, runId: string, machine: string, req?: string) => {
+  const head = req ? `${id}%${req}` : id;
   const t0 = Date.now();
   let told = false;
   for (;;) {
@@ -248,12 +253,12 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
     if (ended || t.waitingForInput) {
       const text = shown.messages?.filter((m) => m.role === "assistant" && ordinal(m.runId) >= ours).at(-1)?.text ?? "";
       const mark = t.waitingForInput ? "? čaká" : t.status === "completed" ? "✓" : t.status;
-      return reply(to, `${id} ${mark}: ${text || "(bez odpovede)"}`, id);
+      return reply(to, `${head} ${mark}: ${text || "(bez odpovede)"}`, id);
     }
-    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${id} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
+    if (Date.now() - t0 > 30 * 60_000) return reply(to, `${head} ▶ beží 30 min, odpoveď neskôr: s ${id}`);
     if (!told && Date.now() - t0 > 20_000) {
       told = true;
-      void sendQueued(to, `▶ ${id} beží\n`);
+      void sendQueued(to, `▶ ${head} beží\n`);
     }
   }
 };
