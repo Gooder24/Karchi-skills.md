@@ -56,6 +56,10 @@ or `search`; to show one, he switches it on there himself.
   that chat's stash in Weft (the row says „odložené N“; Ctrl+S in an empty box takes it) and he sends it. Use `weft send --yes`
   only when he said to send it in this conversation (pošli, odošli) and the text and the chat are settled.
   Run it once without `--yes` first and check the chat it names.
+- **A text you wrote is signed.** Every message or mail whose words you wrote (draft or send, any network) ends
+  with its own last line `– napísal <model> za Karchiho`: the full name of the model that really wrote the text
+  (Claude Opus 5.5, Claude Haiku 5.5, Gemini 4 Neon …), so nobody thinks Karchi typed it (Karchi, 2026-12-14:
+  „aby si nemyslela že som to ja napísal“). Text he dictated word for word, and a thing sent alone (next rule), stay unsigned.
 - **„Pošli mu X“ sends X alone.** When he names a thing to send (a key, a file, a link, a number, an address),
   send exactly that thing: no sentence around it, no command, no signature line, no text from
   `interna-komunikacia`. A file goes as `weft send --file` without text (Karchi, 2026-12-03: an SSH key went
