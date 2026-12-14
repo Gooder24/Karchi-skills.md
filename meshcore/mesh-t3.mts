@@ -309,7 +309,7 @@ const ORGANIZE = ["settle", "unsettle", "snooze", "unsnooze", "archive"];
 type Organized = { settled?: boolean; snoozed?: boolean; snoozedUntil?: string | null; archived?: boolean };
 const done = (action: string, t: Organized | undefined, until?: string) => !!t && (
   action === "settle" ? !!t.settled : action === "unsettle" ? !t.settled : action === "archive" ? !!t.archived
-  : action === "unsnooze" ? !t.snoozed : !!t.snoozedUntil && !!until && Math.abs(Date.parse(t.snoozedUntil) - Date.parse(until)) < 60_000);
+  : action === "unsnooze" ? !t.snoozed : !!t.snoozedUntil && !!until && Math.abs(Date.parse(t.snoozedUntil) - Date.parse(until)) < 1000);
 
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();

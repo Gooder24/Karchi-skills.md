@@ -404,7 +404,10 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "settle", status: "completed" });
      await r.organize("mesh:bbbbbb", "snooze", "2026-12-20T07:00:00Z");
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "snooze 2026-12-20T07:00:00Z", status: "completed" });
-     const organized = { settled: r.mirror.threads["mesh:bbbbbb"].settled, until: r.mirror.threads["mesh:bbbbbb"].snoozedUntil, commands: sent.slice(-2) };
+     // a refusal that names the action is not a confirmation
+     await r.organize("mesh:bbbbbb", "unsnooze");
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "unsnooze nejde", status: undefined });
+     const organized = { settled: r.mirror.threads["mesh:bbbbbb"].settled, until: r.mirror.threads["mesh:bbbbbb"].snoozedUntil, commands: sent.slice(-3, -1) };
      console.log(JSON.stringify({ organized, aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
        cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow, gFailed }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });

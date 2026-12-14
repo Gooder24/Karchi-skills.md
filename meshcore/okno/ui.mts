@@ -218,7 +218,8 @@ const visible = () => {
 // Where T3 puts a thread in its sidebar: on top what wants something of him, below the groups.
 const GROUPS = [["running", "Pracuje"], ["snoozed", "Odložené"], ["settled", "Uzavreté"]] as const;
 // A snoozed thread that asks something new or failed after it was snoozed wakes, as in T3 (okno.mts summary).
-const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed ? "snoozed" // the session applies T3's wake rule
+// snoozed before settled: T3 shows a thread that is both under Snoozed
+const groupOf = (t: Summary) => t.snoozed ? "snoozed" : t.settled ? "settled" // the session applies T3's wake rule
   : t.status === "running" && !t.waitingReply ? "running" : "";
 
 // The state at the right of a row, as T3's: an icon and a word, or only the age.
