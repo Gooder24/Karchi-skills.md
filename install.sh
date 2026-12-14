@@ -199,8 +199,18 @@ if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
     systemctl --user daemon-reload && systemctl --user enable --now t3-claude-fallback.timer && echo "ok t3-claude-fallback.timer"
   fi
 fi
-# agy-usage: len na x270 dáva T3 limity Antigravity pre každý účet (zdroj „Antigravity“ v usageLimitSources T3).
-if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
+# agy-usage: len na x270 dával T3 limity Antigravity pre každý účet (zdroj „Antigravity“ v usageLimitSources T3).
+# Od 2026-12-14 ich T3 číta sám (`agy usage --json` cez agy-guard), takže služba beží, len kým ten zdroj v T3
+# ešte je: po jeho odstránení v Nastaveniach T3 ju ďalší beh vypne a zmaže.
+# Settings that cannot be read (jq missing, a half-written file) keep the service.
+if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null && [ "$(jq -r '.usageLimitSources.antigravity.url // "" | test(":3779")' \
+     "$HOME/.t3/userdata/settings.json" 2>/dev/null)" = false ]; then
+  if [ -e "$HOME/.config/systemd/user/agy-usage.service" ]; then
+    systemctl --user disable --now agy-usage.service 2>/dev/null
+    rm -f "$HOME/.config/systemd/user/agy-usage.service"
+    systemctl --user daemon-reload && echo "ok agy-usage.service vypnutá (limity Antigravity číta T3 sám)"
+  fi
+elif [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.config/systemd/user"
   if ! cmp -s "$R/antigravity/agy-usage.service" "$HOME/.config/systemd/user/agy-usage.service" ||
      ! systemctl --user is-enabled -q agy-usage.service 2>/dev/null; then
