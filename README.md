@@ -42,6 +42,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |
 | [`citacka`](citacka/SKILL.md) | The `citacka` command: a transcript of what the Orca screen reader says on a page, a README or a command's output, for screen reader checks |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
+| [`omega`](omega/SKILL.md) | KROS OMEGA (Karchi's accounting, school practice firm) in a Windows 11 VM on asus: the `omega` command for agents, `omega-okno` on x270, importing his data |
 | [`disky`](disky/SKILL.md) | What is on each of his external disks and asus `~/zaloha`, kept current whenever a disk is connected; read before any copy, wipe or rescue |
 | [`vykaz`](vykaz/SKILL.md) | His paid-work log for eSYST: `~/Work/dual/1.plat/<mesiac>.xlsx` on x270 filled from his eSYST threads and focused Outlook/Teams windows, the `vykaz` command, and the month-end send |
 | [`frontend-design`](frontend-design/SKILL.md) | Anthropic's guide to distinctive UI: subject, type and colour decided before code |
