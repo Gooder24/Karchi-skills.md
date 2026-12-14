@@ -86,7 +86,7 @@ Wiring:
 |---------|---------|
 | [`meshcore`](meshcore/SKILL.md) | `mesh`: the MeshCore LoRa radio on USB of asus and x270 (info, send, listen, bench, flash without a reset button); `mesh t3 <command>` drives T3 Code on asus over the radio, answered by `mesh-t3.service` there only for the x270 radio's key; `mesh app` is one window with asus's threads (a copy kept while online), messages over the radio and the nodes the radio reaches |
 | [`stroj`](stroj/stroj.mts) | `stroj [x270\|asus\|dell\|e540]`: is a machine up, and if not, why; agents run it before calling a machine asleep |
-| [`antigravity`](antigravity/agy-guard.mts) | `agy-guard`: T3 runs Antigravity through it, so only the models in `ALLOWED` are offered and accepted; [`agy-usage`](antigravity/agy-usage.mts) on x270 gives T3 the limits of each Antigravity account (T3's own Antigravity limit cards stay off: the guard refuses `agy usage`) |
+| [`antigravity`](antigravity/agy-guard.mts) | `agy-guard`: T3 runs Antigravity through it, so only the models in `ALLOWED` are offered and accepted; T3 reads the limits of each Antigravity account through it (`agy usage --json`, Gemini only). [`agy-usage`](antigravity/agy-usage.mts) on x270 served them before T3 did and goes away once its source is removed in T3 |
 | [`inventory`](inventory/README.md) | Prehľad dvora on asus (`prehlad.service`): what runs on each machine, on which AI subscription, what waits for an update or for Karchi |
 
 ## Third-party skills
