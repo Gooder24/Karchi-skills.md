@@ -499,7 +499,7 @@ export class Relacia {
       const { action, until } = this.asked.get(th.id)!;
       this.asked.delete(th.id);
       this.wait(th.id);
-      if (action && r.body.startsWith(action)) {
+      if (action && r.status === "completed" && r.body.startsWith(action)) { // „✓: <akcia>“, not a refusal naming it
         this.mirror = patchThread(th.id, ORGANIZED[action](until));
         this.status = `${ORGANIZE_SAID[action]}: ${th.title || r.short}`;
       } else this.status = `úprava vlákna zlyhala: ${r.body.slice(0, 120)}`;
