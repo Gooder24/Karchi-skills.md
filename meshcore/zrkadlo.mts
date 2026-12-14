@@ -53,13 +53,14 @@ export type Thread = {
 type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
 // tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
-export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
+export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number; env?: string };
 // 6: with pinned; 5: with snoozedAt, questionAt and failedAt (when a snoozed thread wakes); 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
 // delegated threads and without some others)
 const COPY = 6;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 // v: the kind of copy the machine made (COPY when it read its database); missing from a machine still on older code.
-type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean; v?: number };
+// env: the machine's T3 environment id, for a link to a thread (https://app.t3.codes/threads/<env>/<id>, as T3 copies it)
+type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean; v?: number; env?: string };
 
 const run = (cmd: string, args: string[], timeoutMs = 60_000) =>
   new Promise<string>((resolve, reject) => {
@@ -173,7 +174,9 @@ const fromCli = async (projects: Project[], from: string, keepFrom: string) => {
 
 // This machine's threads changed since `since` (all of the last FIRST_DAYS days without it) and the ids of all its
 // threads in those days, so the copy drops the ones archived or deleted since.
-export const snapshot = async (since?: string): Promise<Snapshot> => {
+export const snapshot = async (since?: string): Promise<Snapshot> => ({ ...(await snapshotOf(since)), ...environment() });
+const environment = () => { try { return { env: readFileSync(join(HOME, ".t3/userdata/environment-id"), "utf8").trim() }; } catch { return {}; } };
+const snapshotOf = async (since?: string): Promise<Snapshot> => {
   const at = new Date().toISOString();
   const keepFrom = new Date(Date.now() - FIRST_DAYS * 86400_000).toISOString();
   const from = since ?? keepFrom;
@@ -283,6 +286,7 @@ export const sync = async () => {
     delete copy.error;
     copy.ok = now;
     const snap = r.value;
+    if (snap.env) copy.env = snap.env;
     if (snap.unchanged) return;
     const keep = new Set(snap.ids);
     for (const [id, t] of Object.entries(m.threads)) if (machineOf(t) === machine && !id.startsWith("mesh:") && !keep.has(id)) delete m.threads[id];

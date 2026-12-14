@@ -4,7 +4,7 @@
 
 type Summary = {
   id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
-  updatedAt: string; settled: boolean; snoozed: boolean; snoozedUntil?: string; pinned: boolean; organizing?: string; model?: string; modelKey?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
+  updatedAt: string; settled: boolean; snoozed: boolean; snoozedUntil?: string; pinned: boolean; link?: string; organizing?: string; model?: string; modelKey?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
 };
 type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
 type State = {
@@ -649,7 +649,7 @@ void fetch("klavesy").then((r) => r.json() as Promise<KeyRule[]>).then((rules) =
 const CODE_KEYS: Record<string, string> = { Backquote: "`", Backslash: "\\", BracketLeft: "[", BracketRight: "]", Comma: ",", Equal: "=", Minus: "-",
   Period: ".", Quote: "'", Semicolon: ";", Slash: "/", ...Object.fromEntries([..."0123456789"].map((d) => [`Digit${d}`, d])) };
 const parseCombo = (value: string) => {
-  const tokens = value.toLowerCase().split("+");
+  const tokens = value.toLowerCase().split("+").map((t) => t.trim()); // "mod + shift + y" too, as T3
   if (tokens.at(-1) === "" && tokens.at(-2) === "") tokens.splice(-2, 2, "+"); // "mod++"
   const c = { key: "", ctrl: false, shift: false, alt: false, meta: false };
   for (const t of tokens) {
@@ -693,6 +693,10 @@ const context = (): Record<string, boolean> => {
     draftThreadRoute: selected === "nove", modelPickerOpen: !modelMenu.hidden, paletteOpen: !palette.hidden,
   };
 };
+const keysMatch = (key: string, e: KeyboardEvent) => {
+  const c = parseCombo(key);
+  return c.ctrl === e.ctrlKey && c.meta === e.metaKey && c.shift === e.shiftKey && c.alt === e.altKey && eventKeys(e).has(c.key);
+};
 const commandFor = (e: KeyboardEvent) => {
   if (e.getModifierState?.("AltGraph") && !/^[a-z0-9]$/i.test(e.key)) return undefined;
   const ctx = context(), keys = eventKeys(e);
@@ -716,7 +720,8 @@ const keyLabel = (command: string) => {
 };
 document.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
-  const command = commandFor(e);
+  // while an undo is on offer, its key works in the text box too, as T3's undo notice
+  const command = commandFor(e) ?? (lastChange && keyRules.some((r) => r.command === "thread.undo" && keysMatch(r.key, e)) ? "thread.undo" : undefined);
   if (!command) return;
   const run = COMMANDS[command];
   if (run?.(e) === false) return;
@@ -749,19 +754,27 @@ const travel = (by: number) => {
 let travelling = false;
 // Ctrl+Z turns back the last settle, snooze or unpin, as T3's undo: within 5 s of it, counted here from asus's
 // confirmation (the radio takes about 10 s); pressed while it is still on its way, the undo follows when it is done.
-let lastChange: { thread: string; action: string; what: string; doneAt?: number; queued?: boolean } | undefined;
+let lastChange: { thread: string; action: string; what: string; at: number; doneAt?: number; queued?: boolean; busy?: boolean } | undefined;
 const UNDO: Record<string, string> = { settle: "unsettle", snooze: "unsnooze", unpin: "pin" };
+const ORGANIZE_SAID: Record<string, string> = { unsettle: "uzavreté", unsnooze: "odložené", pin: "odopnuté" }; // by the undo
+// the state the change asked for, once asus confirmed it (the session patches the copy then)
+const DONE: Record<string, (t: Summary) => boolean> = { unsettle: (t) => t.settled, unsnooze: (t) => t.snoozed, pin: (t) => !t.pinned };
 const change = (t: Summary, action: string, until?: string) => {
   if (t.readOnly || t.organizing) return;
   if (!state?.radio.ok) return say(`${ORGANIZE_LABEL[action] ?? action} ide cez rádio: ${state?.radio.name ?? "rádio nie je pripojené"}`);
-  lastChange = UNDO[action] ? { thread: t.id, action: UNDO[action]!, what: ORGANIZE_LABEL[action] ?? action } : undefined;
+  lastChange = UNDO[action] ? { thread: t.id, action: UNDO[action]!, what: ORGANIZE_LABEL[action] ?? action, at: Date.now() } : undefined;
   organize(t, action, until);
   if (action === "settle") settleAdvance(t.id);
 };
 const undoCheck = () => { // after each refresh: the change is done; a queued undo goes now
   const u = lastChange, t = u && state?.threads.find((x) => x.id === u.thread);
-  if (!u || !t || t.organizing) return;
-  u.doneAt ??= Date.now();
+  if (!u || !t) return;
+  if (t.organizing) { u.busy = true; return; }
+  if (u.doneAt === undefined) {
+    // done when the thread shows it; refused when it was on its way and ended without it (or after the session's 240 s)
+    if (DONE[u.action]!(t)) { u.doneAt = Date.now(); say(`${t.title}: ${ORGANIZE_SAID[u.action] ?? "hotové"} · ${keyLabel("thread.undo")} vráti`); }
+    else { if (u.busy || Date.now() - u.at > 240_000) lastChange = undefined; return; }
+  }
   if (u.queued) { lastChange = undefined; organize(t, u.action); say(`vrátené: ${u.what}`); }
   else if (Date.now() - u.doneAt > 5000) lastChange = undefined;
 };
@@ -798,7 +811,12 @@ const COMMANDS: Record<string, (e: KeyboardEvent) => boolean | void> = {
   "commandPalette.toggle": () => { if (palette.hidden) openPalette(); else closePalette(); },
   "chat.new": () => select("nove"),
   // in the project of the open thread, as T3's chat.newLocal
-  "chat.newLocal": () => { const t = current(); select("nove"); const p = t && state?.projects.find(([, name]) => name === projectName(t.project))?.[0]; if (p) { project = p; drawn.thread = ""; } },
+  // a project the radio cannot name (KarchiOS…) is reached by going on from the open thread: same machine and project
+  "chat.newLocal": () => {
+    const t = current(), p = t && state?.projects.find(([, name]) => name === projectName(t.project))?.[0];
+    if (t && !p) return void select("nove", true, t.address);
+    select("nove"); if (p) { project = p; drawn.thread = ""; }
+  },
   "chat.newWithoutProject": () => { select("nove"); project = "scratch"; drawn.thread = ""; },
   "chat.find": () => openFind(),
   "modelPicker.toggle": () => { if (!modelBtn.hidden && !modelBtn.disabled) modelBtn.click(); },
@@ -807,7 +825,8 @@ const COMMANDS: Record<string, (e: KeyboardEvent) => boolean | void> = {
   "modelPicker.nextProvider": () => providerStep(1),
   "thread.previous": () => step(-1),
   "thread.next": () => step(1),
-  "thread.copyReference": () => { const t = current(); if (t) void navigator.clipboard.writeText(t.id).then(() => say(`skopírované: ${t.id}`)); },
+  // T3's link to the thread (it opens in T3); a thread the copy does not know yet gives its id
+  "thread.copyReference": () => { const t = current(); if (t) void navigator.clipboard.writeText(t.link ?? t.id).then(() => say(`skopírované: ${t.link ?? t.id}`)); },
   "thread.settle": () => { const t = current(); if (t) change(t, t.settled ? "unsettle" : "settle"); },
   "thread.pin": () => { const t = current(); if (t) change(t, t.pinned ? "unpin" : "pin"); },
   "thread.undo": () => undo(),
@@ -826,6 +845,8 @@ const COMMANDS: Record<string, (e: KeyboardEvent) => boolean | void> = {
   // the oldest message that did not go out goes again (the radio has no queue of its own beyond that)
   "thread.steerQueuedMessage": () => { const o = detail?.outbox.find((x) => x.state === "nedoručené"); if (!o) return false; void act({ kind: "retry", id: o.id }); return true; },
   "composer.stash": () => stash(),
+  // the window wears one theme, T3's KarchiOS Desktop Future of x270 copied into index.html
+  ...Object.fromEntries(["theme.select", "appearance.cycle", "themeEditor.toggle"].map((c) => [c, () => say("okno má jednu tému, KarchiOS Desktop Future z T3 na x270; iné témy v ňom nie sú")])),
   "composer.sendAlternate": () => send(),
   "composer.sendBackground": () => send(),
   "composer.sendAndNewThread": () => { send(); select("nove"); },
@@ -846,7 +867,7 @@ const COMMAND_LABEL: Record<string, string> = {
   "terminal.toggle": "Terminál", "diff.toggle": "Zmeny v súboroch", "preview.toggle": "Náhľad", "filePicker.toggle": "Otvoriť súbor",
   "projectSearch.toggle": "Hľadať v projekte", "usage.open": "Spotreba", "rightPanel.toggle": "Pravý panel", "theme.select": "Téma",
   "composer.dictation": "Diktovanie", "editor.openFavorite": "Otvoriť v editore", "composer.branch": "Vetva", "composer.workspace": "Pracovný priečinok",
-  "composer.mode": "Režim", "composer.host": "Stroj", "pullRequest.copyNumber": "Číslo PR", "view.reopenClosed": "Znovu otvoriť zavretú kartu",
+  "composer.mode": "Režim", "appearance.cycle": "Svetlý alebo tmavý vzhľad", "themeEditor.toggle": "Úprava témy", "composer.host": "Stroj", "pullRequest.copyNumber": "Číslo PR", "view.reopenClosed": "Znovu otvoriť zavretú kartu",
 };
 
 // Ctrl+S puts the typed text aside and clears the composer; Ctrl+S on an empty composer brings the last one back.

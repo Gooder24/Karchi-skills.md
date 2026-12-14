@@ -52,9 +52,10 @@ radio. `mesh app` is the same in one terminal. Both run on `relacia.mts`, so the
   prestaviť“): the window reads `~/.t3/userdata/keybindings.json` of its computer over T3's defaults
   (`okno/klavesy.mts`) and resolves them as T3 (last matching rule, `when`, `mod` = Ctrl, physical keys). Ctrl+Shift+[ ]
   and Ctrl+1–9 move between threads (holding Ctrl shows the numbers), Ctrl+[ ] back and forward, F6 the regions,
-  Ctrl+B the sidebar, Ctrl+K the palette, Ctrl+F find in the thread, Ctrl+N / Ctrl+Shift+N / Ctrl+Alt+N new thread,
+  Ctrl+B the sidebar, Ctrl+K the palette, Ctrl+F find in the thread, Ctrl+N / Ctrl+Shift+N (the open thread's project; one the radio cannot name, e.g. KarchiOS, by going on from that
+  thread) / Ctrl+Alt+N new thread,
   Ctrl+Shift+M and Ctrl+1–9 in it the model, Ctrl+Shift+S settle and open the next, Ctrl+Shift+P pin, Ctrl+Z undo a
-  settle, snooze or unpin, Ctrl+Shift+C copy the thread id, Escape stop a running turn, Ctrl+S stash the draft,
+  settle, snooze or unpin, Ctrl+Shift+C copy T3's link to the thread, Escape stop a running turn, Ctrl+S stash the draft,
   Alt+↑ an undelivered message back into the box. What T3 does with files, the terminal, diffs, the preview or usage
   says „cez rádio nejde“ (the palette lists it as „len v T3“).
 - Thread menu (Karchi, 2026-12-14: „ľahkým signálom settlenúť thread cez mesh“, „alebo ho snooznuť“): … in the thread
