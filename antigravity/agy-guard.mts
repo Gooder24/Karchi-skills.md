@@ -104,14 +104,38 @@ function runCli(args: string[]) {
       process.exit(2);
     }
   });
-  // T3's own Antigravity limits (`agy usage --json`) stay off: Karchi (2026-12-14) wants agy-usage's overview
-  // (Môj and Karel, in Slovak) instead of T3's cards. agy-usage and agy-limit run agy itself, not this guard.
-  if (args[0] === "usage") {
-    process.stderr.write("agy-guard: T3 limits come from agy-usage, not from agy usage.\n");
-    process.exit(1);
-  }
+  if (args[0] === "usage" && args.includes("--json")) return runUsage(args);
   const agy = spawn(REAL_AGY, args, { stdio: "inherit" });
   agy.on("error", failedToStart).on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+}
+
+// `agy usage --json`, which T3 reads for its limits: only the Gemini group, as no other models are allowed here
+// (Karchi, 2026-11-30: no Claude and GPT lines in T3). Output that is not such JSON passes unchanged.
+function runUsage(args: string[]) {
+  const agy = spawn(REAL_AGY, args, { stdio: ["inherit", "pipe", "inherit"] });
+  let out = "";
+  agy.stdout.setEncoding("utf8").on("data", (chunk: string) => (out += chunk));
+  agy.on("error", failedToStart).on("close", (code, signal) => {
+    process.stdout.write(geminiOnly(out), () => process.exit(code ?? (signal ? 1 : 0)));
+  });
+}
+
+function geminiOnly(out: string) {
+  try {
+    const usage = JSON.parse(out) as Json;
+    const data = isObject(usage) && isObject(usage.command) ? usage.command.data : undefined;
+    if (!isObject(usage) || !isObject(data) || !Array.isArray(data.groups)) return out;
+    data.groups = data.groups.filter((group) => isObject(group) && String(group.name ?? "").startsWith("Gemini"));
+    if (typeof usage.response === "string") {
+      usage.response = usage.response
+        .split("\n")
+        .filter((line) => !line.includes("\t") || line.startsWith("Gemini"))
+        .join("\n");
+    }
+    return `${JSON.stringify(usage)}\n`;
+  } catch {
+    return out;
+  }
 }
 
 const args = process.argv.slice(2);
