@@ -152,7 +152,6 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
 .model-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 .model-btn:not(:disabled):hover { background: var(--control-hover); color: var(--text); }
 .model-btn:disabled { cursor: default; }
-.model-btn.fixed svg.i:last-child { opacity: .6; }
 .model-menu .menu-head { max-width: 240px; padding: 4px 8px 6px; color: var(--muted); }
 .model-btn svg.i { width: 12px; height: 12px; }
 .model-menu { position: absolute; right: 40px; bottom: 40px; z-index: 5; min-width: 200px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -174,6 +173,34 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
   .back { display: grid !important; }
 }
 .back { display: none; }
+/* Ctrl+B hides the sidebar, as T3's */
+.app.no-side { grid-template-columns: minmax(0, 1fr); }
+.app.no-side .side { display: none; }
+.row .pin { display: inline-grid; color: var(--muted); }
+.row .pin svg.i { width: 12px; height: 12px; }
+.scroll:focus-visible { outline-offset: -2px; }
+/* Ctrl+K: the command palette */
+.palette { position: fixed; top: 64px; left: 50%; z-index: 10; width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.palette input { width: 100%; height: 32px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--secondary); outline: none; background: none; }
+.palette .items { max-height: 360px; overflow-y: auto; padding-top: 4px; }
+.palette button, .palette .off { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.palette button[aria-selected="true"], .palette button:hover { background: var(--row-selected); }
+.palette .off { color: var(--muted); cursor: default; }
+.palette .clip { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.palette .meta { flex: none; color: var(--muted); }
+/* Ctrl+F: find in the thread */
+.find { position: absolute; top: 52px; right: 20px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.find[hidden], .palette[hidden] { display: none; }
+.find input { width: 200px; border: 0; outline: none; background: none; }
+.find span { min-width: 36px; color: var(--muted); text-align: right; }
+::highlight(najdene) { background: var(--warning-surface); }
+::highlight(najdene-teraz) { background: var(--accent); color: var(--accent-fg); }
+.main { position: relative; }
+.find #findN.none { color: var(--error-fg); }
+/* Ctrl held: the thread jump keys on the rows */
+.row { position: relative; }
+.app.hints .row[data-jump] .r1 .pill, .app.hints .row[data-jump] .r1 > time { visibility: hidden; }
+.app.hints .row[data-jump]::after { content: attr(data-jump); position: absolute; top: 5px; right: 8px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--accent-fg); }
 </style>
 </head>
 <body>
@@ -191,7 +218,8 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
   <main class="main">
     <header class="head" id="head"></header>
     <div class="model-menu thread-menu" id="threadMenu" role="menu" aria-label="Vlákno" hidden></div>
-    <div class="scroll" id="scroll"><div class="timeline" id="timeline"></div></div>
+    <div class="find" id="find" role="search" hidden><input id="findQ" placeholder="Hľadať vo vlákne" autocomplete="off" spellcheck="false" aria-label="Hľadať vo vlákne"><span id="findN" aria-live="polite"></span><button type="button" class="icon-btn" data-find="prev" title="Predošlé (Shift+Enter)"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button><button type="button" class="icon-btn" data-find="next" title="Ďalšie (Enter)"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="icon-btn" data-find="close" title="Zavrieť (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="scroll" id="scroll" tabindex="-1"><div class="timeline" id="timeline"></div></div>
     <div class="composer-wrap">
       <form class="composer" id="composer">
         <textarea id="text" rows="1" placeholder="Napíš správu…"></textarea>
@@ -201,6 +229,7 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
     </div>
   </main>
 </div>
+<div class="palette" id="palette" role="dialog" aria-label="Príkazy a vlákna" hidden><input id="paletteQ" placeholder="Príkaz alebo vlákno" autocomplete="off" spellcheck="false" aria-controls="paletteList"><div class="items" id="paletteList" role="listbox"></div></div>
 <script type="module" src="ui.js"></script>
 </body>
 </html>

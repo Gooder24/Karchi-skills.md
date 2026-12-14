@@ -11,6 +11,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mergeKeys, type KeyRule } from "./okno/klavesy.mts";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf } from "./modely.mts";
 import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, asleep, joined, said, type Organize } from "./relacia.mts";
 import { GATEWAY_MACHINE, address, machineOf, shortId, type Msg, type Thread } from "./zrkadlo.mts";
@@ -29,7 +30,9 @@ const summary = (r: Relacia, t: Thread) => ({
   statusText: t.waiting || t.status === "waiting-input" ? "čaká na teba" : said(t.status === "waiting" ? "running" : t.status),
   updatedAt: t.updatedAt,
   settled: t.settled,
+  pinned: !!t.pinned,
   snoozed: asleep(t),
+  snoozedUntil: asleep(t) ? t.snoozedUntil : undefined,
   model: t.model,
   modelKey: t.modelKey,
   provider: t.provider,
@@ -133,6 +136,13 @@ export const okno = async (serverOnly: boolean) => {
       res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
       res.end(script());
     } else if (req.method === "GET" && what === "stav") json(res, state(r));
+    // T3's shortcuts on this computer, with his own changes (T3 keeps them there); the page falls back to T3's defaults
+    else if (req.method === "GET" && what === "klavesy") {
+      let rules: unknown = [];
+      try { rules = JSON.parse(readFileSync(join(homedir(), ".t3/userdata/keybindings.json"), "utf8")); } catch { /* none */ }
+      json(res, mergeKeys((Array.isArray(rules) ? rules : []).filter((x): x is KeyRule =>
+        typeof x?.key === "string" && typeof x?.command === "string" && (x.when === undefined || typeof x.when === "string"))));
+    }
     else if (req.method === "GET" && what === "vlakno") {
       const t = thread(r, decodeURIComponent(rest.join("/")));
       t ? json(res, t) : json(res, { error: "vlákno nie je v kópii" }, 404);

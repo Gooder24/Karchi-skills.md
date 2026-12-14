@@ -46,17 +46,27 @@ radio. `mesh app` is the same in one terminal. Both run on `relacia.mts`, so the
 
 - Sidebar as T3's (Karchi, 2026-12-13: „nezobrazuje sa to všetko tak ako má v tom side bare“): on top the threads that
   want something (done and not settled, waiting for him, failed) and the open one, each with its project, state, machine
-  and model; below them the groups Pracuje, Odložené and Uzavreté, opened by a click. Search lists every match.
+  and model; pinned threads on top; below them the groups Pracuje, Odložené and Uzavreté, opened by a click. Search
+  lists every match.
+- Shortcuts are T3's own (Karchi, 2026-12-14: „totožná aplikácia čo T3 … všetky skratky … ktoré som potreboval
+  prestaviť“): the window reads `~/.t3/userdata/keybindings.json` of its computer over T3's defaults
+  (`okno/klavesy.mts`) and resolves them as T3 (last matching rule, `when`, `mod` = Ctrl, physical keys). Ctrl+Shift+[ ]
+  and Ctrl+1–9 move between threads (holding Ctrl shows the numbers), Ctrl+[ ] back and forward, F6 the regions,
+  Ctrl+B the sidebar, Ctrl+K the palette, Ctrl+F find in the thread, Ctrl+N / Ctrl+Shift+N / Ctrl+Alt+N new thread,
+  Ctrl+Shift+M and Ctrl+1–9 in it the model, Ctrl+Shift+S settle and open the next, Ctrl+Shift+P pin, Ctrl+Z undo a
+  settle, snooze or unpin, Ctrl+Shift+C copy the thread id, Escape stop a running turn, Ctrl+S stash the draft,
+  Alt+↑ an undelivered message back into the box. What T3 does with files, the terminal, diffs, the preview or usage
+  says „cez rádio nejde“ (the palette lists it as „len v T3“).
 - Thread menu (Karchi, 2026-12-14: „ľahkým signálom settlenúť thread cez mesh“, „alebo ho snooznuť“): … in the thread
-  header – Uzavrieť / Znovu otvoriť, Odložiť (o hodinu, dnes o 18:00, zajtra o 8:00, o týždeň), Zrušiť odloženie,
-  Archivovať; Ctrl+Shift+S settles as in T3. Over the radio `d <id>` (8 B) or `o <id> …`; `mesh app` has `/d`.
-- Model (Karchi, 2026-12-13: „neviem switchnúť model“): a new thread picks its model in the composer, as in T3; an
-  existing thread shows its model there, but the radio cannot change it: `t3 thread send` has no model flag. Its menu
-  goes on in a new thread on another model instead, with what was typed and `^id` to the old thread.
+  header – Zastaviť beh, Uzavrieť / Znovu otvoriť, Pripnúť / Odopnúť, Odložiť (o hodinu, dnes o 18:00, zajtra o 8:00,
+  o týždeň), Zrušiť odloženie, Archivovať, Pokračovať v novom vlákne (`^id`), Skopírovať odkaz. Over the radio
+  `d <id>` (8 B) or `o <id> …`; `mesh app` has `/d`.
+- Model (Karchi, 2026-12-13: „neviem switchnúť model“): picked in the composer as in T3; a new thread starts on it, an
+  existing one switches over the radio (`m <id> <model>`, T3 0.1.17 `thread configure`) and its next message runs on it.
 - Writing: Enter sends to the selected thread, Shift+Enter is a new line; the box shows how many bytes and radio
   messages it takes. A message on its way says „posiela sa rádiom…“, one that did not reach asus stays with
-  „Skúsiť znova“ and „Zahodiť“. „Nové vlákno“ (Ctrl+N) picks the project, „Posledná odpoveď“ is `s`. Ctrl+K search,
-  Alt+↑↓ the next thread; a draft stays with its thread.
+  „Skúsiť znova“ and „Zahodiť“. „Nové vlákno“ (Ctrl+N) picks the project, „Posledná odpoveď“ is `s`; a draft stays
+  with its thread.
 - Long replies: the window asks for the rest (`v`) by itself and adds it to the same message, with „Zastaviť“.
   Measured 2026-12-13 on 0 hops: about 300 characters every 12 s, a 2 570-character reply complete in 73 s, a
   natural question about 8 threads (490 characters) answered in 46 s, most of it the agent's own run.
@@ -102,7 +112,8 @@ port simulates an outage, also for `mesh okno` and `mesh app`), `MESH_AUTO_RADIO
 | `s <id>[@stroj]` | that thread's last reply again |
 | `v [id]` | the rest of a long reply |
 | `d <id>[@stroj]` | settle (uzavrieť) the thread |
-| `o <id>[@stroj] settle\|unsettle\|snooze <ISO time>\|unsnooze\|archive` | organize it as T3's sidebar does. T3's CLI cannot, so a short Haiku run on the thread's machine calls `t3_thread_organize` and archives its own thread; about 10 s; the thread's state afterwards is the answer (`<id> ✓: settle`) |
+| `o <id>[@stroj] settle\|unsettle\|snooze <ISO time>\|unsnooze\|archive\|pin\|unpin\|stop` | organize it as T3's sidebar does, or stop its running turn. T3's CLI cannot, so a short Haiku run on the thread's machine calls `t3_thread_organize` (`t3_thread_interrupt` for stop) and archives its own thread; about 10 s; the thread's state afterwards is the answer (`<id> ✓: settle`; pin from T3's database, which `show` does not tell) |
+| `m <id>[@stroj] <model>` | switch the thread's model (`opus`, `sol`… as `~model`) with `t3 thread configure`; its next message runs on it (`<id> ✓: model sol`) |
 
 A reply about a thread starts with its id and state (`03598d ✓: …`, `9f2c1a@dell ✓: …`, `+` for the rest of a long one), so the window
 files it under the thread; the messages of one reply never mix with another's.

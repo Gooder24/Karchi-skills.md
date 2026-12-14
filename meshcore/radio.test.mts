@@ -404,6 +404,12 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "settle", status: "completed" });
      await r.organize("mesh:bbbbbb", "snooze", "2026-12-20T07:00:00Z");
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "snooze 2026-12-20T07:00:00Z", status: "completed" });
+     // pin and a thread's model, as T3's sidebar and model picker
+     await r.organize("mesh:bbbbbb", "pin");
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "pin", status: "completed" });
+     await r.organize("mesh:bbbbbb", "model", "sol");
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "model sol", status: "completed" });
+     const pinModel = { pinned: r.mirror.threads["mesh:bbbbbb"].pinned, model: r.mirror.threads["mesh:bbbbbb"].model };
      // a late ✓ for the first snooze does not confirm a second one for another time
      await r.organize("mesh:bbbbbb", "snooze", "2026-12-21T07:00:00Z");
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "snooze 2026-12-20T07:00:00Z", status: "completed" });
@@ -412,7 +418,7 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      // a refusal that names the action is not a confirmation
      await r.organize("mesh:bbbbbb", "unsnooze");
      r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "unsnooze nejde", status: undefined });
-     const organized = { settled: r.mirror.threads["mesh:bbbbbb"].settled, until: r.mirror.threads["mesh:bbbbbb"].snoozedUntil, commands: sent.filter((c) => / bbbbbb/.test(c)), staleIgnored };
+     const organized = { settled: r.mirror.threads["mesh:bbbbbb"].settled, until: r.mirror.threads["mesh:bbbbbb"].snoozedUntil, commands: sent.filter((c) => / bbbbbb/.test(c)), staleIgnored, pinModel };
      console.log(JSON.stringify({ organized, aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
        cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow, gFailed }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
@@ -420,7 +426,7 @@ test("each answer finds its own new thread by the number the gateway echoes", as
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { organized: { settled: true, until: "2026-12-21T07:00:00Z", commands: ["d bbbbbb", "o bbbbbb snooze 2026-12-20T07:00:00Z", "o bbbbbb snooze 2026-12-21T07:00:00Z", "o bbbbbb unsnooze"], staleIgnored: true }, aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
+  assert.deepEqual(JSON.parse(out), { organized: { settled: true, until: "2026-12-21T07:00:00Z", commands: ["d bbbbbb", "o bbbbbb snooze 2026-12-20T07:00:00Z", "o bbbbbb pin", "m bbbbbb sol", "o bbbbbb snooze 2026-12-21T07:00:00Z", "o bbbbbb unsnooze"], staleIgnored: true, pinModel: { pinned: true, model: "Sol 6.2 High" } }, aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
     cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true, gFailed: true });
 });
 

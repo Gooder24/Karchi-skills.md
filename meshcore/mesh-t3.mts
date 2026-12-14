@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseNew, startFlags } from "./modely.mts";
+import { MODELS, parseNew, startFlags } from "./modely.mts";
 import { MAX_TEXT, PUSH, Radio, chunks, commandAssembler, relayHops, type Message } from "./radio.mts";
 import { GATEWAY_MACHINE, MACHINES, findThread, shortId as short6, t3bin } from "./zrkadlo.mts";
 
@@ -64,11 +64,11 @@ const PROMPT_SUFFIX =
 // what this one reads from its database.
 const shq = (a: string) => `'${a.replace(/'/g, `'\\''`)}'`;
 // `timeoutMs`: a look that hangs (a machine gone half away) ends as a failure instead of holding the caller.
-const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3" | "mesh" = "t3", timeoutMs = 0) =>
+const run = (args: string[], input?: string, machine = GATEWAY_MACHINE, cmd: "t3" | "mesh" | "sqlite3" = "t3", timeoutMs = 0) =>
   new Promise<{ code: number; out: string; err: string }>((resolve) => {
-    const remote = cmd === "mesh" ? "$HOME/.local/bin/mesh" : `"$T"`;
+    const remote = cmd === "mesh" ? "$HOME/.local/bin/mesh" : cmd === "sqlite3" ? "sqlite3" : `"$T"`;
     const p = machine === GATEWAY_MACHINE
-      ? spawn(t3bin(), args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })
+      ? spawn(cmd === "sqlite3" ? "sqlite3" : t3bin(), args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] })
       : spawn("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine,
         `T=$HOME/.local/bin/t3; [ -x "$T" ] || T=$HOME/.t3/bin/t3; ${remote} ${args.map(shq).join(" ")}`],
       { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
@@ -155,7 +155,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej) | d <id> (uzavrieť) | o <id> settle|unsettle|snooze <čas>|unsnooze|archive. proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej) | d <id> (uzavrieť) | o <id> settle|unsettle|snooze <čas>|unsnooze|archive|pin|unpin|stop | m <id> <model>. proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -201,19 +201,39 @@ const handle = async (from: string, text: string) => {
     if (action === "snooze" && !(until && Date.parse(until) > Date.now())) return reply(from, `${id} úprava zlyhala: snooze chce budúci čas`, id);
     const look = async () => {
       const r = await run(["thread", "show", found.id, "--messages", "0", "--json"], undefined, found.machine, "t3", 60_000);
-      try { return { r, thread: (JSON.parse(r.out) as { thread?: Organized & { projectId?: string } }).thread }; } catch { return { r, thread: undefined }; }
+      let thread: (Organized & { projectId?: string }) | undefined;
+      try { thread = (JSON.parse(r.out) as { thread?: typeof thread }).thread; } catch { /* below */ }
+      // T3's show has no pin: its database says it (read only)
+      if (thread && action.endsWith("pin")) thread.pinned = await pinned(found.id, found.machine);
+      return { r, thread };
     };
     const before = await look();
     if (!before.thread?.projectId) return reply(from, `${id} úprava zlyhala: ${t3Error(before.r, found.machine).slice(2)}`, id);
     if (!done(action, before.thread, until)) {
       await run(["thread", "start", before.thread.projectId, "-", "--title", "mesh: úprava vlákna", "--provider", "claudeAgent",
         "--model", "claude-haiku-5-5", "--option", "effort=low", "--wait", "--json"],
-        `Zavolaj nástroj t3_thread_organize s action "${action}" a threadId "${found.id}"${until ? ` a snoozedUntil "${until}"` : ""}. ` +
+        (action === "stop" ? `Zavolaj nástroj t3_thread_interrupt s threadId "${found.id}" a stop true. `
+          : `Zavolaj nástroj t3_thread_organize s action "${action}" a threadId "${found.id}"${until ? ` a snoozedUntil "${until}"` : ""}. `) +
         `Potom archivuj toto svoje vlákno: t3_thread_organize s action "archive" bez threadId. Nič iné nerob. Odpovedz iba: OK, alebo jednou vetou prečo to nejde.`,
         found.machine, "t3", 180_000);
     }
     const after = action === "archive" || !done(action, before.thread, until) ? await look() : before;
     return reply(from, done(action, after.thread, until) ? `${id} ✓: ${action}${until ? ` ${until}` : ""}` : `${id} úprava zlyhala: T3 to neurobil, skús znova`, id);
+  }
+
+  // A thread's model, as T3's model picker changes it: `m <id>[@stroj] <model>` (T3 0.1.17 `thread configure`); the
+  // next message runs on it.
+  if (lw === "m") {
+    const found = restWords[0] ? await resolveId(restWords[0]) : undefined;
+    if (!found) return reply(from, "neznáme vlákno");
+    const id = shortId(found.id, found.machine);
+    const m = MODELS.find((x) => x.alias === restWords[1]?.toLowerCase());
+    if (!m) return reply(from, `${id} úprava zlyhala: model je ${MODELS.map((x) => x.alias).join(", ")}`, id);
+    const r = await run(["thread", "configure", found.id, ...startFlags(m), "--json"], undefined, found.machine, "t3", 60_000);
+    let now: { instanceId?: string; model?: string } = {};
+    try { now = JSON.parse(r.out); } catch { /* below */ }
+    const ok = r.code === 0 && now.model === m.model && now.instanceId === m.provider;
+    return reply(from, ok ? `${id} ✓: model ${m.alias}` : `${id} úprava zlyhala: ${r.code === 0 ? "T3 to neurobil" : t3Error(r, found.machine).slice(2)}`, id);
   }
 
   if (lw === "new") {
@@ -304,12 +324,22 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Incoming
 
-// What `o` can do with a thread, and whether its state shows it done.
-const ORGANIZE = ["settle", "unsettle", "snooze", "unsnooze", "archive"];
-type Organized = { settled?: boolean; snoozed?: boolean; snoozedUntil?: string | null; archived?: boolean };
+// What `o` can do with a thread, and whether its state shows it done. A turn waiting for its background command is
+// "waiting" with no active run, so a stop is judged by the status.
+const ORGANIZE = ["settle", "unsettle", "snooze", "unsnooze", "archive", "pin", "unpin", "stop"];
+type Organized = { settled?: boolean; snoozed?: boolean; snoozedUntil?: string | null; archived?: boolean; pinned?: boolean; status?: string };
 const done = (action: string, t: Organized | undefined, until?: string) => !!t && (
   action === "settle" ? !!t.settled : action === "unsettle" ? !t.settled : action === "archive" ? !!t.archived
+  : action === "pin" ? !!t.pinned : action === "unpin" ? t.pinned === false : action === "stop" ? !["running", "waiting", "starting"].includes(t.status ?? "")
   : action === "unsnooze" ? !t.snoozed : !!t.snoozedUntil && !!until && Math.abs(Date.parse(t.snoozedUntil) - Date.parse(until)) < 1000);
+
+// Whether T3 shows a thread pinned, from its database on that machine (read only; the CLI does not say).
+const pinned = async (threadId: string, machine: string) => {
+  const db = machine === GATEWAY_MACHINE ? join(homedir(), ".t3/userdata/statev2.sqlite") : ".t3/userdata/statev2.sqlite";
+  const r = await run([`file:${db}?mode=ro`, `select json_extract(payload_json, '$.pinnedAt') is not null from orchestration_v2_projection_threads where thread_id = '${threadId.replace(/'/g, "''")}'`],
+    undefined, machine, "sqlite3", 30_000);
+  return r.code === 0 && r.out.trim() ? r.out.trim() === "1" : undefined;
+};
 
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();
