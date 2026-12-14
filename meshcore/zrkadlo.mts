@@ -39,6 +39,7 @@ export type Thread = {
   status: string;
   waiting: boolean;
   settled: boolean;
+  pinned?: boolean; // T3 shows it on top of the sidebar
   snoozedUntil?: string; // T3 shows it under Snoozed until then
   snoozedAt?: string; // when; a question or failure after it wakes the thread (T3's rule), an older one does not
   questionAt?: string; // when the open question came
@@ -53,9 +54,9 @@ type Project = { title: string; path: string };
 // at: the machine's time of the copy (the next copy asks for changes since then); ok: the last time it answered;
 // tried: the last try; error: why the last try failed; v: the kind of copy (COPY), an older kind is fetched whole once.
 export type Copy = { at?: string; ok?: string; error?: string; tried?: string; v?: number };
-// 5: with snoozedAt, questionAt and failedAt (when a snoozed thread wakes); 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
+// 6: with pinned; 5: with snoozedAt, questionAt and failedAt (when a snoozed thread wakes); 4: with modelKey (account, model, effort); 3: with each thread's model and snooze; 2: the sidebar's threads from T3's database (1 came through the CLI, with
 // delegated threads and without some others)
-const COPY = 5;
+const COPY = 6;
 export type Mirror = { machines: Record<string, Copy>; threads: Record<string, Thread>; at?: string };
 // v: the kind of copy the machine made (COPY when it read its database); missing from a machine still on older code.
 type Snapshot = { at: string; projects: Project[]; ids: string[]; threads: Thread[]; unchanged?: boolean; v?: number };
@@ -121,12 +122,13 @@ const described = (json: string | null) => {
 // copy of asus took 57 s that way), and it works where the CLI cannot (x270's desktop T3 refuses a CLI of another
 // version while it runs).
 const fromDatabase = async (from: string, keepFrom: string) => {
-  const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number;
+  const rows = await sql<{ id: string; project: string; title: string; updatedAt: string; status: string | null; waiting: number; settled: number; pinned: number;
     selection: string | null; snoozedUntil: string | null; snoozedAt: string | null; questionAt: string | null; failedAt: string | null }>(`
     select t.thread_id id, coalesce(p.title, '') project, t.title, t.updated_at updatedAt,
       (select r.status from orchestration_v2_projection_runs r where r.thread_id = t.thread_id order by r.ordinal desc limit 1) status,
       exists(select 1 from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) waiting,
       json_extract(t.payload_json, '$.settledOverride') is 'settled' settled,
+      json_extract(t.payload_json, '$.pinnedAt') is not null pinned,
       json_extract(t.payload_json, '$.modelSelection') selection, json_extract(t.payload_json, '$.snoozedUntil') snoozedUntil,
       json_extract(t.payload_json, '$.snoozedAt') snoozedAt,
       (select max(x.created_at) from orchestration_v2_projection_runtime_requests x where x.thread_id = t.thread_id and x.status not in ('resolved', 'cancelled')) questionAt,
@@ -144,7 +146,7 @@ const fromDatabase = async (from: string, keepFrom: string) => {
     where n <= ${MESSAGES} order by created_at`) : [];
   const threads = changed.map((r): Thread => ({
     id: r.id, project: r.project, title: r.title, status: r.status ?? "idle", waiting: !!r.waiting, settled: !!r.settled, updatedAt: r.updatedAt,
-    ...described(r.selection), ...(r.snoozedUntil ? { snoozedUntil: r.snoozedUntil } : {}),
+    ...(r.pinned ? { pinned: true } : {}), ...described(r.selection), ...(r.snoozedUntil ? { snoozedUntil: r.snoozedUntil } : {}),
     ...(r.snoozedAt ? { snoozedAt: r.snoozedAt } : {}), ...(r.questionAt ? { questionAt: r.questionAt } : {}), ...(r.failedAt ? { failedAt: r.failedAt } : {}),
     messages: messages.filter((m) => m.thread === r.id).map((m) => ({ role: m.role, text: m.text.length > MAX_TEXT ? `${m.text.slice(0, MAX_TEXT)}…` : m.text })),
   }));

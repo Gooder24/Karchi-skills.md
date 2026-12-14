@@ -109,15 +109,21 @@ export const asleep = (t: Thread, now = Date.now()) => !!t.snoozedUntil && Date.
   (t.waiting && (!t.snoozedAt || !t.questionAt || after(t.questionAt, t.snoozedAt)))
   || (t.status === "failed" && (!t.snoozedAt || after(t.failedAt, t.snoozedAt))));
 
-// What a thread's menu can do over the radio (gateway `o`; settle goes as the short `d`), and how the copy shows it.
-export type Organize = "settle" | "unsettle" | "snooze" | "unsnooze" | "archive";
+// What a thread's menu can do over the radio (gateway `o`; settle goes as the short `d`, a model as `m <id> <alias>`),
+// and how the copy shows it. `until` is the time of a snooze and the alias of a model.
+export type Organize = "settle" | "unsettle" | "snooze" | "unsnooze" | "archive" | "pin" | "unpin" | "stop" | "model";
 const ORGANIZED: Record<Organize, (until?: string) => Partial<Thread> | null> = {
   settle: () => ({ settled: true }), unsettle: () => ({ settled: false }),
   snooze: (until) => ({ snoozedUntil: until, snoozedAt: new Date().toISOString() }), unsnooze: () => ({ snoozedUntil: undefined }),
-  archive: () => null,
+  archive: () => null, pin: () => ({ pinned: true }), unpin: () => ({ pinned: false }), stop: () => ({ status: "interrupted" }),
+  model: (alias) => {
+    const m = MODELS.find((x) => x.alias === alias);
+    return m ? { model: m.label, modelKey: modelKey(m), provider: providerOf(m.provider) } : {};
+  },
 };
 export const ORGANIZE_SAID: Record<Organize, string> = {
   settle: "uzavreté", unsettle: "znovu otvorené", snooze: "odložené", unsnooze: "odloženie zrušené", archive: "archivované",
+  pin: "pripnuté", unpin: "odopnuté", stop: "zastavené", model: "model zmenený",
 };
 
 export type NewRequest = {
@@ -317,7 +323,8 @@ export class Relacia {
     const entry = { what: "o" as const, action, until, at: Date.now(), sending: true };
     this.asked.set(threadId, entry);
     this.wait(threadId);
-    const sent = await this.send(action === "settle" ? `d ${address(t)}` : `o ${address(t)} ${action}${until ? ` ${until}` : ""}`);
+    const sent = await this.send(action === "settle" ? `d ${address(t)}` : action === "model" ? `m ${address(t)} ${until}`
+      : `o ${address(t)} ${action}${until ? ` ${until}` : ""}`);
     if (this.asked.get(threadId) === entry) { if (sent) Object.assign(entry, { at: Date.now(), sending: false }); else this.asked.delete(threadId); }
     this.wait(threadId);
     this.changed();
