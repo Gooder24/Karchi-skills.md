@@ -202,9 +202,10 @@ fi
 # agy-usage: len na x270 dával T3 limity Antigravity pre každý účet (zdroj „Antigravity“ v usageLimitSources T3).
 # Od 2026-12-14 ich T3 číta sám (`agy usage --json` cez agy-guard), takže služba beží, len kým ten zdroj v T3
 # ešte je: po jeho odstránení v Nastaveniach T3 ju ďalší beh vypne a zmaže.
-# Settings that cannot be read (jq missing, a half-written file) keep the service.
-if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null && [ "$(jq -r '.usageLimitSources.antigravity.url // "" | test(":3779")' \
-     "$HOME/.t3/userdata/settings.json" 2>/dev/null)" = false ]; then
+# Only jq's exit 1 (the source is gone) turns it off: missing jq or settings that cannot be read (a half-written file,
+# exit 2 or more, also after a first false) keep the service.
+agy_usage_source() { jq -e '.usageLimitSources.antigravity.url // "" | test(":3779")' "$HOME/.t3/userdata/settings.json" >/dev/null 2>&1; echo $?; }
+if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null && [ "$(agy_usage_source)" = 1 ]; then
   if [ -e "$HOME/.config/systemd/user/agy-usage.service" ]; then
     systemctl --user disable --now agy-usage.service 2>/dev/null
     rm -f "$HOME/.config/systemd/user/agy-usage.service"
