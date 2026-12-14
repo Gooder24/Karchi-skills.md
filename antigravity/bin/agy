@@ -8,5 +8,7 @@
 export AGY_CLI_AUTO_COMPACT_OVERRIDE=${AGY_CLI_AUTO_COMPACT_OVERRIDE:-350000}
 home=$(getent passwd "$(id -u)" | cut -d: -f6)
 export AGY_GUARD_REAL=${AGY_GUARD_REAL:-$home/.local/bin/agy}
-node=$(command -v node || echo "$home/.local/bin/node")
+# The node in ~/.local/bin first: on asus /usr/bin/node is Node 20, which cannot run the .mts guard.
+node=$home/.local/bin/node
+[ -x "$node" ] || node=$(command -v node)
 exec "$node" "$(dirname "$(readlink -f "$0")")/../agy-guard.mts" "$@"
