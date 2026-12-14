@@ -43,7 +43,9 @@ ID is a message's `id` from `weft --json read CHAT`. `--file` takes a local path
 wrapper copies it to asus); 25 MB a file, a mail's files 18 MB together. EduPage is one chat: every message
 needs `--to` (teacher's name, any current teacher, also one he never wrote to) or `--reply`; school notices
 take no answer, and if EduPage refuses, the bridge says so in that chat a few seconds later (`weft read
-EduPage -n 3`). Drafts carry files too (`--file`).
+EduPage -n 3`). Drafts carry files too (`--file`). Instagram takes only photos and videos: a PDF or other
+document for an Instagram chat goes as one JPG per page (render the page or convert the PDF), never as the PDF
+(Karchi, 2026-12-14: „pdfko to nepodporuje pošli jej to v inom formáte čo podporuje IG“).
 Times are Europe/Bratislava; `--start 2026-11-12` alone is an all-day event.
 A Discord server he switched off in Weft (Settings → Účty → Servery na Discorde) is in no `chats`, `read`
 or `search`; to show one, he switches it on there himself.
