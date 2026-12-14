@@ -398,14 +398,21 @@ test("each answer finds its own new thread by the number the gateway echoes", as
      r.seenNew(fReq); r["sendRaw"] = async () => "CE216F02 nedostal časť 1/2";
      await r.newThread("scratch", "G", "opus");
      const gFailed = r.newRequest.state === "nedoručené" && !r.newRequest.maybe && !r["pendingNew"].some((p) => p.text === "G");
-     console.log(JSON.stringify({ aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
+     // settle and snooze over the radio: the copy shows it at once when asus confirms
+     const sent = []; r["sendRaw"] = async (c) => { sent.push(c); return undefined; };
+     await r.organize("mesh:bbbbbb", "settle");
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "settle", status: "completed" });
+     await r.organize("mesh:bbbbbb", "snooze", "2026-12-20T07:00:00Z");
+     r["onReply"]({ kind: "reply", short: "bbbbbb", machine: "asus", raw: "", body: "snooze 2026-12-20T07:00:00Z", status: "completed" });
+     const organized = { settled: r.mirror.threads["mesh:bbbbbb"].settled, until: r.mirror.threads["mesh:bbbbbb"].snoozedUntil, commands: sent.slice(-2) };
+     console.log(JSON.stringify({ organized, aIgnored, bKept, b: r.mirror.threads["mesh:bbbbbb"]?.title, b2Kept, answered,
        cDropped, cBack, dWaits, dStarted, dKept, eExpired, fMaybe, fRow, gFailed }));`],
     { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout!.on("data", (d: Buffer) => { out += d; });
   await once(child, "exit");
   rmSync(home, { recursive: true });
-  assert.deepEqual(JSON.parse(out), { aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
+  assert.deepEqual(JSON.parse(out), { organized: { settled: true, until: "2026-12-20T07:00:00Z", commands: ["d bbbbbb", "o bbbbbb snooze 2026-12-20T07:00:00Z"] }, aIgnored: true, bKept: true, b: "B", b2Kept: true, answered: true,
     cDropped: true, cBack: { from: "bbbbbb", model: "sol", project: "weft" }, dWaits: true, dStarted: true, dKept: true, eExpired: true, fMaybe: true, fRow: true, gFailed: true });
 });
 

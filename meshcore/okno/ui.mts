@@ -4,7 +4,7 @@
 
 type Summary = {
   id: string; short: string; title: string; project: string; machine: string; address: string; status: string; statusText: string;
-  updatedAt: string; settled: boolean; snoozed: boolean; model?: string; modelKey?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
+  updatedAt: string; settled: boolean; snoozed: boolean; organizing?: string; model?: string; modelKey?: string; provider?: string; waitingReply: boolean; fetchingMore: boolean; restLost: boolean; readOnly?: string;
 };
 type Node = { id: string; name: string; snr: number; rssi: number; last: number; count: number; heardMe?: number };
 type State = {
@@ -134,6 +134,7 @@ const ICON = {
   folder: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg>',
   radio: '<svg class="i" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
   back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+  more: '<svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
   chevron: '<svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
   down: '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
@@ -222,7 +223,7 @@ const groupOf = (t: Summary) => t.settled ? "settled" : t.snoozed ? "snoozed" //
 
 // The state at the right of a row, as T3's: an icon and a word, or only the age.
 const pill = (t: Summary) => {
-  const [cls, icon, word] = t.fetchingMore ? ["reply", ICON.dot, "prichádza"] : t.waitingReply ? ["reply", ICON.dot, "čaká na odpoveď"]
+  const [cls, icon, word] = t.organizing ? ["reply", ICON.dot, "upravuje sa"] : t.fetchingMore ? ["reply", ICON.dot, "prichádza"] : t.waitingReply ? ["reply", ICON.dot, "čaká na odpoveď"]
     : t.status === "waiting" ? ["input", ICON.ask, "čaká na teba"] : t.status === "failed" ? ["failed", ICON.bang, "zlyhalo"]
     : t.status === "running" ? ["running", ICON.dot, "pracuje"] : t.status === "completed" && !t.settled ? ["done", ICON.check, "hotové"] : ["", "", ""];
   return word ? `<span class="pill ${cls}">${icon}${word}</span><time class="age">${age(t.updatedAt)}</time>` : `<time>${age(t.updatedAt)}</time>`;
@@ -326,11 +327,13 @@ const drawThread = () => {
   } else if (t && detail) {
     headHtml = `${back}<div class="where"><span class="proj">${esc(projectName(t.project))}</span><span class="sep">/</span><b>${esc(t.title)}</b></div>
       <div class="tags"><span class="tag">${ICON.monitor} ${esc(t.machine)}</span><span class="tag ${esc(t.status)}">${esc(t.statusText)}</span></div>
-      <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button></div>`;
+      <div class="acts"><button class="btn small" id="sBtn" ${t.readOnly ? "disabled" : ""} title="Vypýta si poslednú odpoveď vlákna (s)">Posledná odpoveď</button>
+        <button class="icon-btn" id="threadMenuBtn" aria-haspopup="menu" aria-expanded="false" ${t.readOnly || t.organizing ? "disabled" : ""} title="Uzavrieť, odložiť, archivovať (Ctrl+Shift+S uzavrie)">${ICON.more}</button></div>`;
     const msgs = detail.messages.map((m, i, all) => message(m, i === all.findLastIndex((o) => o.role === "assistant") ? t : undefined)).join("") || `<p class="lead">V kópii nie sú správy tohto vlákna. „Posledná odpoveď“ si ju vypýta cez rádio.</p>`;
     const outs = detail.outbox.map((o) => `<div class="msg user out${o.state === "nedoručené" ? " failed" : ""}"><div class="bubble">${esc(o.text)}</div>
       <div class="meta">${o.state === "nedoručené" ? `nedoručené: ${esc(o.error ?? "")}<span class="acts"><button class="btn small" data-retry="${o.id}">Skúsiť znova</button><button class="btn small" data-drop="${o.id}">Zahodiť</button></span>` : "posiela sa rádiom…"}</div></div>`).join("");
-    const waiting = t.fetchingMore ? "" : t.waitingReply ? `<div class="note">Doručené na asus. Čakám na odpoveď, príde sama (dlhšia práca trvá aj niekoľko minút).</div>`
+    const waiting = t.organizing ? `<div class="note">Asus vlákno upravuje (${esc(ORGANIZE_LABEL[t.organizing] ?? t.organizing)}); potvrdenie príde o chvíľu, pomocný beh trvá okolo 10 s.</div>`
+      : t.fetchingMore ? "" : t.waitingReply ? `<div class="note">Doručené na asus. Čakám na odpoveď, príde sama (dlhšia práca trvá aj niekoľko minút).</div>`
       : t.status === "running" && !t.readOnly ? `<div class="note">Vlákno beží na ${esc(t.machine)}; odpoveď príde sama.</div>` : "";
     const ro = t.readOnly ? `<div class="note warn">Toto vlákno je na tomto počítači (${esc(t.machine)}). Rádio posiela správy agentom na asus, dell a e540; agent tohto počítača bez internetu nebeží, preto mu napíš priamo v T3.</div>` : "";
     body = msgs + outs + waiting + ro;
@@ -395,6 +398,51 @@ const drawComposer = () => {
   text.style.height = "auto";
   text.style.height = `${Math.min(160, text.scrollHeight)}px`;
 };
+
+// The thread menu (… in the header), as T3's: settle, snooze until a time, archive, each over the radio.
+const ORGANIZE_LABEL: Record<string, string> = { settle: "uzavrieť", unsettle: "znovu otvoriť", snooze: "odložiť", unsnooze: "zrušiť odloženie", archive: "archivovať" };
+const organize = (t: Summary, action: string, until?: string) => void act({ kind: "organize", thread: t.id, action, until });
+const snoozeTimes = () => {
+  const at = (d: Date) => d.toISOString().slice(0, 19) + "Z";
+  const now = new Date(), hour = new Date(now.getTime() + 3_600_000);
+  const evening = new Date(now); evening.setHours(18, 0, 0, 0);
+  const morning = new Date(now); morning.setDate(now.getDate() + 1); morning.setHours(8, 0, 0, 0);
+  const week = new Date(morning); week.setDate(morning.getDate() + 6);
+  return [["o hodinu", at(hour)], ...(now.getHours() < 17 ? [["dnes o 18:00", at(evening)]] : []), ["zajtra o 8:00", at(morning)], ["o týždeň", at(week)]] as [string, string][];
+};
+const threadMenu = $<HTMLDivElement>("threadMenu");
+const drawThreadMenu = (t: Summary) => {
+  threadMenu.innerHTML = [
+    t.settled ? `<button type="button" role="menuitem" data-org="unsettle">Znovu otvoriť</button>` : `<button type="button" role="menuitem" data-org="settle">Uzavrieť <span class="meta">Ctrl+Shift+S</span></button>`,
+    ...(t.snoozed ? [`<button type="button" role="menuitem" data-org="unsnooze">Zrušiť odloženie</button>`] : []),
+    `<div class="menu-head" role="presentation">Odložiť</div>`,
+    ...snoozeTimes().map(([label, until]) => `<button type="button" role="menuitem" data-org="snooze" data-until="${until}">${label}</button>`),
+    `<button type="button" role="menuitem" data-org="archive">Archivovať</button>`,
+  ].join("");
+};
+threadMenu.addEventListener("click", (e) => {
+  const pick = (e.target as HTMLElement).closest<HTMLElement>("[data-org]");
+  const t = state?.threads.find((x) => x.id === selected);
+  if (!pick || !t) return;
+  threadMenu.hidden = true;
+  organize(t, pick.dataset.org!, pick.dataset.until);
+});
+threadMenu.addEventListener("keydown", (e) => {
+  const items = [...threadMenu.querySelectorAll<HTMLButtonElement>("button")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape") { threadMenu.hidden = true; $<HTMLButtonElement>("threadMenuBtn")?.focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+});
+document.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest("#threadMenuBtn");
+  if (btn) {
+    const t = state?.threads.find((x) => x.id === selected);
+    if (!t) return;
+    threadMenu.hidden = !threadMenu.hidden;
+    btn.setAttribute("aria-expanded", String(!threadMenu.hidden));
+    if (!threadMenu.hidden) { drawThreadMenu(t); threadMenu.querySelector<HTMLButtonElement>("button")?.focus(); }
+  } else if (!threadMenu.hidden && !(e.target as HTMLElement).closest("#threadMenu")) threadMenu.hidden = true;
+});
 
 // The session logs the gateway command it sends; the window says what it means.
 const plain = (status: string) => {
@@ -583,6 +631,12 @@ text.addEventListener("input", drawComposer);
 // Ctrl+N a new thread, Ctrl+K the search, Alt+↑/↓ the thread above or below.
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === "n") { e.preventDefault(); select("nove"); }
+  // Ctrl+Shift+S settles the open thread, as in T3 (again: opens it back)
+  else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    const t = state?.threads.find((x) => x.id === selected);
+    if (t && !t.readOnly && !t.organizing) organize(t, t.settled ? "unsettle" : "settle");
+  }
   else if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); q.focus(); q.select(); }
   else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     e.preventDefault();

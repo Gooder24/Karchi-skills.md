@@ -9,7 +9,7 @@ import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf, type Model } from "./modely.mts";
 import { MAX_TEXT, PUSH, type Message } from "./radio.mts";
 import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
-import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
+import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, patchThread, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
 
 export const SYSTEM = "asus"; // the gateway's own entry: replies that belong to no thread (ls, ?, errors)
 export const ADVERT_EVERY = 5 * 60_000; // a flood advert goes through the whole network: not more often
@@ -109,6 +109,17 @@ export const asleep = (t: Thread, now = Date.now()) => !!t.snoozedUntil && Date.
   (t.waiting && (!t.snoozedAt || !t.questionAt || after(t.questionAt, t.snoozedAt)))
   || (t.status === "failed" && (!t.snoozedAt || after(t.failedAt, t.snoozedAt))));
 
+// What a thread's menu can do over the radio (gateway `o`; settle goes as the short `d`), and how the copy shows it.
+export type Organize = "settle" | "unsettle" | "snooze" | "unsnooze" | "archive";
+const ORGANIZED: Record<Organize, (until?: string) => Partial<Thread> | null> = {
+  settle: () => ({ settled: true }), unsettle: () => ({ settled: false }),
+  snooze: (until) => ({ snoozedUntil: until, snoozedAt: new Date().toISOString() }), unsnooze: () => ({ snoozedUntil: undefined }),
+  archive: () => null,
+};
+export const ORGANIZE_SAID: Record<Organize, string> = {
+  settle: "uzavreté", unsettle: "znovu otvorené", snooze: "odložené", unsnooze: "odloženie zrušené", archive: "archivované",
+};
+
 export type NewRequest = {
   req: string; text: string; project: string; model?: string; from?: string; machine: string;
   state: "posiela sa" | "doručené" | "založené" | "nedoručené" | "odmietnuté" | "zrušené"; error?: string; thread?: string;
@@ -146,7 +157,8 @@ export class Relacia {
   readonly restLost = new Set<string>();
   // An `s` or `v` that reached asus: its reply comes in seconds, not after an agent's run, so one that has not come
   // in a minute was lost on the way.
-  private asked = new Map<string, { what: "s" | "v"; at: number; sending?: boolean }>();
+  // o: settle, snooze and so on (its answer takes a short agent run on the thread's machine, up to a few minutes)
+  private asked = new Map<string, { what: "s" | "v" | "o"; at: number; sending?: boolean; action?: Organize; until?: string }>();
   // When each thread's last reply came: a reply can beat the radio's confirmation of the command it answers.
   // Which reply (counted in `replies`) last started in each thread, not the rest of an earlier one still coming.
   private answeredAt = new Map<string, number>();
@@ -276,6 +288,7 @@ export class Relacia {
   }
 
   // The thread's last reply again (s) or the rest of a long reply (v).
+  // The thread's last reply again (s) or the rest of a long reply (v).
   async ask(threadId: string, what: "s" | "v") {
     const t = this.mirror.threads[threadId];
     if (!t) { this.event("vyber vlákno"); return; }
@@ -295,6 +308,23 @@ export class Relacia {
     return sent;
   }
 
+  // Settle, snooze… a thread over the radio. `until`: for snooze, an ISO time.
+  async organize(threadId: string, action: Organize, until?: string) {
+    const t = this.mirror.threads[threadId];
+    if (!t) { this.event("vyber vlákno"); return; }
+    const why = this.readOnly(t);
+    if (why) { this.event(why); return; }
+    const entry = { what: "o" as const, action, until, at: Date.now(), sending: true };
+    this.asked.set(threadId, entry);
+    this.wait(threadId);
+    const sent = await this.send(action === "settle" ? `d ${address(t)}` : `o ${address(t)} ${action}${until ? ` ${until}` : ""}`);
+    if (this.asked.get(threadId) === entry) { if (sent) Object.assign(entry, { at: Date.now(), sending: false }); else this.asked.delete(threadId); }
+    this.wait(threadId);
+    this.changed();
+    return sent;
+  }
+  organizing(threadId: string) { return this.asked.get(threadId)?.what === "o" ? this.asked.get(threadId)!.action : undefined; }
+
   // A reply to `s` or `v` (also the window's own `v`) comes about 12 s after delivery; one that has not come in a
   // minute was lost.
   private dropStale() {
@@ -309,12 +339,13 @@ export class Relacia {
     }
     this.pendingNew = this.pendingNew.filter((x) => !x.at || Date.now() - x.at < 86_400_000);
     const before = this.asked.size;
-    for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > 60_000) {
+    for (const [id, { what, at, sending }] of this.asked) if (!sending && Date.now() - at > (what === "o" ? 240_000 : 60_000)) {
       this.asked.delete(id);
       this.wait(id);
       this.fetching.delete(id);
       if (what === "v") this.lost(id, true);
-      this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
+      this.status = what === "v" ? "časť odpovede sa stratila; „Stiahnuť odznova“ ju vypýta celú"
+        : what === "o" ? "potvrdenie úpravy vlákna neprišlo; uvidíš ju po obnovení kópie, alebo skús znova" : "odpoveď sa cestou stratila; skús „Posledná odpoveď“ znova";
     }
     return expired || this.asked.size < before;
   }
@@ -463,6 +494,15 @@ export class Relacia {
     if (r.kind === "running") { // a run longer than 20 s: the message arrived, the reply comes later
       if (th) th.status = "running";
       this.status = `${th?.title || r.short} beží, odpoveď príde sama`;
+    } else if (th && !r.cont && this.asked.get(th.id)?.what === "o") {
+      // the answer to settle, snooze…: the sidebar shows it at once, the copy brings T3's own state later
+      const { action, until } = this.asked.get(th.id)!;
+      this.asked.delete(th.id);
+      this.wait(th.id);
+      if (action && r.body.startsWith(action)) {
+        this.mirror = patchThread(th.id, ORGANIZED[action](until));
+        this.status = `${ORGANIZE_SAID[action]}: ${th.title || r.short}`;
+      } else this.status = `úprava vlákna zlyhala: ${r.body.slice(0, 120)}`;
     } else if (th) {
       const asked = this.asked.get(th.id)?.what;
       // `again`: the reply an `s` asked for, which the window shows in place of its incomplete copy.

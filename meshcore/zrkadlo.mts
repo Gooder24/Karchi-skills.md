@@ -217,6 +217,17 @@ export const saveMirror = (m: Mirror) => {
 };
 
 // What came over the radio, kept until the next copy from its machine (which has it too).
+// A change of a thread's state that came over the radio (settled), kept until the copy brings T3's own.
+// `null` removes the thread (archived).
+export const patchThread = (threadId: string, patch: Partial<Thread> | null) => {
+  const m = loadMirror();
+  const t = m.threads[threadId];
+  if (t && patch) Object.assign(t, patch);
+  if (t && !patch) delete m.threads[threadId];
+  if (t) saveMirror(m);
+  return m;
+};
+
 export const addMessage = (threadId: string, msg: Msg, stub?: Partial<Thread>) => {
   const m = loadMirror();
   const t = (m.threads[threadId] ??= {

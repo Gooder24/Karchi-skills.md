@@ -155,7 +155,7 @@ const reply = async (to: string, text: string, id?: string) => {
 };
 
 const HELP =
-  "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej). proj: " + Object.keys(config.projects).join(" ");
+  "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej) | d <id> (uzavrieť) | o <id> settle|unsettle|snooze <čas>|unsnooze|archive. proj: " + Object.keys(config.projects).join(" ");
 
 const handle = async (from: string, text: string) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
@@ -186,6 +186,34 @@ const handle = async (from: string, text: string) => {
     const t = shown.thread;
     const id = shortId(found.id, found.machine);
     return reply(from, `${id} ${t?.waitingForInput ? "? čaká" : t?.status === "completed" ? "✓" : t?.status ?? "?"}: ${last}`, id);
+  }
+
+  // Organize a thread as T3's sidebar does: `o <id>[@stroj] <akcia> [čas]` (settle, unsettle, snooze <ISO>, unsnooze,
+  // archive); `d <id>` is settle. T3's CLI cannot do it, so a short Haiku run on the thread's machine does it with its
+  // t3_thread_organize tool and then archives its own thread; the thread's state afterwards says whether it worked.
+  if (lw === "d" || lw === "o") {
+    const found = restWords[0] ? await resolveId(restWords[0]) : undefined;
+    if (!found) return reply(from, "neznáme vlákno");
+    const id = shortId(found.id, found.machine);
+    const action = lw === "d" ? "settle" : restWords[1] ?? "";
+    const until = restWords[2];
+    if (!ORGANIZE.includes(action)) return reply(from, `${id} úprava zlyhala: akcia je ${ORGANIZE.join(", ")}`, id);
+    if (action === "snooze" && !(until && Date.parse(until) > Date.now())) return reply(from, `${id} úprava zlyhala: snooze chce budúci čas`, id);
+    const look = async () => {
+      const r = await run(["thread", "show", found.id, "--messages", "0", "--json"], undefined, found.machine, "t3", 60_000);
+      try { return { r, thread: (JSON.parse(r.out) as { thread?: Organized & { projectId?: string } }).thread }; } catch { return { r, thread: undefined }; }
+    };
+    const before = await look();
+    if (!before.thread?.projectId) return reply(from, `${id} úprava zlyhala: ${t3Error(before.r, found.machine).slice(2)}`, id);
+    if (!done(action, before.thread, until)) {
+      await run(["thread", "start", before.thread.projectId, "-", "--title", "mesh: úprava vlákna", "--provider", "claudeAgent",
+        "--model", "claude-haiku-5-5", "--option", "effort=low", "--wait", "--json"],
+        `Zavolaj nástroj t3_thread_organize s action "${action}" a threadId "${found.id}"${until ? ` a snoozedUntil "${until}"` : ""}. ` +
+        `Potom archivuj toto svoje vlákno: t3_thread_organize s action "archive" bez threadId. Nič iné nerob. Odpovedz iba: OK, alebo jednou vetou prečo to nejde.`,
+        found.machine, "t3", 180_000);
+    }
+    const after = action === "archive" || !done(action, before.thread, until) ? await look() : before;
+    return reply(from, done(action, after.thread, until) ? `${id} ✓: ${action}${until ? ` ${until}` : ""}` : `${id} úprava zlyhala: T3 to neurobil, skús znova`, id);
   }
 
   if (lw === "new") {
@@ -275,6 +303,13 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 };
 
 // Incoming
+
+// What `o` can do with a thread, and whether its state shows it done.
+const ORGANIZE = ["settle", "unsettle", "snooze", "unsnooze", "archive"];
+type Organized = { settled?: boolean; snoozed?: boolean; snoozedUntil?: string | null; archived?: boolean };
+const done = (action: string, t: Organized | undefined, until?: string) => !!t && (
+  action === "settle" ? !!t.settled : action === "unsettle" ? !t.settled : action === "archive" ? !!t.archived
+  : action === "unsnooze" ? !t.snoozed : !!t.snoozedUntil && !!until && Math.abs(Date.parse(t.snoozedUntil) - Date.parse(until)) < 60_000);
 
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();
