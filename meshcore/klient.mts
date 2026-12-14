@@ -32,12 +32,15 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
   // The reply can start before the radio confirms the command's delivery, so listen before sending.
   radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
   let sending = Promise.resolve<string | undefined>(undefined);
+  let lastAt = 0;
   const send = (command: string) => (sending = sending.then(async () => {
     try {
       // One message carries 160 B; a longer command goes as marked parts (radio.mts commandParts).
       const parts = commandParts(command);
       for (const [i, p] of parts.entries()) {
-        const r = await radio.sendText(gw.key, p);
+        // never the second of the message before, or the gateway would take a repeated command („áno“, v) for a copy
+        const at = lastAt = Math.max(Math.floor(Date.now() / 1000), lastAt + 1);
+        const r = await radio.sendText(gw.key, p, 0, at);
         // „príjem nepotvrdil“: the whole command went out but asus did not confirm (it may still have it). A part before
         // the last: the rest never went, so asus cannot act on it.
         if (!r.delivered) return i === parts.length - 1 ? `${gw.name} príjem nepotvrdil` : `${gw.name} nedostal časť ${i + 1}/${parts.length}`;
