@@ -17,6 +17,10 @@ says now applies.
 - **Built in, not stuck on next to it.** A new feature belongs inside what already exists ("I want to have
   kalendarix built right into the calendar I have in the widget, not next to it as an icon").
 - **A polished presentation.** A functional but bare listing is not enough ("nicer… not just so primitive").
+- **The organisation's real font, not an AI-looking one.** Print for a group he belongs to (ZMM prayers, rosaries,
+  photo prints) uses the typeface its own website or posters use, even when its brand manual names another
+  ("fixni aby to bol ZMM font čo sa používa na fotkách alebo na stránke špeciálne aby to nebol AI font",
+  2026-12-14, after Radio Canada from the ZMM manual; zmm.sk uses Ubuntu).
 
 ## Presentations
 
