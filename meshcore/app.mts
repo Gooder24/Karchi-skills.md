@@ -193,7 +193,7 @@ export const app = async () => {
       out.push(`${l}${ESC}${listW + 1}G${dim("│")}${ESC}K${right[i] ?? ""}`);
     }
     const keys = !single
-      ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] [~model] text · /s · /v · /ohlas · /sync · /q"
+      ? "↑↓ vlákno · PgUp/PgDn správy · Tab stroj/projekt · Enter pošle · /new [projekt] [~model] text · /s · /v · /d uzavrieť · /ohlas · /sync · /q"
       : view === "list"
         ? "↑↓ vlákno · Enter otvorí · Tab filter · /q koniec"
         : "Esc späť · Enter pošle · /s · /v · PgUp/PgDn";
@@ -219,6 +219,10 @@ export const app = async () => {
         await r.newThread(known ? first : "", known ? arg.slice(first.length) : arg);
         return;
       }
+      case "/d": // settle the selected thread
+        if (!sel) { r.status = "vyber vlákno (↑↓)"; break; }
+        await r.organize(sel.id, "settle");
+        return;
       case "/s": case "/v":
         if (!sel) { r.status = "vyber vlákno (↑↓)"; break; }
         await r.ask(sel.id, word === "/s" ? "s" : "v");

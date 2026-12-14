@@ -153,6 +153,8 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
 .model-btn:not(:disabled):hover { background: var(--control-hover); color: var(--text); }
 .model-btn:disabled { cursor: default; }
 .model-btn.fixed svg.i:last-child { opacity: .6; }
+.thread-menu { position: fixed; top: 40px; right: 16px; bottom: auto; }
+.thread-menu .meta { margin-left: auto; color: var(--muted); }
 .model-menu .menu-head { max-width: 240px; padding: 4px 8px 6px; color: var(--muted); }
 .model-btn svg.i { width: 12px; height: 12px; }
 .model-menu { position: absolute; right: 40px; bottom: 40px; z-index: 5; min-width: 200px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
@@ -187,6 +189,7 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
   </aside>
   <main class="main">
     <header class="head" id="head"></header>
+    <div class="model-menu thread-menu" id="threadMenu" role="menu" aria-label="Vlákno" hidden></div>
     <div class="scroll" id="scroll"><div class="timeline" id="timeline"></div></div>
     <div class="composer-wrap">
       <form class="composer" id="composer">

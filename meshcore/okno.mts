@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf } from "./modely.mts";
-import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, asleep, joined, said } from "./relacia.mts";
+import { ADVERT_EVERY, LOST_END, NEW_PROJECTS, Relacia, SYSTEM, asleep, joined, said, type Organize } from "./relacia.mts";
 import { GATEWAY_MACHINE, address, machineOf, shortId, type Msg, type Thread } from "./zrkadlo.mts";
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), "okno");
@@ -33,7 +33,8 @@ const summary = (r: Relacia, t: Thread) => ({
   model: t.model,
   modelKey: t.modelKey,
   provider: t.provider,
-  waitingReply: r.waiting.has(t.id),
+  waitingReply: r.waiting.has(t.id) && !r.organizing(t.id),
+  organizing: r.organizing(t.id),
   fetchingMore: r.fetching.has(t.id),
   // Also after the window was reopened: the copy keeps a reply whose end got lost.
   restLost: r.restLost.has(t.id) || !!t.messages.at(-1)?.text.endsWith(LOST_END),
@@ -83,6 +84,7 @@ type Action =
   | { kind: "s" | "v" | "stop"; thread: string }
   | { kind: "new"; project: string; text: string; model?: string; from?: string }
   | { kind: "retry" | "drop"; id: number }
+  | { kind: "organize"; thread: string; action: Organize; until?: string }
   | { kind: "nowait" | "seen"; req: string }
   | { kind: "advert" | "sync" };
 
@@ -93,6 +95,7 @@ const act = async (r: Relacia, a: Action) => {
     case "stop": return r.stopMore(a.thread);
     case "new": return r.newThread(a.project, a.text, a.model, a.from);
     case "retry": return r.retry(a.id);
+    case "organize": return r.organize(a.thread, a.action, a.until);
     case "drop": return r.drop(a.id);
     case "nowait": return r.dropNew(a.req);
     case "seen": return r.seenNew(a.req);
