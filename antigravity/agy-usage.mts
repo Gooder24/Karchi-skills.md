@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
 // agy-usage: Antigravity limits for T3 Code's usage view, per account (Karchi, 2026-11-30, x270).
 //
+// Retired (2026-12-14): T3 reads the limits itself again (`agy usage --json` through agy-guard). install.sh turns
+// this service off on x270 once the "Antigravity" source is gone from T3's settings.
+//
 // T3 reads limits from an HTTP quota source (settings.json usageLimitSources.<id> = {kind: "http", url}); since
 // pingdotgg/t3code#43026 it no longer reads Antigravity's itself. This serves that format on 127.0.0.1:3779 for every
 // enabled Antigravity instance in T3's settings (Môj, Karel) that has a sign-in. The numbers come from Antigravity's
