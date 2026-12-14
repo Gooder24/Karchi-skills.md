@@ -31,6 +31,8 @@ const summary = (r: Relacia, t: Thread) => ({
   updatedAt: t.updatedAt,
   settled: t.settled,
   pinned: !!t.pinned,
+  // T3's link to the thread, as its Ctrl+Shift+C copies it (a thread known only over the radio has none yet)
+  link: r.mirror.machines[machineOf(t)]?.env && !t.id.startsWith("mesh:") ? `https://app.t3.codes/threads/${r.mirror.machines[machineOf(t)]!.env}/${t.id}` : undefined,
   snoozed: asleep(t),
   snoozedUntil: asleep(t) ? t.snoozedUntil : undefined,
   model: t.model,
