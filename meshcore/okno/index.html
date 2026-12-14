@@ -153,14 +153,15 @@ svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
 .model-btn:not(:disabled):hover { background: var(--control-hover); color: var(--text); }
 .model-btn:disabled { cursor: default; }
 .model-btn.fixed svg.i:last-child { opacity: .6; }
-.thread-menu { position: fixed; top: 40px; right: 16px; bottom: auto; }
-.thread-menu .meta { margin-left: auto; color: var(--muted); }
 .model-menu .menu-head { max-width: 240px; padding: 4px 8px 6px; color: var(--muted); }
 .model-btn svg.i { width: 12px; height: 12px; }
 .model-menu { position: absolute; right: 40px; bottom: 40px; z-index: 5; min-width: 200px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .model-menu button { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .model-menu button:hover, .model-menu button:focus-visible { background: var(--row-hover); outline: none; }
 .model-menu button[aria-checked="true"] { background: var(--row-selected); }
+/* the thread menu (… in the header) is the same kind of menu, under the header */
+.model-menu.thread-menu { position: fixed; top: 40px; right: 16px; bottom: auto; }
+.thread-menu .meta { margin-left: auto; color: var(--muted); }
 .send { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); }
 .send:disabled { background: var(--control); color: var(--muted); cursor: default; }
 .projects { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
