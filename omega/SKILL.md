@@ -10,7 +10,7 @@ and the data import ("vykonaj"). Only asus has the VM; from another machine run 
 
 ## Driving it
 
-- `omega status`; `omega start` when it is off. Start refuses when asus would keep less than 2 GiB free: wait,
+- `omega status`; `omega start --wait` when it is off. Start refuses when asus would keep less than 2 GiB free: wait,
   do not force it next to other heavy jobs. `omega stop` when you are done and Karchi is not using it.
 - Look first: `omega windows`, then `omega ui '<window title>' --depth 6` (UI Automation: name, id, type, rect).
   Dialogs, wizards and the totals of a list are in the tree; OMEGA's main menu and grid rows are not.
@@ -21,8 +21,10 @@ and the data import ("vykonaj"). Only asus has the VM; from another machine run 
 - `omega shot /tmp/x.png` and look at it after every step that changes the screen; show Karchi the last one.
 - Data: `omega sql '<…\FIRMA2026.mdb>' 'SELECT …'` reads a firm's Access database (read-only); change data only
   through OMEGA. `omega pull`/`omega push` move files through `~/omega/shared`.
-- Each start of OMEGA asks for activation: `omega invoke '{"title":"Aktivácia","name":"DEMO"}'` until Karchi's
-  licence is in, then an Info box (`Ok`) and an Edge window for the KROS account, which DEMO does not need.
+- OMEGA starts by itself at Windows logon. Each start asks for activation: a licence number, or
+  `omega invoke '{"title":"Aktivácia","name":"DEMO"}'`; DEMO then needs Karchi's KROS account login in the Edge
+  window it opens (without it OMEGA quits). Ask him for that password with `request_secret` and log in yourself.
+- `omega start --wait` returns once Windows is logged in; `omega stop` closes OMEGA first.
 
 ## Karchi's side
 
