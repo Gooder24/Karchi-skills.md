@@ -235,6 +235,8 @@ const projectName = (name: string) => name && name !== "No project" ? name : "be
 // In a new thread: which thread it goes on from, with ✕ to drop it.
 const followNote = () => {
   const t = followed();
+  // the thread left the copy meanwhile: the link still goes, and it can still be dropped
+  if (!t && follow) return `<div class="note follow">Nadväzuje na vlákno ${esc(follow)}, ktoré už v zozname nie je; asus ho nájde podľa adresy. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>`;
   return t ? `<div class="note follow">Nadväzuje na vlákno „${esc(t.title)}“: nové vlákno pobeží tam, kde ono, na ${esc(t.machine)}${t.project && t.project !== "No project" ? ` v projekte ${esc(t.project)}` : ", bez projektu"}, a jeho agent dostane odkaz naň. <button type="button" class="btn small" data-unfollow>Nenadväzovať</button></div>` : "";
 };
 const row = (t: Summary) => `<button class="row" role="option" data-id="${esc(t.id)}" aria-selected="${t.id === selected}">
@@ -384,7 +386,7 @@ const drawComposer = () => {
     : "Model tohto vlákna. Cez rádio ho nezmeníš (T3 príkaz, ktorý správu doručí, model nemení); vieš však pokračovať v novom vlákne s iným modelom.";
   if (modelBtn.disabled) { modelMenu.hidden = true; modelBtn.setAttribute("aria-expanded", "false"); }
   const fresh = state.status && Date.now() - statusAt < 15_000;
-  hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené|^new: |^! /.test(state.status!) ? " err" : ""}`;
+  hint.className = `hint${fresh && /nedoručené|chyba|nie je pripojené|^new(?:%[0-9a-z]{1,3})?: |^! /.test(state.status!) ? " err" : ""}`;
   hint.textContent = ro ? "len na čítanie" : fresh ? plain(state.status!) : !state.radio.ok ? state.radio.name
     : selected === "nove" && waitingNew() ? "čakám, kým asus založí predošlé vlákno"
     : value ? `ide rádiom na asus · ${bytes(command)} B · ${plural(parts(command), "správa", "správy", "správ")}`
@@ -396,7 +398,8 @@ const drawComposer = () => {
 
 // The session logs the gateway command it sends; the window says what it means.
 const plain = (status: string) => {
-  if (status.startsWith("new: ")) return `nové vlákno sa nezaložilo: ${status.slice(5).replace(/^! /, "")}`;
+  const refused = status.match(/^new(?:%[0-9a-z]{1,3})?: /);
+  if (refused) return `nové vlákno sa nezaložilo: ${status.slice(refused[0].length).replace(/^! /, "")}`;
   const sent = status.match(/^posielam: (\S+)/)?.[1];
   if (!sent) return status;
   return sent === "v" ? "sťahujem zvyšok odpovede…" : sent === "s" ? "pýtam si poslednú odpoveď…" : sent === "new" ? "zakladám nové vlákno…" : "posielam rádiom…";
@@ -458,6 +461,7 @@ const send = () => {
         if (res.ok || res.req) return; // a request: its end comes as state.newRequest
         newFailed = res.error ?? "rádio správu neposlalo";
         newFailedHere = false;
+        failedLink = link; // the note shows with the draft it went from
         drawn.thread = ""; drawThread();
         giveBack(value, link);
       });

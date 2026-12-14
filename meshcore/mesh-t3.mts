@@ -278,7 +278,8 @@ const answer = async (to: string, id: string, threadId: string, runId: string, m
 
 // Messages back into commands, per sender (radio.mts commandAssembler).
 const assemble = commandAssembler();
-const NEW_REQ = /^new\b[^\n]*?\s%([0-9a-z]{1,3})(?:\s|$)/;
+// `new [proj] [~model] [^id]` and then `%n`, only in that place (a `%20` in the text is not one)
+const NEW_REQ = /^new(?:\s+[^\s~^%]\S*)?(?:\s+~\S+)?(?:\s+\^\S+)?\s+%([0-9a-z]{1,3})(?:\s|$)/;
 const seenReqs = new Map<string, number>(); // request numbers of new threads started in the last 10 minutes
 // An unfinished command was dropped (a part lost): a new thread among them is answered as refused, so the window gives
 // its text back; others are only logged.
