@@ -497,9 +497,14 @@ export class Relacia {
     } else if (th && !r.cont && this.asked.get(th.id)?.what === "o") {
       // the answer to settle, snooze…: the sidebar shows it at once, the copy brings T3's own state later
       const { action, until } = this.asked.get(th.id)!;
+      // „✓: <akcia>[ <čas>]“ for exactly this request; a refusal that names the action is not one
+      const [said, saidUntil] = r.body.split(/\s+/);
+      const ok = r.status === "completed" && said === action && (saidUntil === until || !until);
+      // a late ✓ for an earlier request (another time or action) leaves this one waiting for its own answer
+      if (r.status === "completed" && !ok && said in ORGANIZED) return;
       this.asked.delete(th.id);
       this.wait(th.id);
-      if (action && r.status === "completed" && r.body.startsWith(action)) { // „✓: <akcia>“, not a refusal naming it
+      if (action && ok) {
         this.mirror = patchThread(th.id, ORGANIZED[action](until));
         this.status = `${ORGANIZE_SAID[action]}: ${th.title || r.short}`;
       } else this.status = `úprava vlákna zlyhala: ${r.body.slice(0, 120)}`;
