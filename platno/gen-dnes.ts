@@ -16,7 +16,7 @@ const S: Site[] = [
     other: ["Úvod: prechod #1D4772 → #28B1BD s tyrkysovým svetlom #3CDDDD", "Logá systémov v kartách, každé v inom štýle"] },
   { key: "enex", title: "ENEX", url: "www.enex.sk", what: "Verejná stránka s prihlásením. Systém za prihlásením tu nie je.", built: "Vlastné CSS, rovnaká šablóna ako ProLex",
     font: "Open Sans", type: ["Hlavný nadpis 88 px, extra tučné 800, veľké písmená, #FCAF17", "Nadpis časti 20 px, 600, #000000", "Text 16 px, 400, #000000; menu 24 px, veľké písmená"],
-    colors: [["#FCAF17", "hlavná oranžová: nadpis, tlačidlá, ilustrácia"], ["#F4F2F3", "pozadie stránky (s obrázkom plameňa)"], ["#000000", "text"], ["#808080", "sivý text, menu"], ["#686869", "rám tlačidla"], ["#184FD0", "odkaz"]],
+    colors: [["#FCAF17", "hlavná oranžová: nadpis, tlačidlá, ilustrácia"], ["#F4F2F3", "pozadie stránky (s obrázkom plameňa)"], ["#000000", "text"], ["#808080", "sivý text (menu je #999999)"], ["#686869", "rám tlačidla"], ["#184FD0", "odkaz"]],
     buttons: [{ name: "Hlavné", text: "PRIHLÁSIŤ SA", bg: "#FCAF17", fg: "#FFFFFF", border: "1px solid #686869", radius: 8, h: 55, px: 32, size: 24, weight: 600, font: "Open Sans", shadow: "0px 1px 3px rgba(0,0,0,0.15)", spec: "#FCAF17, biely text, rám 1 px #686869, 55 px, zaoblenie 8 px, 24 px/600, veľké písmená, jemný tieň" }],
     radius: "8 px tlačidlá, inak hranaté", other: ["Izometrická ilustrácia notebooku vo farbe systému", "Logo: plameň s bleskom, čiarová kresba"] },
   { key: "quantio", title: "QUANTIO", url: "www.quantio.sk", what: "Verejná stránka systému. Systém za prihlásením tu nie je.", built: "Tailwind CSS (komponenty shadcn/ui)",
@@ -30,14 +30,14 @@ const S: Site[] = [
     radius: "12 px karty, 10 px tlačidlá, 8 px menšie prvky, okrúhle štítky", other: ["Nadpis s prechodom #124DA1 do 60 % priehľadnosti"] },
   { key: "prolex", title: "ProLex", url: "www.prolex.sk", what: "Verejná stránka s prihlásením. Systém za prihlásením tu nie je.", built: "Vlastné CSS, rovnaká šablóna ako ENEX",
     font: "Open Sans", type: ["Hlavný nadpis 88 px, extra tučné 800, biely", "Nadpis časti 20 px, 600, #2A7D97", "Text 16 px, 400; menu 24 px, veľké písmená"],
-    colors: [["#2A7D97", "pozadie stránky (s obrázkom paragrafu)"], ["#266086", "tlačidlá"], ["#FFFFFF", "nadpis a menu"], ["#EFEFEF", "text na modrom"], ["#D2DBFF", "svetlý text"]],
+    colors: [["#2A7D97", "pozadie stránky (s obrázkom paragrafu)"], ["#266086", "tlačidlá"], ["#FFFFFF", "nadpis (menu je #DDDDDD)"], ["#EFEFEF", "text na modrom"], ["#D2DBFF", "svetlý text"]],
     buttons: [{ name: "Hlavné", text: "VSTÚPIŤ", bg: "#266086", fg: "#FFFFFF", border: "1px solid #2A7D97", radius: 8, h: 55, px: 30, size: 24, weight: 600, font: "Open Sans", spec: "#266086, biely text, rám 1 px #2A7D97, 55 px, zaoblenie 8 px, 24 px/600, veľké písmená" }],
     radius: "8 px tlačidlá, inak hranaté", other: ["Izometrická ilustrácia (váhy, dokumenty) bielou čiarou", "Logo: paragraf, čiarová kresba"] },
   { key: "tendernet", title: "TENDERnet", url: "www.tendernet.sk", what: "Verejná stránka so zákazkami.", built: "Vlastné CSS",
     font: "Ubuntu", type: ["Nadpis 20 px, tučné 700, #000000", "Nadpis časti 16 px, 700", "Menu 14 px, 700, oranžové na tmavom"],
     colors: [["#F9B233", "hlavná žltooranžová: dlaždice kategórií"], ["#E9A013", "položky menu"], ["#3C3C3B", "tmavé bočné menu"], ["#9E938F", "sivohnedá plocha"], ["#000000", "text"], ["#FFFFFF", "pozadie obsahu"]],
     buttons: [
-      { name: "Dlaždica", text: "Stavebníctvo", bg: "#F9B233", fg: "#000000", border: "0 30px 0 0 solid #3C3C3C", radius: 0, h: 46, px: 20, size: 14, weight: 600, font: "Ubuntu", spec: "#F9B233, čierny text, tmavý pás 30 px vpravo, 46 px, hranatá, 14 px/600" },
+      { name: "Dlaždica", text: "Stavebníctvo", bg: "#F9B233", fg: "#000000", border: "0 30px 0 0 solid #3C3C3B", radius: 0, h: 46, px: 20, size: 14, weight: 600, font: "Ubuntu", spec: "#F9B233, čierny text, tmavý pás 30 px vpravo, 46 px, hranatá, 14 px/600" },
       { name: "Tlačidlo", text: "Registrovať sa", bg: "#3C3C3C", fg: "#DDDDDD", radius: 0, h: 34, px: 20, size: 13, weight: 700, font: "Ubuntu", spec: "#3C3C3C, svetlosivý text, 34 px, hranaté, 13 px/700" },
     ],
     radius: "žiadne, všetko hranaté", other: ["Rozloženie s pevnou šírkou a bočným menu vľavo", "Fotografia v hlavičke"] },
@@ -70,7 +70,7 @@ const group = (name: string, inner: string) => `<div layer-name="${name}" style=
 const line = (t: string) => p("fontSize: 14, lineHeight: '20px'", t);
 const btn = (b: Btn) => {
   const isGrad = b.bg.startsWith("linear");
-  const border = b.border?.startsWith("0 30px") ? "borderRight: '30px solid #3C3C3C'" : b.border ? `border: '${b.border}'` : "";
+  const border = b.border?.startsWith("0 30px") ? "borderRight: '30px solid #3C3C3B'" : b.border ? `border: '${b.border}'` : "";
   return `<div layer-name="Tlačidlo ${esc(b.name)}" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', height: ${b.h}, paddingLeft: ${b.px}, paddingRight: ${b.px}, ${isGrad ? `backgroundImage: '${b.bg}'` : `backgroundColor: '${b.bg}'`}, borderRadius: ${b.radius}${border ? ", " + border : ""}${b.shadow ? `, boxShadow: '${b.shadow}'` : ""} }}>
 <p style={{ fontFamily: '${b.font}', fontSize: ${b.size}, fontWeight: ${b.weight}, color: '${b.fg}', whiteSpace: 'nowrap' }}>${esc(b.text)}</p></div>
