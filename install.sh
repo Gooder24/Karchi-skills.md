@@ -73,6 +73,8 @@ ln -sfn "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 ln -sfn "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
 # stroj: is x270/asus/dell/e540/hp up, and if not, why (agents run it before saying a machine is asleep).
 ln -sfn "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
+# paxel: Paxel z celej histórie konverzácií s AI (runs on asus, elsewhere over ssh; see paxel/SKILL.md).
+ln -sfn "$R/paxel/paxel" "$HOME/.local/bin/paxel"
 # agy-limit: how much of the Antigravity limits is left (T3 no longer shows them).
 ln -sfn "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"
 # ship and land: commit+push+CI and merge-on-green in one call (see github/SKILL.md).
@@ -282,6 +284,15 @@ if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; t
     cp "$R/github/dvor-ci/dvor-ci.service" "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable dvor-ci.service && systemctl --user restart dvor-ci.service &&
       echo "$v" > "$HOME/.config/dvor-ci.verzia" && echo "ok dvor-ci.service"
+  fi
+fi
+# konverzacie-snimky: len na asuse raz za týždeň snímky T3 databáz všetkých strojov do ~/konverzacie/t3 (paxel/SKILL.md).
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.config/systemd/user"
+  if ! cmp -s "$R/paxel/konverzacie-snimky.service" "$HOME/.config/systemd/user/konverzacie-snimky.service" ||
+     ! cmp -s "$R/paxel/konverzacie-snimky.timer" "$HOME/.config/systemd/user/konverzacie-snimky.timer"; then
+    cp "$R"/paxel/konverzacie-snimky.{service,timer} "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now konverzacie-snimky.timer && echo "ok konverzacie-snimky.timer"
   fi
 fi
 # settled-kroky: len na asuse cez deň zapíše do inboxu krok, ktorý Karchimu nechalo settlnuté vlákno (skill priority).

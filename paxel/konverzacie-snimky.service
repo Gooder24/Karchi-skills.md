@@ -1,0 +1,9 @@
+[Unit]
+Description=Snímky histórie konverzácií s AI zo všetkých strojov do ~/konverzacie/t3 (paxel/SKILL.md)
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.work/karchi-skills/paxel/paxel snimky
+TimeoutStartSec=1h

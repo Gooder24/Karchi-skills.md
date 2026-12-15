@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# paxel: Paxel (originálny paxel-lite) z celej histórie konverzácií s AI zo všetkých strojov (paxel/SKILL.md).
+#   paxel          snímky + report → ~/konverzacie/paxel/paxel-<dátum>.html na asuse
+#   paxel snimky   len snímky T3 databáz a relácií Claude Code mimo T3 do ~/konverzacie/t3 (týždenný časovač)
+# Beží na asuse; z iného stroja ide cez ssh.
+set -euo pipefail
+[ "$(uname -n)" = asus-vivobook-x1504v ] || exec ssh asus "PATH=\$HOME/.local/bin:\$HOME/.bun/bin:\$PATH paxel $*"
+R="$(dirname "$(readlink -f "$0")")"
+K="$HOME/konverzacie" T="$HOME/konverzacie/t3" W="$HOME/.cache/paxel"
+mkdir -p "$T" "$W" "$K/paxel"
+STROJE="asus dell e540 x270"
+on() { local h=$1; shift; if [ "$h" = asus ]; then bash -c "$*"; else ssh -o ConnectTimeout=20 "$h" "$*"; fi; }
+vlakna() { sqlite3 "$1" 'select count(*) from orchestration_v2_projection_threads' 2>/dev/null || echo 0; }
+
+# Konzistentná snímka živej T3 databázy (len číta). Menej vlákien než minulá snímka = databáza bola zmazaná
+# alebo nová: minulá ostáva a nová sa uloží bokom.
+snimka() {
+  local h=$1 nova="$T/.t3-$1.nova.sqlite" stara="$T/t3-$1.sqlite"
+  on "$h" 'sqlite3 "file:$HOME/.t3/userdata/statev2.sqlite?mode=ro" ".backup /tmp/paxel-t3-snimka.sqlite"'
+  if [ "$h" = asus ]; then mv /tmp/paxel-t3-snimka.sqlite "$nova"
+  else rsync -q "$h:/tmp/paxel-t3-snimka.sqlite" "$nova" && on "$h" 'rm -f /tmp/paxel-t3-snimka.sqlite'; fi
+  if [ -f "$stara" ] && [ "$(vlakna "$nova")" -lt "$(vlakna "$stara")" ]; then
+    mv "$nova" "$T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
+    echo "POZOR $h: T3 má menej vlákien ako minulá snímka, tá ostáva; nová je v $T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
+  else mv "$nova" "$stara"; echo "ok $h: $(vlakna "$stara") vlákien"; fi
+  # Relácie Claude Code mimo T3 (priamo v termináli); Claude Code ich po 30 dňoch maže, tu ostanú.
+  local list
+  list=$(on "$h" 'cd ~/.claude/projects 2>/dev/null && rg -l --max-count 1 -g "*.jsonl" -g "!**/subagents/**" "\"entrypoint\":\"(cli|claude-desktop|local-agent)\"" . || true')
+  if [ -n "$list" ]; then
+    printf '%s\n' "$list" | sed 's|^\./||; p; s|\.jsonl$|/subagents/|' > "$W/claude-$h.list"
+    local src="$h:.claude/projects/"; [ "$h" = asus ] && src="$HOME/.claude/projects/"
+    mkdir -p "$T/claude-$h" && rsync -rq --files-from="$W/claude-$h.list" "$src" "$T/claude-$h/" 2>/dev/null || true
+  fi
+}
+
+for h in $STROJE; do snimka "$h" || echo "CHYBA $h: nedostupný, ostáva minulá snímka ($(date -r "$T/t3-$h.sqlite" +%F 2>/dev/null || echo žiadna))"; done
+[ "${1:-}" = snimky ] && exit 0
+
+# Poradie je priorita pri duplikátoch: najprv súbory Claude Code (najviac podrobností), potom databázy.
+A="$K/asus-windows-2026-08" S="$K/asus-stary-2026-10"
+src=(claude:windows:"$A/.claude/projects"
+     claude:windows:"$A/dodatocne-exporty-2026-11-08/Karol-osobné/cc sessions/backup_claude_projects_20260802_131644"
+     claude:asus-stary:"$S/claude-code/projects")
+for h in $STROJE; do [ -d "$T/claude-$h" ] && src+=(claude:"$h":"$T/claude-$h"); done
+src+=(t3v1:asus-stary:"$S/t3code/state.sqlite")
+for h in $STROJE; do [ -f "$T/t3-$h.sqlite" ] && src+=(t3v2:"$h":"$T/t3-$h.sqlite"); done
+src+=(codex:windows:"$A/.codex" codex:asus-stary:"$S/codex" opencode:windows:"$A/opencode-windows.sqlite")
+
+rm -rf "$W/beh" && mkdir -p "$W/beh"
+bun "$R/zber.ts" "$W/beh/data" "${src[@]}" >/dev/null
+D=$(date +%F)
+mv "$W/beh/zdroje.tsv" "$K/paxel/zdroje-$D.tsv"
+
+# Originálny paxel-lite z GitHubu, bez úprav, na overenom commite; cudzí kód beží len v sandboxe.
+[ -d "$W/paxel-lite/.git" ] || git clone -q https://github.com/az9713/paxel-lite "$W/paxel-lite"
+git -C "$W/paxel-lite" checkout -q 8e89c40
+cp "$W/paxel-lite/wrapped.py" "$W/beh/"
+(cd "$W/beh" && sandbox run --image python:3.13 --mem 3072 -- sh -c \
+  'TZ=Europe/Bratislava python3 wrapped.py --root data --out /tmp/report.html >&2 && cat /tmp/report.html') > "$K/paxel/paxel-$D.html"
+rm -rf "$W/beh"
+column -t -s "$(printf '\t')" "$K/paxel/zdroje-$D.tsv"
+echo "report: $K/paxel/paxel-$D.html (asus)"
