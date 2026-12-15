@@ -1,9 +1,12 @@
 ---
 name: ukazka
-description: How to make a demo (ukážka) of a feature or UI for Karchi - one self-contained clickable HTML page in the product's real look with made-up data, shown inline in the thread with html_render, which later becomes the spec and the starting code for production. Use whenever he asks for an ukážka, demo, mockup, prototype, náhľad or "ako by to vyzeralo", and before building a new UI feature he has not seen yet. Not for presentations (skill prezentacie) or charts of real data (skill dataviz).
+description: How to make a demo (ukážka) of a feature or UI for Karchi - one self-contained clickable HTML page in the product's real look with made-up data, shown inline in the thread with html_render, which later becomes the spec and the starting code for production. Use whenever he asks for an ukážka, demo, mockup, prototype, náhľad or "ako by to vyzeralo", and before building a new UI feature he has not seen yet. For the look of an eSYST system or esyst.sk use skill platno (the shared Paper canvas) first; this page only when behaviour has to be tried. Not for presentations (skill prezentacie) or charts of real data (skill dataviz).
 ---
 
 # Ukážka: a clickable page, not a picture
+
+eSYST systems and esyst.sk (Karchi, 2026-12-15): screens go into the Paper canvas, skill `platno`, where he
+comments; make this clickable page only for behaviour he has to try himself.
 
 Karchi on 2026-11-25 about the Weft „Rozoslať“ demo (`priklad-rozoslat.html` here): „EPICKÁ UKÁŽKA … ak má byť
 niečo ukážka tak toto“. Every demo is made this way, and the same page later serves production.

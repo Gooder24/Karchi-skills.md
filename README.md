@@ -28,6 +28,7 @@ The [Claude Code](#claude-code) section says what it does.
 | Skill | What it does |
 |-------|---------|
 | [`taste`](taste/taste.md) | Karchi's taste: look, controls, performance, information, way of working |
+| [`platno`](platno/SKILL.md) | The eSYST design canvas in Paper: design language, SPOTREX, ENEX, QUANTIO and esyst.sk in one file where Karchi sees and comments on designs; how agents read his comments and the Free plan's 100 calls a week |
 | [`ukazka`](ukazka/SKILL.md) | Every demo of a feature or UI: one clickable HTML page in the product's real look with made-up data, shown in the thread, later the spec and starting code for production; why it beats a screenshot, GIF or video in tokens |
 | [`prezentacie`](prezentacie/SKILL.md) | Every presentation: outline, three style previews he picks from, checks before showing; the look from `frontend-slides`, the content from `academic-pptx`, both vendored inside it |
 | [`github`](github/SKILL.md) | How to write commits, pull requests and comments on GitHub |
