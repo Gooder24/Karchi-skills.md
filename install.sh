@@ -89,6 +89,8 @@ ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
 ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 # mesh: the MeshCore radio on USB, and T3 Code over it from x270 (meshcore/SKILL.md).
 ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
+# tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
+ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
@@ -141,9 +143,14 @@ plan_new = not any(h.get("command") == plan for g in pre for h in g.get("hooks",
 if plan_new:
     pre.append({"matcher": "Edit|Write|MultiEdit|NotebookEdit",
                 "hooks": [{"type": "command", "command": plan, "timeout": 10}]})
-if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new:
+# tazke (Karchi, 2026-12-15): on x270, dell and e540 the hook sends typecheck, tests and lint to asus.
+tazke = "node ~/.work/karchi-skills/hooks/tazke-hook.mts"
+tazke_new = not any(h.get("command") == tazke for g in pre for h in g.get("hooks", []))
+if tazke_new:
+    pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": tazke, "timeout": 10}]})
+if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new or tazke_new:
     json.dump(s, open(p + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(p + ".tmp", p)
-    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook")
+    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook, tazke hook")
 PY
 # Codex compacts at 350k too (T3's Codex accounts link their config.toml to this one).
 if [ -d "$HOME/.codex" ]; then
