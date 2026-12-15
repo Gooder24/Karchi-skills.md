@@ -16,9 +16,12 @@ vlakna() { sqlite3 "$1" 'select count(*) from orchestration_v2_projection_thread
 # alebo nová: minulá ostáva a nová sa uloží bokom.
 snimka() {
   local h=$1 nova="$T/.t3-$1.nova.sqlite" stara="$T/t3-$1.sqlite"
-  on "$h" 'sqlite3 "file:$HOME/.t3/userdata/statev2.sqlite?mode=ro" ".backup /tmp/paxel-t3-snimka.sqlite"'
-  if [ "$h" = asus ]; then mv /tmp/paxel-t3-snimka.sqlite "$nova"
-  else rsync -q "$h:/tmp/paxel-t3-snimka.sqlite" "$nova" && on "$h" 'rm -f /tmp/paxel-t3-snimka.sqlite'; fi
+  # `snimka || echo` vypína set -e, preto každý krok vracia chybu sám (nedostupný stroj = CHYBA, nie POZOR).
+  rm -f "$nova"
+  on "$h" 'sqlite3 "file:$HOME/.t3/userdata/statev2.sqlite?mode=ro" ".backup /tmp/paxel-t3-snimka.sqlite"' || return 1
+  if [ "$h" = asus ]; then mv /tmp/paxel-t3-snimka.sqlite "$nova" || return 1
+  else rsync -q "$h:/tmp/paxel-t3-snimka.sqlite" "$nova" || return 1; on "$h" 'rm -f /tmp/paxel-t3-snimka.sqlite' || true; fi
+  [ -s "$nova" ] || return 1
   if [ -f "$stara" ] && [ "$(vlakna "$nova")" -lt "$(vlakna "$stara")" ]; then
     mv "$nova" "$T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
     echo "POZOR $h: T3 má menej vlákien ako minulá snímka, tá ostáva; nová je v $T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
