@@ -1,6 +1,6 @@
 ---
 name: platno
-description: The eSYST design canvas in Paper (paper.design), file „eSYST – plátno“, where Karchi sees designs of eSYST systems (SPOTREX, ENEX, QUANTIO, others) and of esyst.sk and comments on them, instead of demos sent into the thread. Use before designing, restyling or showing any screen, page or design-language change of an eSYST system or of esyst.sk, when he says plátno, canvas, Paper, „daj to do Paperu“, „pozri môj komentár“, or refers to something he selected or commented on there.
+description: The eSYST design canvas in Paper (paper.design), file „eSYST – plátno“, where Karchi sees the SPOTREX redesign and today's look and measured design elements of the other eSYST systems (ENEX, QUANTIO, ProLex, TENDERnet, eVISIO, TRAFFEX) and of esyst.sk, and comments on them, instead of demos sent into the thread. Use before designing, restyling or showing any screen, page or design-language change of an eSYST system or of esyst.sk, when asked how a system looks or which fonts and colours it uses, when he says plátno, canvas, Paper, „daj to do Paperu“, „pozri môj komentár“, or refers to something he selected or commented on there.
 ---
 
 # eSYST plátno in Paper
@@ -9,17 +9,28 @@ Karchi, 2026-12-15: „paper chcem využiť na to, aby si mi ty tie ukážky nem
 videli v canvase a ja ti do toho budem môcť hovoriť“. One shared file holds the eSYST design language and every
 eSYST system and website; designs go there, he looks and comments there.
 
+Karchi, same day: „ostatné systémy som nechcel meniť, chcel som tam dať iba current state a vieme ktoré dizajn
+prvky používa“. Only **SPOTREX** is being redesigned. ENEX, QUANTIO, ProLex, TENDERnet, eVISIO, TRAFFEX and
+esyst.sk are in the canvas **as they look today**: a screenshot of their public site and the design elements
+measured from it (font, type sizes, colours, buttons, radii). Never draw a redesign of them unless he asks for
+one by name.
+
 ## The file
 
 - **eSYST – plátno**: https://app.paper.design/file/01M9W719RYY45K5ZNVAZDX757S (fileId `01M9W719RYY45K5ZNVAZDX757S`),
   team „eSYST“, Free plan.
-- Pages, in this order: **Dizajnový jazyk** (one sheet: brand, system colours, text, states, type, density),
-  then **SPOTREX**, **ENEX**, **QUANTIO**, then **esyst.sk**. A new eSYST system gets its own page between
-  QUANTIO and the second divider (`create_page`, then `arrange_pages`).
+- Pages, in this order: **Dizajnový jazyk** (the language of the SPOTREX redesign: brand, SPOTREX colour, text,
+  states, type, density), then **SPOTREX** (the redesign), **ENEX**, **QUANTIO**, **ProLex, TENDERnet, eVISIO,
+  TRAFFEX** (today's state), then **esyst.sk** (today's state).
+- **Refreshing today's state:** `bun dnes.ts <dir>` (this folder) screenshots every site at 1440 px and writes
+  the measured elements to `<dir>/prvky.json`; copy changed values into the data in `gen-dnes.ts`, then
+  `bun gen-dnes.ts <dir> <key[,key]> <out.json> <targetNodeId> replace` and `bun paper.ts write_jsx @<out.json>`
+  (`paper.ts` reads the Paper token from Claude Code's stored login at run time; never print it). Write the date
+  of the screenshot on the sheet.
 - The tokens in the file are the design language: `--color-*`, `--font-*`, `--text-*`, `--radius-*`,
   `--spacing-*`. Their source is `systemy/tokens.css` in `e-SYST/dizajn` (`~/projects/esyst-dizajn`); a change of
-  the language is made in both. `--color-product` points at `--color-spotrex`; on other pages use the system's own
-  token (`--color-enex`, `--color-quantio`) directly.
+  the language is made in both. `--color-product` points at `--color-spotrex`. The tokens `--color-enex*` and
+  `--color-quantio*` left in the file belong to a dropped redesign: do not use them.
 
 ## Working in it
 
