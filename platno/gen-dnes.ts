@@ -2,7 +2,10 @@
 // bun gen-dnes.ts <imgDir> <key,key,...> <outFile> [targetNodeId] [mode]
 import { readFileSync, writeFileSync } from "node:fs";
 type Btn = { name: string; text: string; bg: string; fg: string; border?: string; radius: number; h: number; px: number; size: number; weight: number; font: string; upper?: boolean; shadow?: string; spec: string };
-type Site = { key: string; title: string; url: string; what: string; built: string; font: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; parts: string[] };
+// The system behind the login, shot with a demo account only (never a real client's data); screens are files in
+// <imgDir>/<dir>/, each with a caption.
+type App = { dir: string; note: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; screens: [string, string][] };
+type Site = { app?: App; key: string; title: string; url: string; what: string; built: string; font: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; parts: string[] };
 const S: Site[] = [
   { key: "esyst", title: "esyst.sk", url: "esyst.sk", what: "Firemný web, celá titulka.", built: "Tailwind CSS (komponenty shadcn/ui)",
     font: "Systémové bezpätkové písmo (Tailwind ui-sans-serif: na Windows Segoe UI). Logo eSYST má vlastné písmo.",
@@ -19,11 +22,23 @@ const S: Site[] = [
     radius: "10 px tlačidlá, 12 px karty a snímky, 16 px karty otázok a bloky produktov, okrúhle štítky a ikony (94×)",
     other: ["Karty: biele, rám 1 px #E2E8F0, zaoblenie 12 px, tieň (recenzie, tím)", "Karty otázok a bloky produktov majú vľavo farebný pruh podľa produktu", "Snímky systémov v okne s bodkami, s posúvaním", "Erby obcí v posúvanom páse „Dôverujú nám“"],
     parts: ["Lišta s menu", "Úvod s prechodom: logo, 2 tlačidlá, 6 dlaždíc produktov, 4 čísla", "Čo riešite? 8 kariet otázok", "Dôverujú nám: erby obcí", "Naše produkty: ENEX, ProLex, TENDERnet, eVISIO, TRAFFEX, QUANTIO, každý s popisom, štítkami, funkciami a snímkou", "Čo hovoria naši klienti: 3 recenzie", "O nás: Kto sme, Čo robíme, vízia", "Náš tím: karty ľudí podľa oddelení", "Výzva Pripravení začať? s 3 tlačidlami", "Päta so 4 stĺpcami"] },
-  { key: "enex", title: "ENEX", url: "www.enex.sk", what: "Verejná stránka s prihlásením. Systém za prihlásením tu nie je.", built: "Vlastné CSS, rovnaká šablóna ako ProLex",
-    font: "Open Sans", type: ["Hlavný nadpis 88 px, extra tučné 800, veľké písmená, #FCAF17", "Nadpis časti 20 px, 600, #000000", "Text 16 px, 400, #000000; menu 24 px, veľké písmená"],
-    colors: [["#FCAF17", "hlavná oranžová: nadpis, tlačidlá, ilustrácia"], ["#F4F2F3", "pozadie stránky (s obrázkom plameňa)"], ["#000000", "text"], ["#808080", "sivý text (menu je #999999)"], ["#686869", "rám tlačidla"], ["#184FD0", "odkaz"]],
-    buttons: [{ name: "Hlavné", text: "PRIHLÁSIŤ SA", bg: "#FCAF17", fg: "#FFFFFF", border: "1px solid #686869", radius: 8, h: 55, px: 32, size: 24, weight: 600, font: "Open Sans", shadow: "0px 1px 3px rgba(0,0,0,0.15)", spec: "#FCAF17, biely text, rám 1 px #686869, 55 px, zaoblenie 8 px, 24 px/600, veľké písmená, jemný tieň" }],
-    radius: "8 px tlačidlá, inak hranaté", other: ["Izometrická ilustrácia notebooku vo farbe systému", "Logo: plameň s bleskom, čiarová kresba"], parts: [] },
+  { key: "enex", title: "ENEX", url: "www.enex.sk", what: "Verejná stránka s prihlásením.", built: "Vlastné CSS, rovnaká šablóna ako ProLex",
+    font: "Open Sans", type: ["Hlavný nadpis 88 px, extra tučné 800, veľké písmená, #FCAF17", "Nadpisy častí 48 px, 800, veľké písmená, #FCAF17", "Nadpis odseku 18 px, 600, #000000", "Text 16 px, 400, #000000", "Menu 24 px, 600, veľké písmená, #999999; spodná lišta 15 px, #808080"],
+    colors: [["#FCAF17", "hlavná oranžová: nadpisy, tlačidlá, ilustrácia"], ["#F4F2F3", "pozadie stránky (s obrázkom plameňa)"], ["#000000", "text"], ["#999999", "menu"], ["#808080", "spodná lišta"], ["#686869", "rám tlačidla"], ["#184FD0", "odkazy"]],
+    buttons: [{ name: "Hlavné", text: "PRIHLÁSIŤ SA", bg: "#FCAF17", fg: "#FFFFFF", border: "1px solid #686869", radius: 8, h: 55, px: 32, size: 24, weight: 600, font: "Open Sans", shadow: "0px 1px 3px rgba(0,0,0,0.15)", spec: "#FCAF17, biely text, rám 1 px #686869, 55 px, zaoblenie 8 px, 24 px/600, veľké písmená, jemný tieň (PRIHLÁSIŤ SA a VYSKÚŠAŤ)" }],
+    radius: "8 px tlačidlá, inak všetko hranaté", other: ["Celá stránka na jednej svetlej ploche, bez kariet a rámov", "Izometrická ilustrácia notebooku vo farbe systému", "Mapa Google v časti Kontakt", "Logo: plameň s bleskom, čiarová kresba"],
+    parts: ["Lišta s logom a menu", "Úvod: nadpis, 2 tlačidlá, ilustrácia", "Komodity pod kontrolou", "O nás", "Kontakt: adresa, telefón, mapa", "Spodná lišta: pomoc, stav prihlásenia, dátum"],
+    app: { dir: "enex-login", note: "Prihlásený účet demo firmy „DEMO – Skúšobný prístup“ s vymyslenými odbernými miestami (Vyšná Testovňa). Príspevky v Info fóre píšu skutoční používatelia a spodná lišta ukazuje meno prihláseného, preto sú rozmazané.",
+      type: ["Text tabuliek 14 a 16 px, 400, #212121; druhoradý text #898989", "Hlavné menu 17 px, 700, #0082E4", "Hlavička tabuľky 14 px, 200, veľké písmená, biela na #0082E4", "Nadpisy 18 px, 800 (h1), 20 px, 600 (h2), 18 px, 600 (h3)", "Tlačidlá 14 až 16 px, 400, veľké písmená"],
+      colors: [["#0082E4", "modrá aplikácie: menu, hlavičky tabuliek, rámy tlačidiel a polí"], ["#205682", "tlačidlo FILTROVAŤ"], ["#FCAF17", "oranžová ENEXu: dlaždice vpravo, rámy ukazovateľov"], ["#FEEAC2", "svetlooranžový pás na prehľade"], ["#FFE5B3", "hlavičky Info fóra a Noviniek"], ["#212121", "text v tabuľkách"], ["#898989", "druhoradý text, spodná lišta"], ["#2BA91F", "zelené odkazy (nové odberné miesto, export)"], ["#DE4242", "upozornenia, záporné sumy"], ["#D2E4EA", "rám bočných tlačidiel"], ["#FFFFFF", "pozadie"]],
+      buttons: [
+        { name: "Bočné", text: "SKUPINY", bg: "#FFFFFF", fg: "#000000", border: "1px solid #0082E4", radius: 8, h: 27, px: 15, size: 14, weight: 400, font: "Open Sans", spec: "biele, rám 1 px #0082E4, 27 px, zaoblenie 8 px, 14 px, veľké písmená" },
+        { name: "Filter", text: "FILTROVAŤ", bg: "#205682", fg: "#FFFFFF", border: "1px solid #0082E4", radius: 8, h: 30, px: 8, size: 16, weight: 400, font: "Open Sans", spec: "#205682, rám #0082E4, 30 px, 16 px, veľké písmená" },
+        { name: "Dlaždica", text: "REPORTY", bg: "#FCAF17", fg: "#000000", radius: 8, h: 70, px: 24, size: 15, weight: 400, font: "Open Sans", spec: "#FCAF17, ikona nad textom, 70 px, zaoblenie 8 px, 15 px, veľké písmená (vypnutá sivá #CCCCCC)" },
+      ],
+      radius: "8 px tlačidlá, polia a rámčeky, 16 px bubliny fóra, tabuľky hranaté",
+      other: ["Pole: 30 px, zaoblenie 8 px, rám 1 px #0082E4", "Tabuľky: modrá hlavička, riadky oddelené čiarou, ikona „i“ na začiatku", "Každá komodita (plyn, elektrina, voda) má vlastné menu: Prehľady, Zmluvy, Odberné miesta, Faktúry, Analýzy", "Na pozadí veľký obrys loga ENEX", "Postavička maskota vľavo dole"],
+      screens: [["demo-prehlad.jpg", "Prehľad po prihlásení: komodity, dlaždice, Info fórum (rozmazané), Novinky"], ["demo-elektrina.jpg", "Elektrina: grafy, upozornenia, odberné miesta"], ["demo-elektrina-om.jpg", "Elektrina, Odberné miesta: filter a tabuľka"], ["demo-elektrina-faktury.jpg", "Elektrina, Faktúry: evidencia faktúr"], ["demo-elektrina-naklady.jpg", "Elektrina, Analýzy: kalkulácia nákladov"], ["demo-elektrina-prehladspotreby.jpg", "Elektrina, Prehľady spotreby"]] } },
   { key: "quantio", title: "QUANTIO", url: "www.quantio.sk", what: "Verejná stránka systému. Systém za prihlásením tu nie je.", built: "Tailwind CSS (komponenty shadcn/ui)",
     font: "Systémové bezpätkové písmo (Tailwind ui-sans-serif: na Windows Segoe UI)",
     type: ["Hlavný nadpis 60 px, 700, modrý prechod #124DA1", "Nadpis časti 36 px, 700 (Riešenia pre každý sektor a eSYST 48 px), #1D2530", "Nadpis karty 24 px, 600; skupina 20 px, 600", "Text 16 px, 400, #6C7C93; úvodné texty 20 a 24 px", "Ukážky systému 9 až 12 px"],
@@ -130,8 +145,30 @@ ${group("Tlačidlá", `<div style={{ display: 'flex', flexDirection: 'column', g
 ${group("Zaoblenia", line(s.radius))}
 ${group("Ďalej", s.other.map(line).join(""))}
 ${s.parts.length ? group("Časti stránky odhora", s.parts.map((t, i) => line(`${i + 1}. ${t}`)).join("")) : ""}
-</div></div></div>`;
+</div></div>${s.app ? appPart(s, s.app) : ""}</div>`;
 };
+const shot = (file: string, caption: string) => {
+  const buf = readFileSync(file); const { w, h } = jpegSize(buf);
+  return `<div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+${p("fontSize: 15, fontWeight: 700, lineHeight: '20px'", caption)}
+<img layer-name="${esc(caption)}" src="data:image/jpeg;base64,${buf.toString("base64")}" style={{ width: 960, height: ${Math.round(h * 960 / w)}, flexShrink: 0, borderRadius: 8, border: '1px solid var(--color-line-strong)' }} /></div>`;
+};
+const appPart = (s: Site, a: App) => `<div layer-name="${esc(s.title)} po prihlásení" style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 40 }}>
+<div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+${p("fontSize: 28, fontWeight: 750, lineHeight: '34px'", `${s.title} po prihlásení – demo firma`)}
+${p("fontSize: 15, lineHeight: '22px', color: 'var(--color-ink-muted)'", `Odfotené 15. 12. 2026 v šírke 1 440 px. ${a.note} Hodnoty vpravo sú namerané zo všetkých šiestich obrazoviek.`)}
+</div>
+<div style={{ display: 'flex', gap: 40, alignItems: 'flex-start' }}>
+<div style={{ display: 'flex', flexDirection: 'column', gap: 32, width: 960, flexShrink: 0 }}>${a.screens.map(([f, c]) => shot(`${imgDir}/../${a.dir}/${f}`, c)).join("")}</div>
+<div layer-name="Dizajnové prvky po prihlásení" style={{ display: 'flex', flexDirection: 'column', gap: 18, width: 344, flexShrink: 0 }}>
+${p("fontSize: 20, fontWeight: 700", "Dizajnové prvky")}
+${group("Písmo", line(s.font))}
+${group("Veľkosti písma", a.type.map(line).join(""))}
+${group("Farby", a.colors.map(swatch).join(""))}
+${group("Tlačidlá", `<div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>${a.buttons.map(btn).join("")}</div>`)}
+${group("Zaoblenia", line(a.radius))}
+${group("Ďalej", a.other.map(line).join(""))}
+</div></div></div>`;
 const chosen = keys.split(",").map((k) => S.find((s) => s.key === k)!);
 const jsx = chosen.length === 1 ? section(chosen[0]) : `<div layer-name="Systémy – dnes" style={{ display: 'flex', flexDirection: 'column' }}>${chosen.map(section).join("")}</div>`;
 writeFileSync(outFile, target ? JSON.stringify({ fileId: "01M9W719RYY45K5ZNVAZDX757S", targetNodeId: target, mode: mode ?? "replace", jsx }) : jsx);

@@ -36,6 +36,13 @@ the sheet also lists the page's parts from the top.
   `paper.ts` reads the Paper login of Claude Code from `~/.claude/.credentials.json` at run time, refreshes it when
   it has run out (it lives 5 minutes) and writes the new one back there; never print it. Write the date of the
   screenshot on the sheet.
+- **Behind the login: demo only** (Karchi, 2026-12-15: „nájdi demo“). Screens of a system after login come only from
+  a demo account or demo firm, never a real client's data, because Paper keeps the file in its own cloud. Ask for
+  the login with `request_secret` (delivery file), read it only inside the command, and keep the browser session
+  in the scratchpad and delete it after. `prihlaseny.ts` shoots and measures the signed-in pages; it blurs posts by
+  real users and the bottom bar with the signed-in name. In `gen-dnes.ts` the site gets an `app` part with the
+  screens, drawn under the public page on the same sheet. ENEX: Karchi's login is the demo firm
+  „DEMO – Skúšobný prístup“ (made-up places in Vyšná Testovňa).
 - **Checking a sheet without Paper** (the week's limit is used up): `bun nahlad.ts <out.json> <png>` draws the same
   JSX in Chromium. It is close to Paper, but fonts Paper has and the machine lacks (Open Sans, Ubuntu) fall back.
 - The tokens in the file are the design language: `--color-*`, `--font-*`, `--text-*`, `--radius-*`,
