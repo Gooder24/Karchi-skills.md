@@ -36,8 +36,9 @@ report.
 
 Rules about how to test still apply. Follow rules that name the correct
 command, fixture, or check. This permission only removes the ask-first or
-leave-it-to-the-user step. If a preferred method cannot prove the change,
-use a gated method under this permission.
+leave-it-to-the-user step. It does not override a repo's keep bar for
+permanent CI tests. If a preferred method cannot prove the change, use a
+gated method under this permission.
 
 It covers only the tests needed for this task. It does not add permission
 for the steps under "Asking the user", such as production changes or data
@@ -52,8 +53,8 @@ one appears.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Run the verifiers of the `overenie` skill on the changes.
 4. **File the PR** as the `github` skill says. Rebase onto the latest default
-   branch first. Add one short line to the description that says how you proved
-   the change.
+   branch first. Include a brief Verification note showing how you proved the
+   change (`Tests kept: none` is fine when no permanent test cleared the bar).
 5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
    failures. Get proof for each fix before you push it.
 6. **Merge** when the merge gate passes.
@@ -74,8 +75,12 @@ reproduction, a screenshot. Use the most direct proof the change allows:
 - Reproduce the original failure, apply the fix, then watch the same
   reproduction pass.
 - Run the checks that the repo's CI runs (typecheck, lint, tests).
-- Add one focused test that fails without the fix, when the behavior has none
-  and the repo has a test setup.
+- Proof is not automatically a permanent CI test. A temporary test that fails
+  before the fix and passes after is valid proof; delete it before committing
+  unless it clears the repo's testing bar (or, if the repo has none, guards a
+  realistic user-facing regression that types, lint, and existing tests miss).
+  Record ephemeral proof in the PR Verification note (`Tests kept: none` is
+  fine).
 - For UI and runtime behavior, run the app and look at the change. Green mocked
   tests do not prove that the user experience works. A change to anything a
   person sees puts every changed screen, before and after, into the PR body
