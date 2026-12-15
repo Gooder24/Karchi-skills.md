@@ -1,0 +1,28 @@
+diff --git a/wrapped.py b/wrapped.py
+index 9a734b5..8727889 100644
+--- a/wrapped.py
++++ b/wrapped.py
+@@ -48,6 +48,23 @@ FRUSTRATION_PATTERNS = [re.compile(p, re.IGNORECASE) for p in [
+     r"\bnot what i (asked|wanted|said)\b", r"\byou (deleted|broke|ignored|removed)\b",
+     r"\bundo\b", r"\brevert\b", r"\bi (said|told you)\b", r"\buseless\b",
+     r"\bterrible\b", r"\bdoesn'?t work\b", r"\bdo(es)? not work\b",
++    # po slovensky (s diakritikou aj bez)
++    r"\bnefung\w*",
++    r"\bnejde\b",
++    r"\bst[aá]le\s+(ne\w+|zle|to ist[eé]|chyb\w*)",
++    r"\b(zase|znova|op[aä]ť)\s+(to|ne\w+|zle|chyb\w*|pad\w*)\b",
++    r"\bpre[cč]o\s+si\b",
++    r"\b[cč]o\s+si\s+(to\s+)?(urobil|spravil|robil|pokazil|dojebal)\b",
++    r"\b(povedal|hovoril|p[ií]sal)\s+som\b",
++    r"\bto\s+som\s+(nechcel|nep[ií]sal|nepovedal|ne[zž]iadal)\b",
++    r"\bnie,?\s+nie\b",
++    r"\bzle\b",
++    r"\b(si|ste)\s+(pokazil|zmazal|vymazal|ignoroval|rozbil|dojebal)\w*",
++    r"\bvr[aá]ť\s+(to|sp[aä]ť)\b",
++    r"\bzru[sš]\s+to\b",
++    r"\bpresta[nň]\b",
++    r"\bu[zž]\s+po\s+\w+\s*(kr[aá]t|raz)\b",
++    r"\b(kurv\w*|pi[cč]\w*|jeb\w*|dojeb\w*|kokot\w*|debil\w*|do\s?prdele|sakra|hovno|hovad\w*)",
+ ]]
+ 
+ MODEL_FLAVOR = {

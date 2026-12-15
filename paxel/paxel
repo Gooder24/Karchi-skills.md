@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# paxel: Paxel (originálny paxel-lite) z celej histórie konverzácií s AI zo všetkých strojov (paxel/SKILL.md).
-#   paxel          snímky + report → ~/konverzacie/paxel/paxel-<dátum>.html na asuse
+# paxel: Paxel a Wrapped z celej histórie konverzácií s AI zo všetkých strojov (paxel/SKILL.md).
+#   paxel          snímky + štyri reporty → ~/konverzacie/paxel/<dátum>/ na asuse
 #   paxel snimky   len snímky T3 databáz a relácií Claude Code mimo T3 do ~/konverzacie/t3 (týždenný časovač)
 # Beží na asuse; z iného stroja ide cez ssh.
 set -euo pipefail
@@ -49,17 +49,54 @@ src+=(t3v1:asus-stary:"$S/t3code/state.sqlite")
 for h in $STROJE; do [ -f "$T/t3-$h.sqlite" ] && src+=(t3v2:"$h":"$T/t3-$h.sqlite"); done
 src+=(codex:windows:"$A/.codex" codex:asus-stary:"$S/codex" opencode:windows:"$A/opencode-windows.sqlite")
 
-rm -rf "$W/beh" && mkdir -p "$W/beh"
-bun "$R/zber.ts" "$W/beh/data" "${src[@]}" >/dev/null
-D=$(date +%F)
-mv "$W/beh/zdroje.tsv" "$K/paxel/zdroje-$D.tsv"
+O="$K/paxel/$(date +%F)" B="$W/beh"
+rm -rf "$B" "$O" && mkdir -p "$B/home/.claude" "$B/tools" "$B/repos" "$O/agents-wrapped"
+bun "$R/zber.ts" "$B/home/.claude/projects" "${src[@]}" >/dev/null
+mv "$B/home/.claude/zdroje.tsv" "$O/zdroje.tsv"
+mv "$B/home/.claude/agents-wrapped.jsonl" "$B/aw.jsonl"
+mv "$B/home/.claude/cesty.tsv" "$B/cesty.tsv"
 
-# Originálny paxel-lite z GitHubu, bez úprav, na overenom commite; cudzí kód beží len v sandboxe.
-[ -d "$W/paxel-lite/.git" ] || git clone -q https://github.com/az9713/paxel-lite "$W/paxel-lite"
-git -C "$W/paxel-lite" checkout -q 8e89c40
-cp "$W/paxel-lite/wrapped.py" "$W/beh/"
-(cd "$W/beh" && sandbox run --image python:3.13 --mem 3072 -- sh -c \
-  'TZ=Europe/Bratislava python3 wrapped.py --root data --out /tmp/report.html >&2 && cat /tmp/report.html') > "$K/paxel/paxel-$D.html"
-rm -rf "$W/beh"
-column -t -s "$(printf '\t')" "$K/paxel/zdroje-$D.tsv"
-echo "report: $K/paxel/paxel-$D.html (asus)"
+# Git história projektov (paxel-local z nej ráta, koľko kódu naozaj prešlo do commitov): klon bez súborov,
+# z každého stroja, kde sa na projekte robilo; väčšie ako 200 MB (fork t3code) vynechá.
+G="$W/repos"; : > "$B/repos.tsv"
+for h in $STROJE; do
+  tops=$(awk -F'\t' -v h="$h" '$1==h{print $2}' "$B/cesty.tsv" | on "$h" 'while read -r p; do t=$(git -C "$p" rev-parse --show-toplevel 2>/dev/null) || continue; [ "$(cd "$t" && du -sm "$(git rev-parse --git-common-dir)" | cut -f1)" -lt 200 ] && echo "$t"; done | sort -u' || true)
+  for t in $tops; do
+    d="$G/$h$t" url="$t"; [ "$h" = asus ] || url="$h:$t"
+    if [ -d "$d/.git" ]; then git -C "$d" fetch -q --update-head-ok origin '+refs/heads/*:refs/heads/*' || continue
+    else mkdir -p "$(dirname "$d")" && git clone -q --no-checkout "$url" "$d" || continue; fi
+    mkdir -p "$(dirname "$B/repos/$h$t")" && cp -al "$d" "$B/repos/$h$t" && printf '%s\t%s\n' "$h" "$t" >> "$B/repos.tsv"
+  done
+done
+
+# Cudzí kód z GitHubu na overených commitoch s úpravami uprava-*.patch: slovenské frustrácie a poďakovania,
+# v paxel-local aj oprava, ktorá nenašla commity autora s veľkým písmenom v e-maile.
+nastroj() { local repo=$1 commit=$2 d="$W/$(basename "$1")"
+  [ -d "$d/.git" ] || git clone -q "https://github.com/$repo" "$d"
+  git -C "$d" fetch -q origin 2>/dev/null || true
+  git -C "$d" checkout -q -f "$commit" && git -C "$d" clean -qfdx
+  [ -f "$R/uprava-$(basename "$1").patch" ] && git -C "$d" apply "$R/uprava-$(basename "$1").patch"
+  cp -r "$d" "$B/tools/" && rm -rf "$B/tools/$(basename "$1")/.git"; }
+nastroj az9713/paxel-lite 8e89c40
+nastroj Photobombastic/paxel-local 762e0d8
+nastroj mikestangdevs/codewrapped 03acdc3
+nastroj LaXnZ/agents-wrapped 4dfc68b
+
+# Všetko beží v sandboxe bez siete; von ide len tar s reportmi.
+PRED='export HOME=/work/home TZ=Europe/Bratislava; git config --global --add safe.directory "*"
+while IFS="	" read -r h t; do mkdir -p "$(dirname "$t")"; ln -sfn "/work/repos/$h$t" "$t"; done < /work/repos.tsv
+mkdir -p /tmp/o/paxel-local /tmp/o/codewrapped'
+(cd "$B" && sandbox run --image python:3.13 --mem 4096 -- sh -c "$PRED"'
+python3 tools/paxel-lite/wrapped.py --root home/.claude/projects --out /tmp/o/paxel-lite.html >&2
+(cd tools/paxel-local && python3 paxel.py claude --no-open >&2 && cp profile.html report.md stats.json /tmp/o/paxel-local/)
+(cd tools/codewrapped && python3 -m codewrapped --all --out /tmp/o/codewrapped --no-png --no-open --json /tmp/o/codewrapped/stats.json >&2)
+tar c -C /tmp/o .') | tar x -C "$O"
+# Agents Wrapped dostane históriu ako --import s menom harnessu (Claude, Codex, OpenCode, Antigravity), nie ako .claude.
+(cd "$B" && sandbox run --image node:24 --mem 4096 -- sh -c 'export HOME=/tmp/h TZ=Europe/Bratislava; mkdir -p /tmp/h /tmp/o
+node tools/agents-wrapped/skills/agents-wrapped/scripts/wrapped.mjs --year "$(date +%Y)" --import /work/aw.jsonl --name Karchi --no-video --no-open --no-diary --out /tmp/o </dev/null >&2
+tar c -C /tmp/o .') | tar x -C "$O/agents-wrapped" || echo "CHYBA: Agents Wrapped"
+rm -rf "$B"
+column -t -s "$(printf '\t')" "$O/zdroje.tsv"
+echo "reporty (asus $O):"
+for f in paxel-lite.html paxel-local/profile.html codewrapped/index.html agents-wrapped/agents-wrapped-$(date +%Y).html; do
+  [ -s "$O/$f" ] && echo "  ok    $f" || echo "  CHYBA $f chýba"; done

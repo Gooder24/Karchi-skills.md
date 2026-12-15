@@ -11,7 +11,9 @@
 //   opencode  databáza opencode.db / .sqlite
 //
 // Do <výstup>/<harness>-<stroj>-<projekt>/<id>.jsonl píše len Karchiho prompty (promptSource "typed"),
-// model a mená nástrojov odpovedí; text odpovedí nie. Podagentov zapisuje ako subagents/agent-N.meta.json.
+// model, tokeny a volania nástrojov odpovedí (vstup: príkaz, súbor, zmenené riadky; chyba ako tool_result
+// is_error); text odpovedí nie. Podagentov zapisuje ako subagents/agent-N.meta.json. Tento formát čítajú
+// paxel-lite, paxel-local, codewrapped aj Agents Wrapped ako reláciu Claude Code.
 // Na konci vypíše zdroje.tsv: koľko relácií a promptov dal každý zdroj.
 
 import { Database } from "bun:sqlite";
@@ -83,14 +85,71 @@ function userEv(s: Session, ts: string, text: string) {
     rec: { type: "user", promptSource: "typed", isSidechain: false, sessionId: s.id, cwd: s.cwd, timestamp: ts, message: { role: "user", content: text } },
   });
 }
+// isMeta: nie je to prompt (paxel-local a iné by ho inak rátali); paxel-lite ho podľa textu ráta ako prerušenie.
 function interruptEv(s: Session, ts: string) {
-  s.events.push({ ts, rec: { type: "user", isSidechain: false, sessionId: s.id, timestamp: ts, message: { role: "user", content: "[Request interrupted by user]" } } });
+  s.events.push({ ts, rec: { type: "user", isMeta: true, isSidechain: false, sessionId: s.id, timestamp: ts, message: { role: "user", content: "[Request interrupted by user]" } } });
 }
-function assistantEv(s: Session, ts: string, model: string | undefined, tools: string[], outputTokens?: number) {
-  const message: Rec = { role: "assistant", content: tools.map((name) => ({ type: "tool_use", name })) };
+type Tool = { name: string; input?: Rec; id?: string; failed?: boolean };
+type Usage = { input?: number; cached?: number; output?: number };
+const tokens = (u: Usage | undefined): Rec | undefined => {
+  if (!u || !(u.input || u.cached || u.output)) return undefined;
+  // input_tokens je vstup bez cache, ako v Claude Code; poskytovatelia ho hlásia s cache.
+  return { input_tokens: Math.max(0, (u.input ?? 0) - (u.cached ?? 0)), cache_read_input_tokens: u.cached ?? 0, output_tokens: u.output ?? 0 };
+};
+let toolSeq = 0;
+// Obsah vstupu skrátený, aby jeden obrovský Write nenafúkol výstup; riadky sa rátajú z toho, čo ostane.
+const cap = (v: unknown): unknown =>
+  typeof v === "string" ? v.slice(0, 65536) : Array.isArray(v) ? v.map(cap) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cap(x)])) : v;
+// Nástroje Codexu, OpenCode, Antigravity a Pi pod menom z Claude Code, aby sa ten istý nástroj rátal spolu.
+const TOOL_NAME: Record<string, string> = {
+  bash: "Bash", shell: "Bash", exec: "Bash", exec_command: "Bash", shell_command: "Bash", run_terminal_cmd: "Bash", run_command: "Bash", local_shell: "Bash",
+  read: "Read", read_file: "Read", view: "Read", view_image: "Read", view_file: "Read",
+  write: "Write", write_file: "Write", create_file: "Write", write_to_file: "Write",
+  edit: "Edit", multiedit: "Edit", str_replace: "Edit", replace: "Edit", replace_file_content: "Edit", multi_replace_file_content: "Edit",
+  glob: "Glob", list: "Glob", ls: "Glob", list_dir: "Glob", find_by_name: "Glob",
+  grep: "Grep", grep_search: "Grep", codebase_search: "Grep",
+  webfetch: "WebFetch", web_fetch: "WebFetch", fetch: "WebFetch", read_url_content: "WebFetch",
+  websearch: "WebSearch", web_search: "WebSearch", search_web: "WebSearch", google_search: "WebSearch",
+  todowrite: "TodoWrite", todoread: "TodoWrite", update_plan: "TodoWrite", task: "Agent", spawn_agent: "Agent",
+};
+const INPUT_KEY: Record<string, string> = { filePath: "file_path", path: "file_path", oldString: "old_string", newString: "new_string", cmd: "command", CommandLine: "command" };
+function normalizeTool(t: Tool): Tool {
+  const name = TOOL_NAME[t.name] ?? TOOL_NAME[t.name.toLowerCase()] ?? t.name;
+  if (name === t.name || !t.input || typeof t.input !== "object") return { ...t, name };
+  const input = Object.fromEntries(Object.entries(t.input).map(([k, v]) => [INPUT_KEY[k] ?? k, v]));
+  if (Array.isArray(input.command)) input.command = (input.command as unknown[]).join(" ");
+  return { ...t, name, input };
+}
+function assistantEv(s: Session, ts: string, model: string | undefined, tools: (string | Tool)[], usage?: Usage) {
+  const list = tools.map((t) => normalizeTool(typeof t === "string" ? { name: t } : t));
+  const content = list.map((t) => {
+    t.id ??= `toolu_zber_${++toolSeq}`;
+    return { type: "tool_use", id: t.id, name: t.name, input: (cap(t.input) as Rec | undefined) ?? {} };
+  });
+  const message: Rec = { role: "assistant", content };
   if (model) message.model = model;
-  if (outputTokens) message.usage = { output_tokens: outputTokens };
+  const u = tokens(usage);
+  if (u) message.usage = u;
   s.events.push({ ts, rec: { type: "assistant", isSidechain: false, sessionId: s.id, cwd: s.cwd, timestamp: ts, message } });
+  // Výsledok nástroja: len či zlyhal (paxel-local a codewrapped z neho rátajú chybovosť), nie jeho výstup.
+  for (const t of list)
+    s.events.push({
+      ts,
+      rec: { type: "user", isSidechain: false, sessionId: s.id, cwd: s.cwd, timestamp: ts, message: { role: "user", content: [{ type: "tool_result", tool_use_id: t.id, is_error: !!t.failed, content: "" }] } },
+    });
+}
+// Zjednotený diff (T3 file_change) → Edit/Write s odstránenými a pridanými riadkami.
+function fromDiff(path: string, diff: string): Tool {
+  const lines = diff.split("\n");
+  const rm: string[] = [];
+  const add: string[] = [];
+  for (const l of lines) {
+    if (l.startsWith("---") || l.startsWith("+++")) continue;
+    if (l.startsWith("-")) rm.push(l.slice(1));
+    else if (l.startsWith("+")) add.push(l.slice(1));
+  }
+  if (lines.some((l) => l.startsWith("--- /dev/null"))) return { name: "Write", input: { file_path: path, content: add.join("\n") } };
+  return { name: "Edit", input: { file_path: path, old_string: rm.join("\n"), new_string: add.join("\n") } };
 }
 
 function keep(s: Session) {
@@ -184,23 +243,31 @@ function t3v2(machine: string, path: string) {
     const p = json(it.payload_json) ?? {};
     const ts = str(p.startedAt) ?? it.updated_at;
     const model = it.run_id ? runModel.get(it.run_id) : undefined;
+    const failed = p.status === "failed";
     if (it.type === "run_interrupt_request") interruptEv(s, ts);
     else if (it.type === "assistant_message") assistantEv(s, ts, model, []);
-    else if (it.type === "dynamic_tool") assistantEv(s, ts, model, [str(p.toolName) ?? "?"]);
-    else if (T3_TOOL[it.type]) assistantEv(s, ts, model, [T3_TOOL[it.type]!]);
+    else if (it.type === "dynamic_tool") assistantEv(s, ts, model, [{ name: str(p.toolName) ?? "?", input: (p.input as Rec | undefined) ?? {}, failed }]);
+    else if (it.type === "command_execution") assistantEv(s, ts, model, [{ name: "Bash", input: { command: str(p.input) ?? "" }, failed }]);
+    else if (it.type === "file_change" && str(p.fileName)) assistantEv(s, ts, model, [{ ...fromDiff(p.fileName as string, str(p.diffStr) ?? ""), failed }]);
+    else if (it.type === "file_change" && Array.isArray(p.changes))
+      assistantEv(s, ts, model, (p.changes as Rec[]).map((c) => ({ name: c.operation === "add" ? "Write" : "Edit", input: { file_path: str(c.path) ?? "" }, failed })));
+    else if (T3_TOOL[it.type]) assistantEv(s, ts, model, [{ name: T3_TOOL[it.type]!, failed }]);
   }
 
-  // Výstupné tokeny: posledný stav každého ťahu poskytovateľa.
+  // Tokeny: T3 drží pri každom ťahu poskytovateľa len posledné volanie modelu (vstup = kontext v tej chvíli),
+  // nie súčet všetkých volaní ťahu; skutočná spotreba je vyššia.
   for (const pt of db.query<{ thread_id: string; node_id: string; completed_at: string | null; started_at: string | null; payload_json: string }, []>(
     "select thread_id, node_id, completed_at, started_at, payload_json from orchestration_v2_projection_provider_turns",
   ).all()) {
     const s = mine.get(pt.thread_id);
     const p = json(pt.payload_json) ?? {};
-    const out = (p.tokenUsage as Rec | undefined)?.outputTokens;
+    const u = (p.tokenUsage ?? {}) as Rec;
+    const num = (v: unknown) => (typeof v === "number" ? v : 0);
+    const usage = { input: num(u.inputTokens), cached: num(u.cachedInputTokens), output: num(u.outputTokens) };
     const ts = pt.completed_at ?? pt.started_at;
-    if (!s || typeof out !== "number" || !out || !ts) continue;
+    if (!s || !ts || !tokens(usage)) continue;
     const run = rootRun.get(pt.node_id);
-    assistantEv(s, ts, str(p.model) ?? (run ? runModel.get(run) : undefined), [], out);
+    assistantEv(s, ts, str(p.model) ?? (run ? runModel.get(run) : undefined), [], usage);
   }
   db.close();
   for (const s of mine.values()) keep(s);
@@ -279,7 +346,7 @@ function claude(machine: string, root: string) {
           if (origin?.kind === "human" || (origin == null && src === "typed") || src === "queued" || src === "suggestion_accepted") {
             if (!firstSeen(seenPrompt, promptKey(content, str(r.timestamp) ?? ""))) continue;
             prompts++;
-          }
+          } else if (!content.startsWith("[Request interrupted by user")) r.isMeta = true; // napísal ho agent či systém, nie Karchi
         }
         recs.push(r);
       }
@@ -320,13 +387,28 @@ function walk(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
+// Volanie nástroja v Codexe (response_item *_call) → nástroj Claude Code so vstupom.
+function codexTool(p: Rec): Tool {
+  const name = str(p.name);
+  const args = json(p.arguments) ?? ((p.action ?? {}) as Rec);
+  const cmd = args.cmd ?? args.command;
+  if (name === "apply_patch" || (p.type === "custom_tool_call" && /^\*\*\* Begin Patch/.test(str(p.input) ?? ""))) {
+    const patch = str(p.input) ?? str(args.input) ?? "";
+    const file = patch.match(/^\*\*\* (?:Update|Add) File: (.+)$/m)?.[1] ?? "";
+    return fromDiff(file, patch.replace(/^\*\*\* Add File:.*$/m, "--- /dev/null"));
+  }
+  if (p.type === "local_shell_call" || name === "shell" || name === "exec_command" || name === "shell_command")
+    return { name: "Bash", input: { command: Array.isArray(cmd) ? cmd.join(" ") : (str(cmd) ?? "") } };
+  if (p.type === "web_search_call") return { name: "WebSearch", input: {} };
+  return { name: name ?? (p.type as string), input: args };
+}
 const CODEX_ITEM: Record<string, string> = { CommandExecution: "Bash", FileChange: "Edit", ImageView: "Read", Extension: "WebSearch", Plan: "ExitPlanMode" };
 function codex(machine: string, root: string) {
   const mine: Session[] = [];
   for (const path of walk(root)) {
     let s: Session | undefined;
     let model: string | undefined;
-    let out = 0;
+    let usage: Usage | undefined;
     let lastTs = "";
     const eventPrompts: Ev[] = [];
     const itemPrompts: Ev[] = [];
@@ -359,16 +441,17 @@ function codex(machine: string, root: string) {
       }
       else if (r.type === "event_msg" && p.type === "turn_aborted") interruptEv(s, ts);
       else if (r.type === "event_msg" && p.type === "token_count") {
-        const o = ((p.info as Rec | undefined)?.total_token_usage as Rec | undefined)?.output_tokens;
-        if (typeof o === "number") out = o;
+        const t = ((p.info as Rec | undefined)?.total_token_usage ?? {}) as Rec;
+        if (typeof t.output_tokens === "number")
+          usage = { input: Number(t.input_tokens) || 0, cached: Number(t.cached_input_tokens) || 0, output: t.output_tokens };
       } else if (r.type === "response_item" && p.type === "message" && p.role === "assistant") assistantEv(s, ts, model, []);
       else if (r.type === "response_item" && /call$/.test(str(p.type) ?? "") && !/output/.test(str(p.type) ?? ""))
-        assistantEv(s, ts, model, [str(p.name) ?? (p.type === "local_shell_call" ? "Bash" : p.type === "web_search_call" ? "WebSearch" : (p.type as string))]);
+        assistantEv(s, ts, model, [codexTool(p)]);
     }
     if (!s) continue;
     // Starší Codex píše prompt ako event user_message, novší ako item UserMessage; každý prompt raz.
     for (const e of eventPrompts.length ? eventPrompts : itemPrompts) userEv(s, e.ts, e.rec.text as string);
-    if (out) assistantEv(s, lastTs, model, [], out);
+    if (usage) assistantEv(s, lastTs, model, [], usage);
     mine.push(s);
     keep(s);
   }
@@ -386,12 +469,15 @@ function opencode(machine: string, path: string) {
     }
     mine.set(r.id, newSession(r.id, "opencode", machine, basename(r.directory.replace(/\\/g, "/")), r.directory, `opencode:${machine}`));
   }
-  const msgs = new Map<string, { role: string; model?: string; out?: number; ts: string; session: string }>();
+  const msgs = new Map<string, { role: string; model?: string; usage?: Usage; ts: string; session: string }>();
   for (const m of db.query<{ id: string; session_id: string; time_created: number; data: string }, []>("select id, session_id, time_created, data from message").all()) {
     const d = json(m.data) ?? {};
     const model = str((d.model as Rec | undefined)?.modelID) ?? str(d.modelID);
-    const out = (d.tokens as Rec | undefined)?.output;
-    msgs.set(m.id, { role: str(d.role) ?? "", model, out: typeof out === "number" ? out : undefined, ts: iso(m.time_created), session: m.session_id });
+    const t = (d.tokens ?? {}) as Rec;
+    const cached = Number((t.cache as Rec | undefined)?.read) || 0;
+    // OpenCode ráta input bez cache, tokens() ju odpočíta, preto sa tu pripočíta.
+    const usage = { input: (Number(t.input) || 0) + cached, cached, output: Number(t.output) || 0 };
+    msgs.set(m.id, { role: str(d.role) ?? "", model, usage, ts: iso(m.time_created), session: m.session_id });
   }
   const userText = new Map<string, string>();
   for (const p of db.query<{ message_id: string; session_id: string; time_created: number; data: string }, []>(
@@ -402,13 +488,16 @@ function opencode(machine: string, path: string) {
     const s = mine.get(p.session_id);
     if (!m || !s) continue;
     if (m.role === "user" && d.type === "text" && !d.synthetic && str(d.text)) userText.set(p.message_id, (userText.get(p.message_id) ?? "") + (d.text as string));
-    if (m.role === "assistant" && d.type === "tool") assistantEv(s, iso(p.time_created), m.model, [str(d.tool) ?? "?"]);
+    if (m.role === "assistant" && d.type === "tool") {
+      const state = (d.state ?? {}) as Rec;
+      assistantEv(s, iso(p.time_created), m.model, [{ name: str(d.tool) ?? "?", input: (state.input as Rec | undefined) ?? {}, failed: state.status === "error" }]);
+    }
   }
   for (const [id, m] of msgs) {
     const s = mine.get(m.session);
     if (!s) continue;
     if (m.role === "user" && userText.has(id)) userEv(s, m.ts, userText.get(id)!);
-    if (m.role === "assistant") assistantEv(s, m.ts, m.model, [], m.out);
+    if (m.role === "assistant") assistantEv(s, m.ts, m.model, [], m.usage);
   }
   db.close();
   for (const s of mine.values()) keep(s);
@@ -455,6 +544,37 @@ for (const s of sessions.values()) {
   });
   files++;
 }
+
+// Agents Wrapped (--import): jeden riadok na prompt či krok agenta, s menom harnessu, aby rozdelil roky podľa agentov.
+// Nie „Claude Code“: to meno Agents Wrapped berie len zo svojej čítačky ~/.claude a import pod ním zahodí.
+const AGENT: Record<string, string> = { "claude-code": "Claude", claude: "Claude", "claude-desktop": "Claude Desktop", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
+const aw: string[] = [];
+for (const s of sessions.values()) {
+  if (!s.prompts) continue;
+  const agent = AGENT[s.harness] ?? s.harness.slice(0, 24);
+  const recs = s.lines ? s.lines.map((l) => JSON.parse(l) as Rec) : s.events.map((e) => e.rec);
+  for (const r of recs) {
+    const m = (r.message ?? {}) as Rec;
+    const time = str(r.timestamp);
+    if (!time || r.isSidechain === true) continue;
+    if (r.type === "user" && typeof m.content === "string" && r.isMeta !== true && !m.content.startsWith("[Request interrupted"))
+      aw.push(JSON.stringify({ time, role: "user", agent, session: s.id, text: m.content }));
+    else if (r.type === "assistant") {
+      const u = (m.usage ?? {}) as Rec;
+      const tools = ((m.content as Rec[] | undefined) ?? []).filter((b) => b?.type === "tool_use").map((b) => str(b.name) ?? "?");
+      const row: Rec = { time, role: "assistant", agent, session: s.id, id: str(r.uuid) ?? `${s.id}-${aw.length}`, tools };
+      if (str(m.model)) row.model = m.model;
+      const input = (Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0);
+      if (input) row.input_tokens = input;
+      if (Number(u.output_tokens)) row.output_tokens = Number(u.output_tokens);
+      aw.push(JSON.stringify(row));
+    }
+  }
+}
+writeFileSync(join(outDir, "..", "agents-wrapped.jsonl"), aw.join("\n") + "\n");
+// Priečinky projektov podľa stroja: `paxel` z nich vezme git históriu (commity pre paxel-local a Agents Wrapped).
+const paths = new Set([...sessions.values()].filter((s) => s.prompts && s.cwd).map((s) => `${s.machine}\t${s.cwd}`));
+writeFileSync(join(outDir, "..", "cesty.tsv"), [...paths].sort().join("\n") + "\n");
 
 const tsv = ["zdroj\trelácie s promptom\tprompty\tod\tdo", ...report.map((r) => `${r.source}\t${r.sessions}\t${r.prompts}\t${r.from}\t${r.to}`)].join("\n");
 writeFileSync(join(outDir, "..", "zdroje.tsv"), tsv + "\n");

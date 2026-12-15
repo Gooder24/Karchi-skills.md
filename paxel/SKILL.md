@@ -5,17 +5,33 @@ description: Paxel (Spotify Wrapped for how Karchi works with AI) from his whole
 
 # paxel
 
-YC stiahol oficiálny Paxel (`paxel.ycombinator.com`, posielal výňatky na ich server). `paxel` spúšťa jeho čistú
-lokálnu kópiu [az9713/paxel-lite](https://github.com/az9713/paxel-lite) bez úprav, na overenom commite `8e89c40`,
-v `sandbox run` (cudzí kód). paxel-lite číta len relácie Claude Code, preto `zber.ts` najprv prevedie celú
-históriu do ich formátu: Karchiho prompty, model, mená nástrojov a podagentov; text odpovedí nie.
+YC stiahol oficiálny Paxel (`paxel.ycombinator.com`, posielal výňatky konverzácií na ich server). `paxel` spustí
+na celej histórii štyri lokálne nástroje z GitHubu, na overených commitoch, v `sandbox run` bez siete:
+
+| ⚪ Nástroj | 🔵 Čo dá |
+|---|---|
+| [paxel-local](https://github.com/Photobombastic/paxel-local) `762e0d8` | najbližšie k YC Paxelu: archetyp, skóre Execution/Planning/Engineering, riadenie agenta, rady, ako sa zlepšiť (growth edge), git commity |
+| [codewrapped](https://github.com/mikestangdevs/codewrapped) `03acdc3` | najviac čísel (hodiny, tokeny, relácie naraz, slang, zlozvyky agenta), 14 vtipných tlačív |
+| [Agents Wrapped](https://github.com/LaXnZ/agents-wrapped) `4dfc68b` | príbeh roka po agentoch (Claude, Codex, OpenCode, Antigravity), druhy práce, duet a tím, vie aj export claude.ai a ChatGPT (`--chat`) |
+| [paxel-lite](https://github.com/az9713/paxel-lite) `8e89c40` | Claude Code Wrapped vo vzhľade Paxelu, karty bez hodnotenia |
+
+Porovnanie a čo ktorý zistí: `~/projects/paxel/porovnanie.md` na delli.
 
 ```
-paxel          snímky + report → asus ~/konverzacie/paxel/paxel-<dátum>.html a zdroje-<dátum>.tsv (asi 3 min)
+paxel          snímky + štyri reporty → asus ~/konverzacie/paxel/<dátum>/ (zdroje.tsv, paxel-lite.html,
+               paxel-local/profile.html, codewrapped/index.html, agents-wrapped/agents-wrapped-<rok>.html), asi 4 min
 paxel snimky   len snímky do ~/konverzacie/t3 (časovač konverzacie-snimky.timer na asuse, nedeľa 12:00)
 ```
 
-Z iného stroja ide cez `ssh asus`. Report ukáž cez `html_preview` a daj ho Karchimu aj do x270 `~/Downloads`.
+Z iného stroja ide cez `ssh asus`. Reporty ukáž cez `html_preview` a daj ich Karchimu aj do x270 `~/Downloads`.
+
+- `zber.ts` prevedie celú históriu do formátu relácií Claude Code, ktorý všetky štyri čítajú. Prevedie Karchiho prompty,
+  modely, tokeny, volania nástrojov so vstupom (príkaz, súbor, zmenené riadky) a chyby. Text odpovedí neprevádza.
+  Pre Agents Wrapped zapíše aj `--import` s menom harnessu.
+- `uprava-*.patch` sú naše úpravy cudzích nástrojov: slovenské frustrácie a poďakovania a oprava v paxel-local,
+  ktorý nenašiel commity autora s veľkým písmenom v e-maile. Pri novej verzii nástroja zmeň commit v `paxel` a
+  over, že sa patch dá aplikovať.
+- Git históriu projektov (pre commity v paxel-local) `paxel` klonuje do asus `~/.cache/paxel/repos`, len `.git`, bez rep nad 200 MB.
 
 ## Kde je história (asus `~/konverzacie`, README.md tam)
 
@@ -32,4 +48,5 @@ Z iného stroja ide cez `ssh asus`. Report ukáž cez `html_preview` a daj ho Ka
 - Rátajú sa len prompty, ktoré Karchi napísal: bez podagentov, `delegate_task`, `claude -p` a `codex exec`
   overovateľov, plánovaných úloh a správ, ktoré pri presune vlákna poslal server. Ten istý prompt v dvoch
   súboroch (starý T3 ho ukladal aj do Claude Code, obnovená relácia kopíruje históriu) sa ráta raz.
-- Tokeny z T3 sú približné (T3 drží posledný stav ťahu); karta „crash-out“ hľadá len anglické nadávky.
+- Tokeny z T3 sú približné: T3 drží pri každom ťahu len posledné volanie modelu. codewrapped a paxel-local vidia
+  všetko ako „Claude Code“, rozdelenie podľa agentov ukáže Agents Wrapped.
