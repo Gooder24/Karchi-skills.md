@@ -56,10 +56,17 @@ SSE4.2), služby tam sú v Node 24. Ťažké výpočty (demucs, Whisper, modely)
 
 Weft (`Gooder24/weft`) má T3 projekt „Weft“ na troch strojoch, aby sa práca nehromadila na jednom: asus `~/weft`
 (vedľa jeho služieb v `~/matrix-spike`), dell `~/.t3/projects/spojka` a e540 `~/weft`. Nové Weft vlákno zakladaj
-tam, kde je voľno; na delli a e540 najviac jedno Weft vlákno naraz (3,7 GB), jeho prehliadač otvára Weft z asusu
-cez Tailscale. Služby, nasadenie a ťažké kompilácie (Rust, Docker, build pre Windows) ostávajú na asuse. Vlákno
+tam, kde je voľno; prehliadač Weft vlákna na delli a e540 otvára Weft z asusu cez Tailscale. Služby, nasadenie a ťažké kompilácie (Rust, Docker, build pre Windows) ostávajú na asuse. Vlákno
 dokončí prácu na stroji, kde začalo. Projekty na delli a e540 majú zapnuté automatické sťahovanie: T3 ich posunie na
 `main` z GitHubu, keď v nich nie sú lokálne zmeny ani commity.
+
+# Ťažké príkazy (Karchi, 2026-12-15)
+
+Kompilácia a kontroly nebežia na slabých strojoch (x270, dell, e540: 2 jadrá), ale na asuse, aby na nich zvládlo
+naraz viac vlákien. Typecheck, testy, lint a `cargo check`/`test`/`clippy` púšťaj cez `tazke <príkaz>`: skopíruje
+projekt na asus, spustí ho tam a vráti výstup aj exit kód; súbory, ktoré príkaz zapíše, ostanú na asuse, takže build,
+ktorého výstup treba tu (nasadenie), beží tu. V Claude Code to robí hook `hooks/tazke-hook.mts` sám; Codex a
+Antigravity píšu `tazke` samy. Na asuse a s `TAZKE_LOKALNE=1` beží príkaz na mieste, kde ho spustíš.
 
 # Keď musí Karchi niečo spraviť hneď (Karchi, 2026-11-18)
 
