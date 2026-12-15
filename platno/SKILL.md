@@ -40,7 +40,7 @@ the sheet also lists the page's parts from the top.
   a demo account or demo firm, never a real client's data, because Paper keeps the file in its own cloud. Ask for
   the login with `request_secret` (delivery file), read it only inside the command, and keep the browser session
   in the scratchpad and delete it after. `prihlaseny.ts` shoots and measures the signed-in pages; it blurs posts by
-  real users and the bottom bar with the signed-in name. In `gen-dnes.ts` the site gets an `app` part with the
+  real users, the bottom bar with the signed-in name, and with `DEMO_PLACE` table rows outside the demo's place. In `gen-dnes.ts` the site gets an `app` part with the
   screens, drawn under the public page on the same sheet. ENEX: Karchi's login is the demo firm
   „DEMO – Skúšobný prístup“ (made-up places in Vyšná Testovňa).
 - **Checking a sheet without Paper** (the week's limit is used up): `bun nahlad.ts <out.json> <png>` draws the same

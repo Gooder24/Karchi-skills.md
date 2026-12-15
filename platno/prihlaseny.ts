@@ -1,12 +1,15 @@
 // bun prihlaseny.ts <outDir> with STATE=<Playwright storageState of a DEMO account> (log in with the password read from a request_secret file, never printed).
-// Demo screens of the signed-in ENEX for the canvas: the user's name in the footer becomes „Ukážkový používateľ“
-// and Info fórum posts (written by real users) are blurred. Also measures the app's design elements.
+// Demo screens of the signed-in system for the canvas, whole page, 2/3 scale. Blurred before the shot: the bottom bar
+// (signed-in name, firm, IČO), posts written by real users (a block that starts with „date time“), and with
+// DEMO_PLACE=<the demo's made-up place> every table row without that place in a table that has it (test entries
+// at real addresses). Also measures the app's design elements into app-prvky.json.
 import { chromium } from "playwright";
 import { writeFileSync } from "node:fs";
 const out = process.argv[2];
 const b = await chromium.launch({ executablePath: "/usr/bin/chromium" });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 / 3, storageState: process.env.STATE });
 const p = await ctx.newPage();
+await p.addInitScript((pl) => { (window as unknown as { DEMO_PLACE?: string }).DEMO_PLACE = pl; }, process.env.DEMO_PLACE ?? "");
 const pages = ["prehlad", "elektrina", "elektrina/om", "elektrina/faktury", "elektrina/naklady", "elektrina/prehladspotreby"];
 const agg: Record<string, Record<string, number>> = { styles: {}, bg: {}, fg: {}, radius: {}, borders: {}, buttons: {}, inputs: {} };
 for (const path of pages) {
@@ -14,7 +17,15 @@ for (const path of pages) {
   await p.waitForTimeout(2000);
   const masked = await p.evaluate(() => {
     let n = 0;
+    const place = (window as unknown as { DEMO_PLACE?: string }).DEMO_PLACE;
+    if (place) for (const t of [...document.querySelectorAll("table")]) {
+      const rows = [...t.querySelectorAll<HTMLElement>("tbody tr, tr:not(:first-child)")];
+      if (!rows.some((r) => r.textContent!.includes(place))) continue;
+      for (const r of rows) if (!r.textContent!.includes(place) && r.querySelector("td")) { r.style.filter = "blur(5px)"; n++; }
+    }
     for (const e of [...document.querySelectorAll<HTMLElement>("body *")]) {
+      const er = e.getBoundingClientRect();
+      if (er.top > innerHeight - 60 && /IČO/.test(e.textContent ?? "") && er.height < 60 && !e.querySelector("[style*=blur]")) { e.style.filter = "blur(5px)"; n++; }
       const r = e.getBoundingClientRect();
       const own = [...e.childNodes].filter((c) => c.nodeType === 3);
       for (const t of own) {
