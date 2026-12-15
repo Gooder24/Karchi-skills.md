@@ -1,0 +1,10 @@
+[Unit]
+Description=Snímky histórie konverzácií s AI raz za týždeň
+
+[Timer]
+# Nedeľa na obed, keď býva x270 hore; zmeškaný beh sa dobehne.
+OnCalendar=Sun 12:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
