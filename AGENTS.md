@@ -65,6 +65,12 @@ dokončí prácu na stroji, kde začalo. Projekty na delli a e540 majú zapnuté
 
 Keď krok čaká na neho (prihlásenie v okne, kód zo stránky, karta), hneď ho upozorni nástrojom: `PushNotification` jednou vetou, čo má spraviť, a potom mu daj question tool (v Claude Code `AskUserQuestion`; Karchi, 2026-12-08): otázka povie, kde to spraví (stroj, okno, adresa), možnosti „Hotovo“ a „Nejde to“. Na pozadí potichu nečakaj; po jeho odpovedi si sám over, že krok prešiel, a pokračuj. Samotnú správu ani `send_to_user` si nevšimne.
 
+# Správy ľuďom cez Weft (Karchi, 2026-12-15)
+
+Správu či mail človeku (Teams, Outlook, WhatsApp, Messenger, Gmail, EduPage) čítaš a posielaš cez `weft`
+(skill `weft`; Teams chaty sú vo `weft chats`, mail ide cez `weft mail`). Konektor Microsoft 365, Teams či Outlook
+v prehliadači ani `helium` na to nepoužívaj; len na vec, ktorú `weft` nevie (napr. hľadanie v SharePointe).
+
 # Počítač a prehliadač (Karchi, 2026-12-08)
 
 Prihlásenie, webová stránka ani okno appky nie sú dôvod dať krok Karchimu: sprav ho sám podľa skillu `pocitac`.
