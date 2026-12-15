@@ -15,18 +15,29 @@ esyst.sk are in the canvas **as they look today**: a screenshot of their public 
 measured from it (font, type sizes, colours, buttons, radii). Never draw a redesign of them unless he asks for
 one by name.
 
+Karchi, same day: „prečo je toto spolu a tie ostatné sú oddelene … neprečítal si celú stránku, dal si iba úvodný
+frame“. **Every system has its own page**, never several on one, and the screenshot is **the whole page from top to
+bottom**, with content that only appears on scrolling; the design elements are measured from the whole page and
+the sheet also lists the page's parts from the top.
+
 ## The file
 
 - **eSYST – plátno**: https://app.paper.design/file/01M9W719RYY45K5ZNVAZDX757S (fileId `01M9W719RYY45K5ZNVAZDX757S`),
   team „eSYST“, Free plan.
 - Pages, in this order: **Dizajnový jazyk** (the language of the SPOTREX redesign: brand, SPOTREX colour, text,
-  states, type, density), then **SPOTREX** (the redesign), **ENEX**, **QUANTIO**, **ProLex, TENDERnet, eVISIO,
-  TRAFFEX** (today's state), then **esyst.sk** (today's state).
-- **Refreshing today's state:** `bun dnes.ts <dir>` (this folder) screenshots every site at 1440 px and writes
-  the measured elements to `<dir>/prvky.json`; copy changed values into the data in `gen-dnes.ts`, then
-  `bun gen-dnes.ts <dir> <key[,key]> <out.json> <targetNodeId> replace` and `bun paper.ts write_jsx @<out.json>`
-  (`paper.ts` reads the Paper token from Claude Code's stored login at run time; never print it). Write the date
-  of the screenshot on the sheet.
+  states, type, density), then **SPOTREX** (the redesign), **ENEX**, **QUANTIO**, **ProLex**, **TENDERnet**,
+  **eVISIO**, **TRAFFEX** (today's state, one page each), then **esyst.sk** (today's state).
+- **Refreshing today's state:** `bun dnes.ts <dir> [key,key]` (this folder) scrolls each site to the bottom,
+  opens boxes that scroll on their own (ENEX and ProLex keep their content in one), screenshots the whole page at
+  1440 px (2/3 scale) and writes everything it measured on the whole page to `<dir>/prvky.json`: every text style,
+  heading, kind of button, form field, card, radius, border, shadow, gradient and the page's sections. Look at the
+  screenshot, copy changed values into the data in `gen-dnes.ts`, then
+  `bun gen-dnes.ts <dir> <key> <out.json> <targetNodeId> replace` and `bun paper.ts write_jsx @<out.json>`.
+  `paper.ts` reads the Paper login of Claude Code from `~/.claude/.credentials.json` at run time, refreshes it when
+  it has run out (it lives 5 minutes) and writes the new one back there; never print it. Write the date of the
+  screenshot on the sheet.
+- **Checking a sheet without Paper** (the week's limit is used up): `bun nahlad.ts <out.json> <png>` draws the same
+  JSX in Chromium. It is close to Paper, but fonts Paper has and the machine lacks (Open Sans, Ubuntu) fall back.
 - The tokens in the file are the design language: `--color-*`, `--font-*`, `--text-*`, `--radius-*`,
   `--spacing-*`. Their source is `systemy/tokens.css` in `e-SYST/dizajn` (`~/projects/esyst-dizajn`); a change of
   the language is made in both. `--color-product` points at `--color-spotrex`. The tokens `--color-enex*` and
