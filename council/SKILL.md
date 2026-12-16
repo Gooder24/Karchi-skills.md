@@ -22,7 +22,7 @@ four, one per provider:
 | Claude Opus 5.5 | `claudeAgent` | `claude-opus-5-5` | `{effort: "high"}` |
 | GPT Sol 6.2 | `codex` (or `codex_infowork`) | `gpt-6.2-sol` | `{reasoningEffort: "high"}` |
 | DeepSeek V4.1 Flash | `opencode` | `opencode/deepseek-v4.1-flash-free` | `{variant: "high"}` |
-| Gemini 4 Neon | `antigravity_m_j` | `gemini-4-neon` | `{thought_level: "medium"}` |
+| Gemini 4 Neon | `antigravity_m_j`, else `antigravity_karel` | `gemini-4-neon` | `{thought_level: "medium"}` |
 
 Check the IDs with `orchestrator_capabilities` (`search` finds a model the
 short list omits). The two Codex instances are two accounts; when one is
@@ -30,8 +30,13 @@ disabled or out of limit, use the other. DeepSeek runs only on OpenCode's free
 tier without an account: Karchi logged out of OpenCode Go on 24. 11. When
 OpenCode answers "Free usage limit reached" (one limit for the home public IP),
 report it; do not log in to Go or substitute a model. Neon runs through
-Antigravity (`agy`, only the models agy-guard allows); its instance id can
-differ per machine, `orchestrator_capabilities` names it.
+Antigravity (`agy`, only the models agy-guard allows) in two accounts, Môj
+(`antigravity_m_j`) and Karel (`antigravity_karel`), on every machine. Start it in
+Môj; when Môj cannot run it (its limit, "Individual quota reached",
+"Eligibility check failed", instance disabled, `gemini-4-neon` not listed),
+start the same member in Karel, and report Neon as missing only when Karel
+fails too (Karchi, 2026-12-16). The instance `antigravity` without a suffix is
+disabled and is not Neon.
 
 ## Where each member runs
 
@@ -51,10 +56,11 @@ differ per machine, `orchestrator_capabilities` names it.
    ```bash
    git diff <base> > /tmp/council.diff && scp /tmp/council.diff asus:/tmp/
    ssh asus 'opencode run --archived -m "opencode/deepseek-v4.1-flash-free#high" -f /tmp/council.diff "<brief>"'
-   ssh asus 'cd /tmp && ~/.work/karchi-skills/antigravity/bin/agy --model gemini-4-neon --effort medium -p "<brief, with the diff pasted or its path /tmp/council.diff>"'
+   ssh asus 'cd /tmp && ~/.work/karchi-skills/antigravity/bin/agy-ucet moj --model gemini-4-neon --effort medium -p "<brief, with the diff pasted or its path /tmp/council.diff>"'
    ```
 
-   In `agy`, `-p` takes the next word as the prompt: keep it last.
+   In `agy`, `-p` takes the next word as the prompt: keep it last. When Môj
+   answers with its limit or no Neon, run the same with `agy-ucet karel`.
 
    Sol the same way with `CODEX_HOME=~/.codex-t3code/infowork codex exec -m gpt-6.2-sol -c
    model_reasoning_effort=high` (T3's logins; `~/.codex` is not logged in; when Infowork's week is used

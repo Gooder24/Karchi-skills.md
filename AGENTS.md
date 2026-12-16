@@ -29,9 +29,12 @@ povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`. Na kaž
 T3 dve inštancie, každú pre iný Google účet: „Môj“ (`antigravity_m_j`) a „Karel“ (`antigravity_karel`, Karchi, 2026-11-30;
 prihlásený karelluptak@gmail.com na všetkých štyroch, funguje, keď ho Google pustí do Antigravity: overenie účtu,
 ktoré agy ponúkne odkazom pri „Eligibility check failed“). Limity každého účtu, ktorý Google pustí, ukazuje T3 sám na každom stroji: číta `agy usage --json` cez agy-guard, ktorý mu nechá len skupinu Gemini (od 2026-12-14; služba `agy-usage` na x270 zanikne, keď v Nastaveniach T3 zmizne zdroj limitov „Antigravity“).
-Keď jednému dôjde limit, druhú vyberá v T3 len Karchi sám. Agent ani skript účet nestrieda a proxy na automatické
-prepínanie pri limite nestavaj: na fóre Google AI (discuss.ai.google.dev) ho odpoveď z 28. 9. 2026 nazýva porušením
-podmienok, za ktoré hrozí trvalé zablokovanie; ručné prepínanie medzi vlastnými platenými účtami povolila odpoveď z 19. 10. 2026.
+Keď v jednom účte Neon nejde (limit, „Individual quota reached“, „Eligibility check failed“, vypnutá inštancia), agent
+použije druhý ako fallback (Karchi, 2026-12-16: „keď nejde jeden, nech sa obracia na druhý“): v T3 `antigravity_karel`
+namiesto `antigravity_m_j`, z príkazového riadku `antigravity/bin/agy-ucet karel <agy argumenty>` (holé `agy` berie
+účet z kľúčenky, na x270 je to Môj). „Neon nejde“ hlási, len keď nejde ani v jednom. Inštancia `antigravity` bez
+prípony je vypnutá, Neon to nie je. Proxy, ktorá by účty prepínala pod T3 sama, nestavaj: na fóre Google AI
+(discuss.ai.google.dev) ju odpoveď z 28. 9. 2026 nazýva porušením podmienok, za ktoré hrozí trvalé zablokovanie.
 
 # SPOTREX (Karchi, 2026-11-16)
 
