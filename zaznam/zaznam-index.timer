@@ -1,0 +1,10 @@
+[Unit]
+Description=Záznam práce: každú hodinu OCR nových snímok z x270 (zaznam/SKILL.md)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
