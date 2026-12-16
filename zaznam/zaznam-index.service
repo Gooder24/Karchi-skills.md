@@ -1,0 +1,11 @@
+[Unit]
+Description=Záznam práce: OCR nových snímok z x270 do ~/zaznam/zaznam.sqlite (zaznam/SKILL.md)
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.bun/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.work/karchi-skills/zaznam/zaznam.ts index
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h
