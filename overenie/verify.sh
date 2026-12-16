@@ -7,7 +7,7 @@
 #     opencode      DeepSeek V4.1 Flash, OpenCode's free tier without an account (one limit for the home public IP)
 #     sol-moj       GPT Sol 6.2 on Karchi's own ChatGPT (T3's Codex login ~/.codex-t3code/moj)
 #     sol-infowork  GPT Sol 6.2 on the Infowork ChatGPT (~/.codex-t3code/infowork)
-#     neon          Gemini 4 Neon at high effort through Antigravity (agy-guard)
+#     neon          Gemini 4 Neon at high effort through Antigravity (agy-guard): T3's account Môj, then Karel, then agy's own
 # OVERENIE_KTO="sol-moj neon" replaces the chain, in that order, when Karchi asks for other verifiers.
 # Each verifier keeps its files in overenie/<name>/ (verdikt.md, output.txt, stderr.txt). Every run logs one line to
 # ~/.claude/overenie-usage.jsonl. Exits 1 when neither wrote a verdict.
@@ -58,13 +58,18 @@ run_sol() {  # <account>: T3's Codex logins live in ~/.codex-t3code/<account>; ~
   OVERENIE_ACCOUNT=$1 python3 -I "$D/usage.py" "$d/output.jsonl" "$t"
 }
 
-run_neon() {
-  local d=overenie/neon a=$HOME/.work/karchi-skills/antigravity/bin/agy t=$(date +%s)
-  [ -x "$a" ] || return 1
-  # In agy, -p takes the next word as the prompt: keep it last.
-  timeout 3600 "$a" --dangerously-skip-permissions --model gemini-4-neon --effort high -p "$(prompt "$d")" \
-    < /dev/null > "$d/output.txt" 2> "$d/stderr.txt"
-  log neon "$d" "$t"
+run_neon() {  # Môj, then Karel when Môj is at its limit or has no Neon (Karchi, 2026-12-16), then agy's own sign-in
+  local d=overenie/neon b=$D/../antigravity/bin u t
+  [ -x "$b/agy" ] || return 1
+  for u in moj karel vlastny; do
+    t=$(date +%s); echo "== $u" >> "$d/stderr.txt"
+    if [ $u = vlastny ]; then set -- "$b/agy"; else set -- "$b/agy-ucet" $u; fi
+    # In agy, -p takes the next word as the prompt: keep it last.
+    timeout 3600 "$@" --dangerously-skip-permissions --model gemini-4-neon --effort high -p "$(prompt "$d")" \
+      < /dev/null > "$d/output.txt" 2>> "$d/stderr.txt"
+    log neon-$u "$d" "$t"
+    [ -s "$d/verdikt.md" ] && return 0
+  done
 }
 
 run_chain() {  # Every CLI exits 0 even when it hits a limit, so the verdict file is the judge.

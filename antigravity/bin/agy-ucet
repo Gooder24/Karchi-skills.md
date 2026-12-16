@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Usage: agy-ucet <moj|karel> <agy args…>
+# agy (through agy-guard) signed in as one of T3's Antigravity accounts, Môj (antigravity_m_j) or Karel
+# (antigravity_karel), for a run from the command line: a verifier (overenie/verify.sh) or a council member when the
+# other account has no Neon or is at its limit (Karchi, 2026-12-16).
+# T3 keeps each account's sign-in in ~/.t3/userdata/providers/antigravity/<sha256 of the instance id>/, agy reads its
+# own from the keyring (that is Môj on x270), or from ~/.gemini/antigravity-cli with AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1.
+# So agy runs with that variable and a private HOME that links to everything in the real one, except that its
+# antigravity-cli holds only that account's token and agy's settings. The HOME, with the token copy, lives in
+# $XDG_RUNTIME_DIR and is deleted when agy ends, also on Ctrl+C or timeout.
+set -eu
+case ${1:-} in
+  moj) id=antigravity_m_j ;;
+  karel) id=antigravity_karel ;;
+  *) echo "agy-ucet: prvý argument je moj alebo karel" >&2; exit 2 ;;
+esac
+shift
+tok=$HOME/.t3/userdata/providers/antigravity/$(printf %s "$id" | sha256sum | cut -d' ' -f1)/antigravity-acp/antigravity-oauth-token
+[ -f "$tok" ] || { echo "agy-ucet: $id nie je v T3 na tomto stroji prihlásený" >&2; exit 1; }
+h=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/agy-ucet-XXXXXX")
+trap 'rm -rf "$h"' EXIT
+shopt -s dotglob nullglob
+for e in "$HOME"/*; do [ "${e##*/}" = .gemini ] || ln -s "$e" "$h/"; done
+mkdir -p "$h/.gemini/antigravity-cli"; chmod 700 "$h/.gemini/antigravity-cli"
+for e in "$HOME"/.gemini/*; do [ "${e##*/}" = antigravity-cli ] || ln -s "$e" "$h/.gemini/"; done
+cp "$tok" "$h/.gemini/antigravity-cli/"
+[ -f "$HOME/.gemini/antigravity-cli/settings.json" ] && cp "$HOME/.gemini/antigravity-cli/settings.json" "$h/.gemini/antigravity-cli/"
+# In the background so a TERM from timeout runs the trap at once (bash defers traps while a foreground child runs);
+# stdin goes through fd 3, as bash gives a background job /dev/null before any <&0.
+exec 3<&0
+AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 HOME=$h "$(dirname "$(readlink -f "$0")")/agy" "$@" <&3 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null; wait "$pid"; exit 143' TERM INT HUP
+wait "$pid"

@@ -104,7 +104,7 @@ file, a section per verifier:
   1. OpenCode free, DeepSeek V4.1 Flash at high, without an account (one free limit for the home public IP).
   2. GPT Sol 6.2 at high on his own ChatGPT (`~/.codex-t3code/moj`).
   3. GPT Sol 6.2 at high on the Infowork ChatGPT (`~/.codex-t3code/infowork`).
-  4. Gemini 4 Neon at high through Antigravity (agy-guard).
+  4. Gemini 4 Neon at high through Antigravity (agy-guard), on T3's account Môj, then Karel (`agy-ucet`).
 
 Only when he asks for other verifiers, set `OVERENIE_KTO` to the chain he wants (`OVERENIE_KTO="sol-moj neon"`).
 Each verifier keeps its files in `overenie/<name>/`. When one leaves no verdict (a limit), its section says so: name it
