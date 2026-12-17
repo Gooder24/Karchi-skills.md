@@ -1,7 +1,7 @@
 // A MeshCore companion radio on USB serial (firmware "companion_radio_usb"): frames out are '<' + u16 length + payload,
 // frames in are '>' + u16 length + payload. Protocol constants come from MeshCore's examples/companion_radio/MyMesh.cpp.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readdirSync, realpathSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { basename } from "node:path";
 import { ReadStream } from "node:tty";
@@ -104,7 +104,8 @@ export class Radio {
     this.unlock = unlock;
     const stty = spawnSync("stty", ["-F", device, "115200", "raw", "-echo", "-hupcl"]);
     if (stty.status !== 0) throw new Error(`stty ${device}: ${stty.stderr.toString().trim()}`);
-    this.fd = openSync(device, "r+");
+    // Never this process's controlling terminal: the kernel hangs up (SIGHUP) a service whose one is unplugged.
+    this.fd = openSync(device, constants.O_RDWR | constants.O_NOCTTY);
     this.input = new ReadStream(this.fd);
     this.input.on("data", (chunk: Buffer) => this.receive(chunk));
     this.input.on("error", (e) => this.failAll(e));
