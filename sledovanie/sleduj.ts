@@ -71,9 +71,9 @@ function run(meno: string) {
   const subor = join(STAV, `${meno}.json`);
   const ulozeny = citaj<Stav>(subor);
   const hodina = Number(process.env.SLEDUJ_HODINA ?? new Date().getHours());
-  // The first run only saves the output, so it runs at night too: a change that came at night must not become the
+  // Only the very first run goes at night (it only saves the output, or one failure, and sends nothing): a change that came at night must not become the
   // saved output in the morning (a watch added at 23:00 on a reply would never see a reply sent at 23:30).
-  if ((hodina >= 22 || hodina < 7) && ulozeny?.vystup !== undefined) return console.log(`sleduj ${meno}: noc, kontrola počká do rána`);
+  if ((hodina >= 22 || hodina < 7) && ulozeny !== undefined) return console.log(`sleduj ${meno}: noc, kontrola počká do rána`);
   const stav = ulozeny ?? { chyby: 0, ohlasene: false };
   const r = spawnSync("sh", ["-c", cfg.prikaz], { encoding: "utf8", timeout: 5 * 60_000 });
   const beh = { ok: r.status === 0, vystup: r.stdout ?? "", chyba: `${r.stderr ?? ""}${r.error ? String(r.error) : ""}` };
