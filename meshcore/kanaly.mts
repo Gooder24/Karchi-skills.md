@@ -253,6 +253,7 @@ export class Hub {
   private takeDirect: (m: Message) => void = () => {};
   private advertAt = 0;
   private soon: NodeJS.Timeout | undefined;
+  private moves = 0; // how many times he said where he is: answers to a question from before belong nowhere
   // His messages whose repeats are listened for: the encrypted part, and the repeaters heard so far.
   private echoes = new Map<string, { id: number; by: Set<string> }>();
   // Which repeaters answered the last question who is in range.
@@ -262,6 +263,7 @@ export class Hub {
   // The Wi-Fi he is on, "" for none and for a phone's hotspot (metered): that one goes with him.
   net = () => new Promise<string>((resolve) => execFile("nmcli", ["-t", "-e", "no", "-f", "GENERAL.TYPE,GENERAL.CONNECTION,GENERAL.METERED", "device", "show"],
     (_, out) => resolve(out?.match(/^GENERAL\.TYPE:wifi\nGENERAL\.CONNECTION:(.+)\nGENERAL\.METERED:no/m)?.[1] ?? "")));
+  takes = CHECK_TAKES;
   present = () => existsSync("/dev/meshcore");
 
   constructor(store: Store, socket = SOCKET) {
@@ -294,7 +296,7 @@ export class Hub {
   // Asks who is in range; the answers belong to the place he is at when asking.
   private async reach() {
     if (now() - this.check.at < CHECK_AGAIN) return;
-    const place = this.store.here(await this.net());
+    const net = await this.net(), moves = this.moves, place = this.store.here(net);
     await this.held(async (radio) => {
       const tag = Math.floor(Math.random() * 2 ** 32);
       this.check = { at: now(), tag, by: new Map() };
@@ -304,11 +306,11 @@ export class Hub {
     const asked = this.check;
     setTimeout(() => void (async () => {
       if (asked !== this.check) return;
-      this.store.measured(place, asked.at, [...asked.by.values()]);
+      if (moves === this.moves) this.store.measured(place, asked.at, [...asked.by.values()]);
       this.tell();
       const map = [...this.clients].some((c) => c.map) && await this.map();
       for (const c of this.clients) if (c.map && map) this.say(c, { map });
-    })(), CHECK_TAKES * 1000).unref();
+    })(), this.takes * 1000).unref();
   }
 
   // A new place is asked from at once, or when the repeaters answer again.
@@ -488,6 +490,7 @@ export class Hub {
       case "here": {
         if (!(Math.abs(ask.lat ?? NaN) <= 90 && Math.abs(ask.lon ?? NaN) <= 180)) throw new Error("no such place");
         this.store.put(await this.net(), ask.lat!, ask.lon!);
+        this.moves++;
         this.reachSoon();
         return;
       }
