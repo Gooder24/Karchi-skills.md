@@ -148,9 +148,17 @@ tazke = "node ~/.work/karchi-skills/hooks/tazke-hook.mts"
 tazke_new = not any(h.get("command") == tazke for g in pre for h in g.get("hooks", []))
 if tazke_new:
     pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": tazke, "timeout": 10}]})
-if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new or tazke_new:
+# domov (Karchi, 2026-12-17): nothing but four folders in his home on x270; a file there is refused or told at once.
+domov = "node ~/.work/karchi-skills/hooks/domov-hook.mts"
+domov_new = False
+for event, matcher in (("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit"), ("PostToolUse", "Bash|Edit|Write|MultiEdit|NotebookEdit")):
+    groups = s["hooks"].setdefault(event, [])
+    if not any(h.get("command") == domov for g in groups for h in g.get("hooks", [])):
+        groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": domov, "timeout": 10}]})
+        domov_new = True
+if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new or tazke_new or domov_new:
     json.dump(s, open(p + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(p + ".tmp", p)
-    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook, tazke hook")
+    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook, tazke hook, domov hook")
 PY
 # Codex compacts at 350k too (T3's Codex accounts link their config.toml to this one).
 if [ -d "$HOME/.codex" ]; then
