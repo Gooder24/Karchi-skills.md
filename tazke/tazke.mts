@@ -10,6 +10,7 @@
 // Runs here instead on asus, with TAZKE_LOKALNE=1, or when asus does not answer within 5 s.
 // Claude Code reaches it by itself: hooks/tazke-hook.mts rewrites such commands on x270, dell and e540.
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
 
 const args = process.argv.slice(2);
@@ -36,9 +37,15 @@ const ssh = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"];
 
 const home = spawnSync("ssh", [...ssh, "asus", `mkdir -p ${q(dir)} && echo ~`], { encoding: "utf8" });
 if (home.status !== 0) local("asus neodpovedá");
+// rsync reads .gitignore but not its exceptions ("!scripts/schema.sql" after "*.sql"): they go first, as includes.
+const ignore = `${root}/.gitignore`;
+const kept = (existsSync(ignore) ? readFileSync(ignore, "utf8").split("\n") : [])
+  .filter((l) => l.startsWith("!"))
+  .map((l) => l.slice(1).trim())
+  .map((p) => `--filter=+ ${p.slice(0, -1).includes("/") && !p.startsWith("/") ? "/" : ""}${p}`);
 const sync = spawnSync(
   "rsync",
-  ["-a", "--delete", "--filter=:- .gitignore", "-e", `ssh ${ssh.join(" ")}`, `${root}/`, `asus:${dir}/`],
+  ["-a", "--delete", ...kept, "--filter=:- .gitignore", "-e", `ssh ${ssh.join(" ")}`, `${root}/`, `asus:${dir}/`],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
 if (sync.status !== 0) local("kopírovanie na asus zlyhalo");
