@@ -102,10 +102,10 @@ export class Store {
     return list;
   }
 
-  // What became of everything he wrote to channels.
+  // What became of everything he wrote to the channels he is in.
   sent() {
     return this.db.prepare(`SELECT COUNT(*) total, COALESCE(SUM(heard != '[]'), 0) passed FROM message m JOIN chat c ON c.id = m.chat
-      WHERE mine AND state = 'sent' AND c.kind = 'channel'`).get() as { total: number; passed: number };
+      WHERE mine AND state = 'sent' AND c.kind = 'channel' AND c.joined`).get() as { total: number; passed: number };
   }
 
   state(id: number, state: string) { this.db.prepare("UPDATE message SET state = ? WHERE id = ?").run(state, id); }
