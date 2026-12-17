@@ -192,13 +192,18 @@ const messages = async () => {
   }
 };
 
+// On the modem every megabyte costs his credit: no copies of threads and no list of nodes (60 MB) then.
+const onModem = () => {
+  try { return /\bdev (ww|ppp)/.test(execFileSync("ip", ["route", "get", "1.1.1.1"], { encoding: "utf8" })); } catch { return false; }
+};
+
 const auto = async () => {
   const step = 20_000;
   void messages();
   let misses = 0, onMesh = false, radioWas = false, last = Date.now(), synced = 0, syncing = false;
   for (;;) {
     const up = await reachable(PROBE);
-    if (up && !syncing && Date.now() - synced > 3 * 60_000) {
+    if (up && !syncing && Date.now() - synced > 3 * 60_000 && !onModem()) {
       syncing = true;
       sync().then(() => { synced = Date.now(); }, (e: Error) => console.error(`sync: ${e.message}`)).finally(() => { syncing = false; });
       refreshDirectory().catch((e: Error) => console.error(`node names: ${e.message}`));

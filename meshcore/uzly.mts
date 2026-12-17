@@ -11,7 +11,8 @@ const MAP = "https://map.meshcore.io/api/v1/nodes?binary=0&short=1";
 // Slovakia with a margin (Czech, Polish, Hungarian and Austrian repeaters near the border pass packets on too).
 const AREA = { lat: [47.6, 49.7], lon: [16.7, 22.7] };
 
-export type Known = { key: string; name: string; type: number };
+// lat, lon and the time of its last advert are there for nodes from the map.
+export type Known = { key: string; name: string; type: number; lat?: number; lon?: number; last?: number };
 
 const PAYLOAD_ADVERT = 4, PAYLOAD_CHANNEL = 5;
 export const NODE_TYPE = ["?", "človek", "repeater", "room", "senzor"] as const;
@@ -63,13 +64,13 @@ export const loadDirectory = (): Known[] => {
 
 // map.meshcore.io sends every node in the world (60 MB); only Slovakia's repeaters and rooms are kept.
 export const refreshDirectory = async (maxAgeDays = 7) => {
-  if (existsSync(DIRECTORY) && Date.now() - statSync(DIRECTORY).mtimeMs < maxAgeDays * 86400_000) return false;
+  if (loadDirectory()[0]?.lat && Date.now() - statSync(DIRECTORY).mtimeMs < maxAgeDays * 86400_000) return false;
   const r = await fetch(MAP, { signal: AbortSignal.timeout(120_000) });
   if (!r.ok) throw new Error(`map.meshcore.io: HTTP ${r.status}`);
-  const all = (await r.json()) as { public_key: string; type: number; adv_name: string; adv_lat: number; adv_lon: number }[];
+  const all = (await r.json()) as { public_key: string; type: number; adv_name: string; adv_lat: number; adv_lon: number; last_advert: string }[];
   const near = all.filter((n) => n.type >= 2 && n.adv_lat > AREA.lat[0] && n.adv_lat < AREA.lat[1] && n.adv_lon > AREA.lon[0] && n.adv_lon < AREA.lon[1]);
   mkdirSync(join(homedir(), ".cache/meshcore"), { recursive: true });
-  writeFileSync(DIRECTORY, JSON.stringify(near.map((n): Known => ({ key: n.public_key, name: n.adv_name, type: n.type }))));
+  writeFileSync(DIRECTORY, JSON.stringify(near.map((n): Known => ({ key: n.public_key, name: n.adv_name, type: n.type, lat: n.adv_lat, lon: n.adv_lon, last: Math.floor(Date.parse(n.last_advert) / 1000) }))));
   return true;
 };
 

@@ -601,7 +601,7 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   };
   await hub.attach(radio as unknown as Radio);
   const socket = connect(join(dir, "s"));
-  type Seen = { error?: string; done?: string; show?: string; check: { by: object[] }; sent: object; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
+  type Seen = { error?: string; done?: string; show?: string; map?: { here: number; places: { id: number; lat: number }[] }; check: { by: object[] }; sent: object; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
   const seen: Seen[] = [];
   let wake = () => {};
   createInterface({ input: socket }).on("line", (l) => { seen.push(JSON.parse(l) as Seen); wake(); });
@@ -635,6 +635,18 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   answer(asked + 1);
   answer(asked);
   assert.deepEqual((await until((s) => s.check.by.length)).check.by, [{ name: "cdcdcdcd", snr: 8.5, heardMe: -2.5 }]);
+  // what a place he put on the map knows; without Wi-Fi it holds until he connects somewhere
+  const home = store.put("doma", 49.2, 18.7);
+  store.measured(home, 5, [{ name: "Vlky", snr: 8, heardMe: -2 }]);
+  store.measured(home, 6, []);
+  assert.deepEqual([store.put("doma", 49.3, 18.8), store.here("doma"), store.here("")], [home, home, 0]);
+  const hill = store.put("", 49.1, 18.6);
+  assert.deepEqual([store.here(""), store.here("škola"), store.here("")], [hill, 0, 0]);
+  assert.deepEqual(store.places().map(({ net, lat, last, checks, answered, by }) => [net, lat, last, checks, answered, by]), [["", 49.1, 0, 0, 0, {}], ["doma", 49.3, 6, 2, 1, { Vlky: -2 }]]);
+  hub.net = async () => "doma";
+  say({ cmd: "here", lat: 49.25, lon: 18.75 });
+  const map = (await until((s) => s.map)).map!;
+  assert.deepEqual([map.here, map.places.find((p) => p.id === home)!.lat], [home, 49.25]);
   hub.show(chat.id);
   await until((s) => s.show === chat.id);
   say({ cmd: "send", chat: chat.id, text: "x".repeat(158) });

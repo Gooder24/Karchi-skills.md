@@ -114,6 +114,14 @@ radio. `mesh app` is the same in one terminal. Both run on `relacia.mts`, so the
 - The header says whether asus is in reach over the internet, the radio, whether the last message reached asus and
   how old the copy is.
 
+The Mesh tab of x270's network window (KarchiOS, karchiNet) is the hub of `mesh auto` (`kanaly.mts`, socket
+`$XDG_RUNTIME_DIR/mesh.sock`, JSON lines): channels, people, his messages and what became of them. Every message from
+others is a notification of the program „Mesh“, always, a click opens its chat (Karchi, 2026-12-17). Who is in range it
+learns by asking (`Radio.discover`, zero hop: each repeater in direct range answers with how well it heard the radio):
+when the radio comes, every 15 minutes, when the tab opens and on „Check“. The map shows the repeaters of the network
+heard from in the last 30 days and the places he measured at; a place is put by hand and belongs to the Wi-Fi there. On
+the modem (`ww*`, `ppp*`) `mesh auto` fetches neither the copies of threads (3 MB) nor the list of nodes (60 MB).
+
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
 runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes `asus:22` every 20 s. Out of reach three
 times in a row (about 40 s awake; a suspend starts the count anew) with the radio plugged in: a notification
