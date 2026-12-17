@@ -190,6 +190,11 @@ Osobné repá sú full send (Karchi, 2026-11-17): všetky vlastné repá Gooder2
 # Na x270 a pri KarchiOS
 
 - Všetko, čo mení systém alebo desktop na x270, sa robí v `~/.work/karchi-os` (T3 projekt „KarchiOS“), aj keď vlákno beží inde, nie len v `~/.config`. Na x270 to dostane `~/.work/karchi-os/tools/live.sh <balík>`, ktorý pýta sudo heslo: spúšťa ho Karchi, ty mu dáš presný príkaz.
+- V domovskom priečinku `~` na x270 sú len `Downloads`, `Work`, `school` a `osobné` (Karchi, 2026-12-17: „v tomto directory chcem mať iba“
+  tieto). Nič iné tam neukladaj ani nevytváraj: ani poznámku, log, skript, screenshot či priečinok na skúšku. Dočasné patrí do `/tmp` alebo `~/.cache`,
+  kód do `~/.work`, práca vlákna do jeho priečinka v `~/.t3`, súbor pre Karchiho do `~/Downloads`. Čo tam aj tak pribudne, presunie `karchi-home-tidy.timer`
+  (karchi-x270) do hodiny do Downloads. V `~/Downloads` sa každá vec 7 dní od poslednej zmeny natrvalo zmaže: čo má Karchimu
+  ostať, daj do `Work`, `school` alebo `osobné`, a nič, čo potrebuje agent alebo služba, tam nenechávaj.
 - Po každej zmene KarchiOS povedz jednou vetou, kedy začne platiť: hneď / pri ďalšom spustení appky / po odhlásení / po reštarte / len pri novej inštalácii. Tabuľka je v `~/.work/karchi-os/CLAUDE.md`, sekcia „Live on this X270“.
 - Na x270 nečítaj `~/.t3/userdata/secrets/`, `clerk-tokens.json` ani tabuľky `auth_*` v `state.sqlite`. Heslá a tokeny nikam nezapisuj.
 

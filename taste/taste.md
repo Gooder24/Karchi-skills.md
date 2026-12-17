@@ -138,6 +138,8 @@ His files are spread over x270, asus, dell, e540, folder backups of old machines
 all it took was for me to word it right". One short request should be enough: work out what it is for
 (that time: real data in the test site on dell) and get there in one go.
 
+- **His home folder holds four folders** (2026-12-17): Downloads, Work, school, osobné. Downloads is a place things pass
+  through, 7 days and gone, with no folder of an app in it ("why do I have weft in Downloads"). Details in AGENTS.md.
 - **"Do you have X?" means "find X wherever I keep it".** Before saying it is not there, read the project
   memory files themselves (not just the index; another thread may have changed them), then search every
   machine you can reach. Reading on his machines is part of the request; changing anything there still
