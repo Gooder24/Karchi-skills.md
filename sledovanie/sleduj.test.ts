@@ -56,6 +56,16 @@ test("at night nothing runs", () => {
   expect(posts()).toEqual([]);
 });
 
+test("a watch added at night saves its first output at once, so a change before morning is seen", () => {
+  const { sleduj, posts, vstup, env } = sandbox();
+  sleduj("add", "gh", "--vlakno", "T1", "--", "cat", vstup);
+  spawnSync("bun", [join(import.meta.dir, "sleduj.ts"), "run", "gh"], { env: { ...env, SLEDUJ_HODINA: "23" }, encoding: "utf8" });
+  writeFileSync(vstup, "odpísal\n");
+  sleduj("run", "gh");
+  expect(posts().length).toBe(1);
+  expect(posts()[0]).toContain("odpísal");
+});
+
 test("stop removes the watch", () => {
   const { sleduj, vstup } = sandbox();
   sleduj("add", "gh", "--vlakno", "T1", "--", "cat", vstup);
