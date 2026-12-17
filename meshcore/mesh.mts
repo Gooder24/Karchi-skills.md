@@ -12,7 +12,7 @@ import { flash } from "./dfu.mts";
 import { Hub, Store, type News } from "./kanaly.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
-import { refreshDirectory } from "./uzly.mts";
+import { onModem, refreshDirectory } from "./uzly.mts";
 import { findThread, snapshot, sync } from "./zrkadlo.mts";
 const FIRMWARE =
   "https://github.com/meshcore-dev/MeshCore/releases/download/companion-v1.19.0/Xiao_nrf52_companion_radio_usb-v1.19.0-a292187.zip";
@@ -190,11 +190,6 @@ const messages = async () => {
     hub.detach();
     radio?.close();
   }
-};
-
-// On the modem every megabyte costs his credit: no copies of threads and no list of nodes (60 MB) then.
-const onModem = () => {
-  try { return /\bdev (ww|ppp)/.test(execFileSync("ip", ["route", "get", "1.1.1.1"], { encoding: "utf8" })); } catch { return false; }
 };
 
 const auto = async () => {

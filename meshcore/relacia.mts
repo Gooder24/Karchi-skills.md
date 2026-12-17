@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { openGateway, reachable, type Gateway } from "./klient.mts";
 import { DEFAULT_MODEL, MODELS, modelKey, providerOf, type Model } from "./modely.mts";
 import { MAX_TEXT, PUSH, type Message } from "./radio.mts";
-import { NodeLog, loadDirectory, refreshDirectory, type Known } from "./uzly.mts";
+import { NodeLog, loadDirectory, onModem, refreshDirectory, type Known } from "./uzly.mts";
 import { GATEWAY_MACHINE, MIRROR, address, addMessage, loadMirror, patchThread, machineOf, shortId, stubId, sync, thisMachine, type Mirror, type Msg, type Thread } from "./zrkadlo.mts";
 
 export const SYSTEM = "asus"; // the gateway's own entry: replies that belong to no thread (ls, ?, errors)
@@ -639,11 +639,12 @@ export class Relacia {
   private async probe() {
     this.online = await reachable();
     this.changed();
+    if (!this.online || onModem()) return;
     const tried = Object.values(this.mirror.machines).map((c) => Date.parse(c.tried ?? c.at ?? "") || 0);
-    if (this.online && !this.syncing && (!tried.length || Date.now() - Math.min(...tried) > 10 * 60_000)) {
+    if (!this.syncing && (!tried.length || Date.now() - Math.min(...tried) > 10 * 60_000)) {
       this.syncing = true;
       try { await sync(); this.reload(); this.changed(); } catch { /* mesh auto or /sync tries again */ } finally { this.syncing = false; }
     }
-    if (this.online) refreshDirectory().then((fresh) => { if (fresh) this.directory = loadDirectory(); }, () => {});
+    refreshDirectory().then((fresh) => { if (fresh) this.directory = loadDirectory(); }, () => {});
   }
 }

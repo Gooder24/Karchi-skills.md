@@ -119,7 +119,9 @@ The Mesh tab of x270's network window (KarchiOS, karchiNet) is the hub of `mesh 
 others is a notification of the program „Mesh“, always, a click opens its chat (Karchi, 2026-12-17). Who is in range it
 learns by asking (`Radio.discover`, zero hop: each repeater in direct range answers with how well it heard the radio):
 when the radio comes, every 15 minutes, when the tab opens and on „Check“. The map shows the repeaters of the network
-heard from in the last 30 days and the places he measured at; a place is put by hand and belongs to the Wi-Fi there. On
+heard from in the last 30 days and the places he measured at, and opens on his surroundings (the place of this Wi-Fi, the
+last one he put, else Žilina); a place is put by hand and belongs to the Wi-Fi there. asus is one of the people: what he
+writes there goes to `mesh-t3`, which answers in the same chat (Karchi, 2026-12-17: „že mu môžem napísať ja“). On
 the modem (`ww*`, `ppp*`) `mesh auto` fetches neither the copies of threads (3 MB) nor the list of nodes (60 MB).
 
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
@@ -152,7 +154,9 @@ of 140 B (every one but the first starts with », so the window never takes a re
 of the next one; it files such a reply marked „koniec sa stratil“), the rest waits for `v`. A run longer than 20 s first sends `▶ beží`; the gateway waits until the thread
 is at rest (a run that waited for background work goes on as the next run), at most 30 min, then says to ask
 `s <id>` later. The agent is asked to answer in 300 characters. The gateway answers only radios whose full public
-key is in `allow` (the x270 radio); others are logged and dropped. MeshCore direct messages are end-to-end
+key is in `allow` (the x270 radio) with commands; a message that is no command gets how well asus heard it („asus: počujem
+ťa 12 dB, priamo“), so anybody can see that the radio works. Another radio it knows gets only that, at most once in 10 minutes,
+and its message goes on to x270; an unknown one is logged and dropped. MeshCore direct messages are end-to-end
 encrypted between the two keys. `sudo journalctl _SYSTEMD_USER_UNIT=mesh-t3.service` on asus shows every command,
 every reply and every dropped sender (`journalctl --user` there reads no user journal since 29. 11.).
 

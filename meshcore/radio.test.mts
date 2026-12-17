@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { LOST_END, LOST_START, replies } from "./relacia.mts";
 import { NodeLog, nameOf } from "./uzly.mts";
 import { address, shortId } from "./zrkadlo.mts";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -11,9 +12,9 @@ import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { connect } from "node:net";
-import { Meter, advertPacket, channelPacket, textPacket } from "./meter.mts";
+import { GATEWAY, Meter, advertPacket, channelPacket, textPacket } from "./meter.mts";
 import { PUBLIC, channelHash, onAir, openSecret, regionKey } from "./kanal.mts";
-import { Hub, Store, matchSlots } from "./kanaly.mts";
+import { Hub, Store, keep, matchSlots } from "./kanaly.mts";
 import { channelMessage, chunks, lockRadio, radioCopies, relayHops, u32, type ChannelMessage, type Radio, type Slot } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
@@ -601,7 +602,7 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   };
   await hub.attach(radio as unknown as Radio);
   const socket = connect(join(dir, "s"));
-  type Seen = { error?: string; done?: string; show?: string; map?: { here: number; places: { id: number; lat: number }[] }; check: { by: object[] }; sent: object; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
+  type Seen = { error?: string; done?: string; show?: string; map?: { here: number; near: { lat: number }; places: { id: number; lat: number }[] }; check: { by: object[] }; sent: object; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
   const seen: Seen[] = [];
   let wake = () => {};
   createInterface({ input: socket }).on("line", (l) => { seen.push(JSON.parse(l) as Seen); wake(); });
@@ -635,18 +636,23 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   answer(asked + 1);
   answer(asked);
   assert.deepEqual((await until((s) => s.check.by.length)).check.by, [{ name: "cdcdcdcd", snr: 8.5, heardMe: -2.5 }]);
-  // what a place he put on the map knows; without Wi-Fi it holds until he connects somewhere
+  // what a place he put on the map knows: kept by a correction, gone when he moves it; without Wi-Fi it holds until he
+  // connects somewhere
   const home = store.put("doma", 49.2, 18.7);
   store.measured(home, 5, [{ name: "Vlky", snr: 8, heardMe: -2 }]);
   store.measured(home, 6, []);
-  assert.deepEqual([store.put("doma", 49.3, 18.8), store.here("doma"), store.here("")], [home, home, 0]);
+  assert.deepEqual([store.put("doma", 49.201, 18.701), store.here("doma"), store.here("")], [home, home, 0]);
   const hill = store.put("", 49.1, 18.6);
   assert.deepEqual([store.here(""), store.here("škola"), store.here("")], [hill, 0, 0]);
-  assert.deepEqual(store.places().map(({ net, lat, last, checks, answered, by }) => [net, lat, last, checks, answered, by]), [["", 49.1, 0, 0, 0, {}], ["doma", 49.3, 6, 2, 1, { Vlky: -2 }]]);
+  assert.deepEqual(store.places().map(({ net, lat, last, checks, answered, by }) => [net, lat, last, checks, answered, by]), [["", 49.1, 0, 0, 0, {}], ["doma", 49.201, 6, 2, 1, { Vlky: -2 }]]);
+  store.put("doma", 49.3, 18.8);
+  assert.deepEqual(store.places().filter((p) => p.checks), []);
   hub.net = async () => "doma";
   say({ cmd: "here", lat: 49.25, lon: 18.75 });
   const map = (await until((s) => s.map)).map!;
-  assert.deepEqual([map.here, map.places.find((p) => p.id === home)!.lat], [home, 49.25]);
+  assert.deepEqual([map.here, map.near.lat, map.places.find((p) => p.id === home)!.lat], [home, 49.25, 49.25]);
+  // the answers from before belong to the old place: the new one waits for its own question
+  assert.deepEqual(store.places().filter((p) => p.checks), []);
   hub.show(chat.id);
   await until((s) => s.show === chat.id);
   say({ cmd: "send", chat: chat.id, text: "x".repeat(158) });
@@ -656,5 +662,29 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   await until((s) => /radio|using/.test(s.error ?? "") && !/bytes/.test(s.error ?? ""));
   assert.equal(sent.length, 1);
   socket.destroy();
+  rmSync(dir, { recursive: true });
+});
+
+test("what asus writes is a chat of the hub, not of a program that reads its answers itself", () => {
+  const store = new Store(":memory:");
+  const m = (text: string, timestamp: number) => ({ from: GATEWAY.slice(0, 12), text, timestamp, pathLen: 0, snr: 12 });
+  keep({ onChannel: () => {} } as unknown as Radio, store, () => [])(m("ticho", 1));
+  assert.equal(store.list().filter((c) => c.kind === "person").length, 0);
+  const take = keep({ onChannel: () => {} } as unknown as Radio, store, () => [], true);
+  take(m("asus: počujem ťa", 2));
+  take(m("»a ďalej ■", 3));
+  const chat = store.list().find((c) => c.kind === "person")!;
+  assert.deepEqual([chat.name, ...store.messages(chat.id).messages.map((x) => x.text)], ["asus", "asus: počujem ťa", "a ďalej"]);
+});
+
+test("a store from before the column `put` takes a place", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mesh-")), file = join(dir, "mesh.db");
+  const old = new DatabaseSync(file);
+  old.exec("CREATE TABLE place (id INTEGER PRIMARY KEY, net TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, last INTEGER NOT NULL DEFAULT 0, checks INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '{}')");
+  old.close();
+  const store = new Store(file);
+  assert.equal(store.here("doma"), 0);
+  assert.equal(store.put("doma", 49, 18), store.here("doma"));
+  store.close();
   rmSync(dir, { recursive: true });
 });
