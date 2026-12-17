@@ -688,3 +688,28 @@ test("a store from before the column `put` takes a place", () => {
   store.close();
   rmSync(dir, { recursive: true });
 });
+
+test("answers on their way while he moves his place are not counted there", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mesh-")), store = new Store(":memory:"), hub = new Hub(store, join(dir, "s"));
+  hub.net = async () => "doma";
+  hub.takes = 0.3;
+  const home = store.put("doma", 49.2, 18.7);
+  let push = (_: Uint8Array) => {}, ask = (_: number) => {};
+  const question = new Promise<number>((r) => (ask = r));
+  await hub.attach({
+    start: async () => ({ name: "X", key: "ee".repeat(32) }), contacts: async () => [],
+    ...slots([0, 1, 2, 3].map((index) => ({ index, name: "", secret: "0".repeat(32) }))),
+    onPush: (f: typeof push) => { push = f; }, onChannel: () => {}, discover: async (tag: number) => ask(tag), drain: async () => [],
+  } as unknown as Radio);
+  const socket = connect(join(dir, "s"));
+  let maps = 0, wake = () => {};
+  createInterface({ input: socket }).on("line", (l) => { if ((JSON.parse(l) as { map?: object }).map && ++maps === 3) wake(); });
+  const third = new Promise<void>((r) => (wake = r)); // the answers to both commands, then the one after the question
+  push(Uint8Array.from([0x8e, 34, 0xa0, 0, 0x92, 0xf6, ...u32(await question), ...Array(32).fill(0xcd)]));
+  socket.write(`${JSON.stringify({ cmd: "map" })}\n${JSON.stringify({ cmd: "here", lat: 49.3, lon: 18.8 })}\n`);
+  await third;
+  assert.deepEqual(store.places().map(({ id, lat, checks }) => [id, lat, checks]), [[home, 49.3, 0]]);
+  hub.detach();
+  socket.destroy();
+  rmSync(dir, { recursive: true });
+});
