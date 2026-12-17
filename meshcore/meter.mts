@@ -4,6 +4,7 @@
 // the radio sends by itself (acknowledgements) from its own counters.
 import { existsSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { channelHash } from "./kanal.mts";
 import { loadDirectory, nameOf, parsePacket, type Known } from "./uzly.mts";
 
 const SOCKET = process.env.KARCHI_NET_SOCKET ?? "/run/karchi-net/socket";
@@ -11,7 +12,7 @@ const SOCKET = process.env.KARCHI_NET_SOCKET ?? "/run/karchi-net/socket";
 export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
 const T3: Record<string, string> = { [GATEWAY]: "asus", "0b01cdbed0ddcc2573a54833eabd52d0c8f8979b4436279b42864c9a46386259": "x270" };
 
-const PAYLOAD = { text: 2, ack: 3, advert: 4, path: 8 } as const;
+const PAYLOAD = { text: 2, ack: 3, advert: 4, channel: 5, path: 8 } as const;
 export const STATS = { command: [56, 2], reply: 24 } as const;
 
 // [kind, who, received bytes, sent bytes, received packets, sent packets]
@@ -19,6 +20,9 @@ export type Use = [string, string, number, number, number, number];
 
 // Header, path length, path, hashes of both ends, MAC, then whole AES blocks of the time (4 B), type (1 B) and text.
 export const textPacket = (textBytes: number, pathBytes: number) => 2 + pathBytes + 4 + Math.ceil((5 + textBytes) / 16) * 16;
+// Header, path length, (region codes), hash of the channel, MAC, the same blocks with „name: “ before the text.
+export const channelPacket = (textBytes: number, name: string, scoped: boolean) =>
+  2 + (scoped ? 4 : 0) + 3 + Math.ceil((5 + Buffer.byteLength(name) + 2 + textBytes) / 16) * 16;
 const ACK = 2 + 4;
 export const advertPacket = (name: string) => 2 + 32 + 4 + 64 + 1 + Buffer.byteLength(name);
 
@@ -26,6 +30,7 @@ export class Meter {
   private self: { key: string; name: string };
   private contacts: (Known & { pathBytes: number })[] = [];
   private directory: Known[] = [];
+  private channels = new Map<string, string>(); // by the hash a packet carries
   private uses = new Map<string, Use>();
   private relayed: [number, number] = [0, 0];
   private sent: number | undefined; // the radio's own count of sent packets
@@ -40,6 +45,10 @@ export class Meter {
 
   know(contacts: (Known & { pathBytes: number })[]) {
     this.contacts = contacts;
+  }
+
+  joined(channels: { name: string; secret: string }[]) {
+    this.channels = new Map(channels.map((c) => [channelHash(c.secret), c.name]));
   }
 
   private add(kind: string, who: string, rx: number, tx: number, packets = 1) {
@@ -66,12 +75,18 @@ export class Meter {
       const from = this.contacts.find((c) => c.key.startsWith(p.from!));
       this.add(...(from ? this.talk(from.key) : ["Messages", ""] as [string, string]), bytes, 0);
     } else if (p.payloadType === PAYLOAD.ack || (mine && p.payloadType === PAYLOAD.path)) this.add("Control", "", bytes, 0);
+    else if (p.channel && this.channels.has(p.channel)) this.add("Messages", this.channels.get(p.channel)!, bytes, 0);
     else this.add("Heard traffic", p.heardFrom ? nameOf(p.heardFrom, [...this.contacts, ...this.directory]) : "", bytes, 0);
   }
 
   sentText(key: string, textBytes: number, flood: boolean) {
     const c = this.contacts.find((c) => c.key.startsWith(key));
     this.add(...this.talk(key), 0, textPacket(textBytes, flood ? 0 : c?.pathBytes ?? 0));
+    this.told++;
+  }
+
+  sentChannel(channel: string, textBytes: number, scoped: boolean) {
+    this.add("Messages", channel, 0, channelPacket(textBytes, this.self.name, scoped));
     this.told++;
   }
 

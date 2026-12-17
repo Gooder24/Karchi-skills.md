@@ -13,7 +13,7 @@ const AREA = { lat: [47.6, 49.7], lon: [16.7, 22.7] };
 
 export type Known = { key: string; name: string; type: number };
 
-const PAYLOAD_ADVERT = 4;
+const PAYLOAD_ADVERT = 4, PAYLOAD_CHANNEL = 5;
 export const NODE_TYPE = ["?", "človek", "repeater", "room", "senzor"] as const;
 
 // A packet from push LOG_RX_DATA: [0x88, snr*4, rssi, raw]. Raw: header (route type bits 0-1, payload type bits
@@ -43,7 +43,9 @@ export const parsePacket = (frame: Uint8Array) => {
   const heardFrom = flood && hops ? path.at(-1) : advert && (!flood || hops === 0) ? advert.key : undefined;
   // A message, request, response or returned path starts with one byte of the key of each end: to whom, from whom.
   const ends = [0, 1, 2, 8].includes(payloadType) && payload.length > 1;
-  return { snr, rssi, flood, hops, path, payloadType, advert, heardFrom, ...(ends ? { to: hex(payload.subarray(0, 1)), from: hex(payload.subarray(1, 2)) } : {}) };
+  // A message on a channel starts with one byte of its key's hash.
+  const channel = payloadType === PAYLOAD_CHANNEL && payload.length > 3 ? hex(payload.subarray(0, 1)) : undefined;
+  return { snr, rssi, flood, hops, path, payloadType, payload, channel, advert, heardFrom, ...(ends ? { to: hex(payload.subarray(0, 1)), from: hex(payload.subarray(1, 2)) } : {}) };
 };
 
 export const loadDirectory = (): Known[] => {

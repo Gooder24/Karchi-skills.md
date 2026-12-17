@@ -9,11 +9,11 @@ import { Meter, STATS, counted, report } from "./meter.mts";
 
 export const CMD = {
   appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setOtherParams: 38, setPathHashMode: 61, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
-  syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22,
+  syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22, sendChannelText: 3, getChannel: 31, setChannel: 32, setFloodScope: 54,
 } as const;
 export const RESP = {
   ok: 0, err: 1, contactsStart: 2, contact: 3, endOfContacts: 4, selfInfo: 5, sent: 6, contactMsgV2: 7,
-  noMoreMessages: 10, deviceInfo: 13, contactMsg: 16,
+  noMoreMessages: 10, deviceInfo: 13, contactMsg: 16, channelMsgV2: 8, channelMsg: 17, channelInfo: 18, channelData: 27,
 } as const;
 export const PUSH = { advert: 0x80, sendConfirmed: 0x82, msgWaiting: 0x83, logRxData: 0x88, newAdvert: 0x8a } as const;
 
@@ -64,10 +64,15 @@ export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export const cstr = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*$/s, "");
 const utf8 = (s: string) => [...new TextEncoder().encode(s)];
 
-// pathBytes: how long the learned route is in a packet.
-export type Contact = { key: string; name: string; pathLen: number; pathBytes: number };
+// pathBytes: how long the learned route is in a packet. type: NODE_TYPE in uzly.mts.
+export type Contact = { key: string; name: string; type: number; pathLen: number; pathBytes: number };
 // pathLen: hops of a flood-routed message, 255 for one that came along a learned route.
 export type Message = { from: string; text: string; snr: number | null; timestamp: number; pathLen: number };
+
+// A slot of the radio's channel list; secret is 16 bytes in hex. An empty slot has no name.
+export type Slot = { index: number; name: string; secret: string };
+// text starts with the sender's name („Meno: …“), as it goes over the air. hops: 255 when it did not come as a flood.
+export type ChannelMessage = { index: number; text: string; snr: number | null; timestamp: number; hops: number };
 
 type Waiter = { codes: readonly number[]; resolve: (f: Uint8Array) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
@@ -80,6 +85,7 @@ export class Radio {
   // one is registered only after the previous waiter's promise resolved.
   private unclaimed: Uint8Array[] = [];
   private pushListeners: ((f: Uint8Array) => void)[] = [];
+  private channelListeners: ((m: ChannelMessage) => void)[] = [];
 
   readonly device: string;
   private unlock: () => void;
@@ -112,7 +118,7 @@ export class Radio {
   }
 
   close() {
-    if (this.closed) return; // its descriptor's number may be another file's by now
+    if (this.closed) return;
     this.closed = true;
     this.stopReport?.();
     this.stopReport = undefined;
@@ -131,7 +137,13 @@ export class Radio {
     this.pushListeners.push(fn);
   }
 
+  // Messages on channels: drain() takes them out of the radio together with the direct ones it returns.
+  onChannel(fn: (m: ChannelMessage) => void) {
+    this.channelListeners.push(fn);
+  }
+
   send(payload: number[]) {
+    if (this.closed) throw new Error("the radio was let go"); // its descriptor's number may be another file's by now
     writeSync(this.fd, Uint8Array.from([0x3c, payload.length & 0xff, payload.length >> 8, ...payload]));
   }
 
@@ -249,7 +261,7 @@ export class Radio {
 
   async deviceInfo() {
     const d = await this.request([CMD.deviceQuery, 3], [RESP.deviceInfo]);
-    return { repeats: d[80] === 1, firmware: cstr(d.subarray(60, 80)), built: cstr(d.subarray(8, 20)), model: cstr(d.subarray(20, 60)) };
+    return { channels: d[3]!, repeats: d[80] === 1, firmware: cstr(d.subarray(60, 80)), built: cstr(d.subarray(8, 20)), model: cstr(d.subarray(20, 60)) };
   }
 
   // Slovak network since 8. 8. 2026 (mesh.om3kff.sk): 869.618 MHz, 62.5 kHz, SF7, CR5.
@@ -291,18 +303,47 @@ export class Radio {
       const take = () => this.next([RESP.contact, RESP.endOfContacts]).then((f) => {
         if (f[0] === RESP.endOfContacts) return resolve();
         // Route length: 0xff no route yet (flood), else hops in bits 0-5 and hash size - 1 in bits 6-7.
-        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: f[35] === 0xff ? -1 : f[35]! & 63, pathBytes: f[35] === 0xff ? 0 : (f[35]! & 63) * ((f[35]! >> 6) + 1) });
+        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), type: f[33]!, pathLen: f[35] === 0xff ? -1 : f[35]! & 63, pathBytes: f[35] === 0xff ? 0 : (f[35]! & 63) * ((f[35]! >> 6) + 1) });
         take();
       }, reject);
       take();
     });
     await this.request([CMD.getContacts], [RESP.contactsStart]);
     await done;
-    this.meter?.know(list.map((c) => ({ ...c, type: 0 })));
+    this.meter?.know(list);
     return list;
   }
 
-  // Sends a direct message and resolves when its delivery ack arrives (or false after the radio's own timeout).
+  async slots() {
+    const { channels } = await this.deviceInfo();
+    const list: Slot[] = [];
+    for (let index = 0; index < channels; index++) {
+      const f = await this.request([CMD.getChannel, index], [RESP.channelInfo]);
+      list.push({ index, name: cstr(f.subarray(2, 34)), secret: hex(f.subarray(34, 50)) });
+    }
+    this.meter?.joined(list.filter((s) => s.name));
+    return list;
+  }
+
+  // An empty name and secret free the slot.
+  async setSlot({ index, name, secret }: Slot) {
+    const field = Buffer.alloc(32);
+    Buffer.from(name).copy(field, 0, 0, 31);
+    await this.request([CMD.setChannel, index, ...field, ...Buffer.from(secret.padEnd(32, "0"), "hex")], [RESP.ok]);
+  }
+
+  // To everybody on a channel. `scope` (16 bytes in hex) keeps it in one region's repeaters. Nobody confirms it: the
+  // only sign that it got out are repeaters heard passing it on.
+  async sendChannel(slot: Slot, text: string, scope: string | undefined, at: number) {
+    if (scope) await this.request([CMD.setFloodScope, 0, ...Buffer.from(scope, "hex")], [RESP.ok]);
+    try {
+      await this.request([CMD.sendChannelText, 0, slot.index, ...u32(at), ...utf8(text)], [RESP.ok]);
+    } finally {
+      if (scope) await this.request([CMD.setFloodScope, 0], [RESP.ok]);
+    }
+    this.meter?.sentChannel(slot.name, Buffer.byteLength(text), !!scope);
+  }
+
   // Forget the stored route to a contact: the next message to it floods through every repeater and learns a new one.
   resetPath(key: string) {
     return this.request([CMD.resetPath, ...Buffer.from(key, "hex")], [RESP.ok]);
@@ -344,12 +385,18 @@ export class Radio {
     return { delivered: false, flood: s[1] === 1 };
   }
 
-  // Every message the radio has queued for the app.
+  // Every direct message the radio has queued for the app; those on channels go to onChannel.
   async drain() {
     const out: Message[] = [];
     for (;;) {
-      const m = await this.request([CMD.syncNextMessage], [RESP.contactMsg, RESP.contactMsgV2, RESP.noMoreMessages]);
+      const m = await this.request([CMD.syncNextMessage], [RESP.contactMsg, RESP.contactMsgV2, RESP.channelMsg, RESP.channelMsgV2, RESP.channelData, RESP.noMoreMessages]);
       if (m[0] === RESP.noMoreMessages) return out;
+      if (m[0] === RESP.channelData) continue; // packets of other apps, not text
+      if (m[0] === RESP.channelMsg || m[0] === RESP.channelMsgV2) {
+        const c = channelMessage(m);
+        for (const fn of this.channelListeners) fn(c);
+        continue;
+      }
       // v3: [16, snr, 2 reserved, sender prefix 6, path length, text type, timestamp 4, text]; the older layout
       // (7, a radio that was not told the app reads v3) has no snr and no reserved bytes.
       const v3 = m[0] === RESP.contactMsg ? 3 : 0;
@@ -363,6 +410,20 @@ export class Radio {
     }
   }
 }
+
+// [17, snr*4, 2 reserved, channel, path length, text type, timestamp 4, text]; the older layout (8) has no snr and no
+// reserved bytes.
+export const channelMessage = (m: Uint8Array): ChannelMessage => {
+  const v3 = m[0] === RESP.channelMsg ? 3 : 0;
+  const path = m[2 + v3]!;
+  return {
+    index: m[1 + v3]!,
+    snr: v3 ? new Int8Array(m.buffer, m.byteOffset)[1]! / 4 : null,
+    hops: path === 0xff ? 255 : path & 63,
+    timestamp: new DataView(m.buffer, m.byteOffset).getUint32(4 + v3, true),
+    text: cstr(m.subarray(8 + v3)),
+  };
+};
 
 // A command to the gateway as radio messages. One that fits goes as it is. A longer one goes as parts: the first starts
 // with « and the number of parts, the others with » and their index (base 36), so the gateway knows when it is whole

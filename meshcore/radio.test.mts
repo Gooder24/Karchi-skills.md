@@ -9,8 +9,12 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
-import { Meter, advertPacket, textPacket } from "./meter.mts";
-import { chunks, lockRadio, radioCopies, relayHops } from "./radio.mts";
+import { createInterface } from "node:readline";
+import { connect } from "node:net";
+import { Meter, advertPacket, channelPacket, textPacket } from "./meter.mts";
+import { PUBLIC, channelHash, onAir, openSecret, regionKey } from "./kanal.mts";
+import { Hub, Store, matchSlots } from "./kanaly.mts";
+import { channelMessage, chunks, lockRadio, radioCopies, relayHops, type ChannelMessage, type Radio, type Slot } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
 
@@ -527,4 +531,106 @@ test("what goes through the radio is sorted for the bar: T3, messages, adverts, 
   m.repeats = true;
   m.stats(stats(105));
   assert.deepEqual(m.take().relay, [2, 48]);
+});
+
+test("a channel's packet is the one the network's own apps make", () => {
+  assert.equal(openSecret("#skauting"), "16361d9e96350e8677baa0d86245fc18"); // as the app of a scout shows it
+  assert.equal(channelHash(PUBLIC.secret), "11");
+  // text, zeros to a whole block, the same key: the length is the packet's the meter counts
+  const body = onAir(PUBLIC.secret, "X", "ahoj", 1);
+  assert.equal(body.length / 2, 16);
+  assert.equal(channelPacket(4, "X", false), 2 + 3 + 16);
+});
+
+test("a channel message does not stop the direct ones behind it", () => {
+  const text = Buffer.from("Jano: čau");
+  const v3 = Uint8Array.from([17, 0xf8, 0, 0, 2, 0x43, 0, 1, 2, 0, 0, ...text]);
+  assert.deepEqual(channelMessage(v3), { index: 2, snr: -2, hops: 3, timestamp: 513, text: "Jano: čau" });
+  assert.deepEqual(channelMessage(Uint8Array.from([8, 2, 0xff, 0, 1, 2, 0, 0, ...text])), { index: 2, snr: null, hops: 255, timestamp: 513, text: "Jano: čau" });
+});
+
+// A radio's channel list without a radio.
+const slots = (list: Slot[]) => ({ list, slots: async () => list.map((s) => ({ ...s })), setSlot: async (s: Slot) => { list[s.index] = { ...s }; } });
+
+test("the radio and the store end with the same channels, also after one is left", async () => {
+  const store = new Store(":memory:");
+  const radio = slots([{ index: 0, name: "Public", secret: PUBLIC.secret }, { index: 1, name: "", secret: "0".repeat(32) }, { index: 2, name: "#moj", secret: openSecret("#moj") },
+    ...[3, 4, 5].map((index) => ({ index, name: "", secret: "0".repeat(32) }))]);
+  await matchSlots(radio, store);
+  assert.deepEqual(radio.list.map((s) => s.name), ["Public", "#skauting", "#moj", "#slovakia", "#zilina", ""]);
+  const chat = store.chats().find((c) => c.name === "#skauting")!;
+  assert.deepEqual([chat.slot, chat.region], [1, "sk"]);
+  store.leave(chat.id);
+  await matchSlots(radio, store);
+  assert.equal(radio.list[1]!.name, "");
+  assert.ok(!store.chats().some((c) => c.name === "#skauting"));
+});
+
+test("unread counts others' messages after the last one read, and history stays when a channel is left", () => {
+  const store = new Store(":memory:");
+  const id = store.chats()[0]!.id;
+  store.add({ chat: id, sender: "Jano", text: "a", stamp: 1 });
+  store.read(id);
+  store.add({ chat: id, sender: "Jano", text: "b", stamp: 2 });
+  store.add({ chat: id, sender: "ja", text: "c", stamp: 3, mine: true, state: "sent" });
+  assert.equal(store.list()[0]!.unread, 1);
+  store.leave(id);
+  store.join("Public");
+  assert.deepEqual(store.messages(id).messages.map((m) => m.text), ["a", "b", "c"]);
+  assert.deepEqual([store.messages(id, 2).more, store.messages(id, 2).messages[0]!.text], [true, "b"]);
+});
+
+// The hub with a radio of its own: what the window says, what reaches the radio, what the window sees back.
+test("the window writes to a channel, and a repeater heard passing it on shows up", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kanaly-"));
+  const store = new Store(":memory:");
+  const hub = new Hub(store, join(dir, "s"));
+  const sent: [string, string, string | undefined, number][] = [];
+  let push = (_f: Uint8Array) => {};
+  const waiting: ChannelMessage[] = [];
+  let onChannel = (_m: ChannelMessage) => {};
+  const radio = {
+    ...slots([0, 1, 2, 3].map((index) => ({ index, name: "", secret: "0".repeat(32) }))),
+    start: async () => ({ name: "X", key: "ab".repeat(32) }), contacts: async () => [],
+    onPush: (fn: typeof push) => { push = fn; }, onChannel: (fn: typeof onChannel) => { onChannel = fn; },
+    drain: async () => { for (const m of waiting.splice(0)) onChannel(m); return []; },
+    sendChannel: async (s: Slot, text: string, scope: string | undefined, at: number) => { sent.push([s.name, text, scope, at]); },
+  };
+  await hub.attach(radio as unknown as Radio);
+  const socket = connect(join(dir, "s"));
+  type Seen = { error?: string; done?: string; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
+  const seen: Seen[] = [];
+  let wake = () => {};
+  createInterface({ input: socket }).on("line", (l) => { seen.push(JSON.parse(l) as Seen); wake(); });
+  const until = async (fits: (s: Seen) => unknown) => {
+    for (;;) {
+      const hit = seen.findLast(fits);
+      if (hit) return hit;
+      await new Promise<void>((r) => (wake = r));
+    }
+  };
+  const chat = store.chats().find((c) => c.name === "#skauting")!;
+  const say = (ask: object) => socket.write(`${JSON.stringify(ask)}\n`);
+  say({ cmd: "open", chat: chat.id });
+  say({ cmd: "send", chat: chat.id, text: " ahoj " });
+  await until((s) => s.done === "sent");
+  const [name, text, scope, at] = sent[0]!;
+  assert.deepEqual([name, text, scope], ["#skauting", "ahoj", regionKey("sk")]);
+  // the same packet from two repeaters, one of them twice
+  const body = Buffer.from(onAir(chat.secret, "X", "ahoj", at), "hex");
+  for (const by of [[0xaa, 0x01], [0xbb, 0x02], [0xaa, 0x01]])
+    push(Uint8Array.from([0x88, 8, 0xa0, (5 << 2) | 1, 0x41, ...by, parseInt(channelHash(chat.secret), 16), 1, 2, ...body]));
+  assert.deepEqual((await until((s) => s.open?.messages[0]?.heard.length === 2)).open!.messages[0]!.heard, ["aa01", "bb02"]);
+  waiting.push({ index: store.chat(chat.id)!.slot!, text: "Jano: čau: ok", snr: 5, timestamp: 9, hops: 2 });
+  push(Uint8Array.from([0x83]));
+  const got = (await until((s) => s.open?.messages.length === 2)).open!.messages[1]!;
+  assert.deepEqual([got.sender, got.text, got.hops, got.mine], ["Jano", "čau: ok", 2, false]);
+  say({ cmd: "send", chat: chat.id, text: "x".repeat(158) });
+  assert.match((await until((s) => s.error)).error!, /158 bytes, one message carries 157/);
+  hub.detach();
+  say({ cmd: "send", chat: chat.id, text: "neskoro" });
+  await until((s) => /radio|using/.test(s.error ?? "") && !/bytes/.test(s.error ?? ""));
+  assert.equal(sent.length, 1);
+  socket.destroy();
+  rmSync(dir, { recursive: true });
 });

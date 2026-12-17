@@ -30,6 +30,25 @@ prints the usage. On asus stop
   RST button (Karchi could not find it) and no nrfutil. Then `mesh setup`.
 - `mesh listen 1800` shows whether the Slovak network is in range: every packet heard, with SNR and RSSI.
 
+## Channels and messages with people
+
+The Mesh tab of the bar's network window on x270 (KarchiOS `karchiNet`; Karchi, 2026-12-17: „nastav to aby som si mohol
+písať priamo v tom okne na tie rôzne kanály“) talks to the hub in `mesh auto` (`kanaly.mts`), which holds the radio
+whenever no other program wants it. Every message that comes or goes is kept in `~/.local/state/mesh/mesh.db`, also those
+that come while `mesh okno` holds the radio (writing waits until it lets go).
+
+- Joined from the start: Public, #skauting (region `sk`, what Vzdušný skauting recommends: program.mustangy.sk/projekty/meshcore),
+  #slovakia (`sk`), #zilina (`sk-za`). The rest of the network's list is in `kanal.mts` (from mesh.om3kff.sk/channels.html).
+  A channel with # is open: its key is made from its name. A closed one needs its key (hex or base64).
+- A region keeps a message to that region's repeaters. Nobody confirms a channel message; the repeaters heard passing it on
+  are named under it, and none heard means it probably did not get far.
+- One message: 160 bytes with „<radio's name>: “ before the text.
+- A channel is read by real people: never a test message there. Test on a closed channel of your own between x270 and asus.
+- The socket is `$XDG_RUNTIME_DIR/mesh.sock`, JSON lines. Every change comes as the whole state (`chats`, `offer`, `people`,
+  `nodes`, `radio.state` on/busy/off, `open` = the messages of the chat this client opened, `error`, `done`). Commands:
+  `open {chat, limit}`, `read {chat}`, `send {chat, text}`, `join {name, region?, secret?}`, `leave {chat}`,
+  `person {name: id}`, `advert`.
+
 ## T3 Code over the mesh
 
 `mesh t3 <command>` on x270 sends one command to asus and prints the reply as it arrives (up to 30 min,
