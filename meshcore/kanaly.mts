@@ -2,6 +2,7 @@
 // the hub that writes them to the radio for the Mesh tab of the bar's network window (KarchiOS, karchiNet).
 // `mesh auto` runs the hub on x270. Another program that holds the radio (mesh okno) keeps what it hears here too.
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,12 +17,13 @@ export const FILE = process.env.MESH_DB ?? join(homedir(), ".local/state/mesh/me
 export const SOCKET = process.env.MESH_SOCKET ?? join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "mesh.sock");
 
 const now = () => Math.floor(Date.now() / 1000);
-const PEOPLE = 1; // NODE_TYPE in uzly.mts
+const PEOPLE = 1, REPEATER = 2; // NODE_TYPE in uzly.mts
 const PAGE = 60;
 
 // state of his own message: "sending", "sent" (it left the radio), "delivered" (a person's radio confirmed it), "failed".
 // heard: the repeaters that were heard passing it on.
 type Row = { id: number; sender: string; text: string; at: number; mine: number; state: string; hops: number | null; snr: number | null; heard: string };
+export type Answer = { name: string; snr: number; heardMe: number };
 export type News = { id: number; chat: string; name: string; kind: string; sender: string; text: string };
 export type Chat = { id: string; kind: "channel" | "person"; name: string; secret: string; region: string; slot: number | null };
 
@@ -42,6 +44,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS message_chat ON message (chat, id);
       CREATE TABLE IF NOT EXISTS node (id TEXT PRIMARY KEY, name TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
         count INTEGER NOT NULL, snr REAL NOT NULL);
+      CREATE TABLE IF NOT EXISTS place (id INTEGER PRIMARY KEY, net TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL,
+        last INTEGER NOT NULL DEFAULT 0, checks INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '{}');
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
     this.db.prepare("INSERT OR IGNORE INTO meta VALUES ('since', ?)").run(now());
     this.db.exec("INSERT OR IGNORE INTO meta SELECT 'told', COALESCE(MAX(id), 0) FROM message");
@@ -135,6 +139,45 @@ export class Store {
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, last = excluded.last, count = count + 1, snr = excluded.snr`).run(id, name, now(), now(), snr);
   }
 
+  // Where he is: a place he put on the map belongs to the Wi-Fi he had there. Without Wi-Fi the last one he put holds
+  // until he connects somewhere.
+  here(net: string) {
+    const place = net ? this.db.prepare("SELECT id FROM place WHERE net = ?").get(net)
+      : this.db.prepare("SELECT id FROM place WHERE net = '' AND id = (SELECT value FROM meta WHERE key = 'place')").get();
+    const id = (place as { id: number } | undefined)?.id ?? 0;
+    this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('place', ?)").run(id);
+    return id;
+  }
+
+  // Another click on the same Wi-Fi moves its place; what was measured there stays with it.
+  put(net: string, lat: number, lon: number) {
+    const old = net ? this.here(net) : 0;
+    const id = old || Number(this.db.prepare("INSERT INTO place (net, lat, lon) VALUES (?, ?, ?)").run(net, lat, lon).lastInsertRowid);
+    if (old) this.db.prepare("UPDATE place SET lat = ?, lon = ? WHERE id = ?").run(lat, lon, old);
+    this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('place', ?)").run(id);
+    return id;
+  }
+
+  forget(place: number) { this.db.prepare("DELETE FROM place WHERE id = ?").run(place); }
+
+  // What a question asked there brought: the repeaters, each with how well it heard him the last time.
+  measured(place: number, at: number, by: Answer[]) {
+    const row = this.db.prepare("SELECT by FROM place WHERE id = ?").get(place) as { by: string } | undefined;
+    if (!row) return;
+    const all = { ...JSON.parse(row.by), ...Object.fromEntries(by.map((a) => [a.name, a.heardMe])) };
+    this.db.prepare("UPDATE place SET last = ?, checks = checks + 1, answered = answered + ?, by = ? WHERE id = ?").run(at, by.length ? 1 : 0, JSON.stringify(all), place);
+  }
+
+  places() {
+    return (this.db.prepare("SELECT * FROM place ORDER BY last").all() as { id: number; net: string; lat: number; lon: number; last: number; checks: number; answered: number; by: string }[])
+      .map((p) => ({ ...p, by: JSON.parse(p.by) as Record<string, number> }));
+  }
+
+  // When each node was heard the last time, by name.
+  heardAt() {
+    return new Map((this.db.prepare("SELECT name, MAX(last) last FROM node GROUP BY name").all() as { name: string; last: number }[]).map((n) => [n.name, n.last]));
+  }
+
   nodes() {
     const total = (this.db.prepare("SELECT COUNT(*) n FROM node").get() as { n: number }).n;
     const list = this.db.prepare("SELECT id, name, last, count, snr FROM node ORDER BY last DESC LIMIT 40").all();
@@ -179,7 +222,7 @@ export const keep = (radio: Radio, store: Store, contacts: () => Contact[]) => {
   };
 };
 
-type Ask = { cmd?: string; chat?: string; text?: string; limit?: number; name?: string; region?: string; secret?: string };
+type Ask = { cmd?: string; chat?: string; text?: string; limit?: number; lat?: number; lon?: number; place?: number; name?: string; region?: string; secret?: string };
 type Client = { socket: Socket; chat?: string; limit: number };
 const ADVERT_EVERY = 300; // s; the network asks for few of them
 const CHECK_EVERY = 900, CHECK_AGAIN = 31, CHECK_TAKES = 10; // s; a repeater answers 4 times in 2 min
@@ -199,9 +242,12 @@ export class Hub {
   // His messages whose repeats are listened for: the encrypted part, and the repeaters heard so far.
   private echoes = new Map<string, { id: number; by: Set<string> }>();
   // Which repeaters answered the last question who is in range.
-  private check = { at: 0, tag: 0, by: new Map<string, { name: string; snr: number; heardMe: number }>() };
+  private check = { at: 0, tag: 0, by: new Map<string, Answer>() };
   // Gets every message from others once, whichever program took it from the radio.
   onNews: (news: News[]) => void = () => {};
+  // The Wi-Fi he is on, "" for none.
+  net = () => new Promise<string>((resolve) => execFile("nmcli", ["-t", "-e", "no", "-f", "ACTIVE,SSID", "device", "wifi", "list", "--rescan", "no"],
+    (_, out) => resolve(out?.split("\n").find((l) => l.startsWith("yes:"))?.slice(4) ?? "")));
   present = () => existsSync("/dev/meshcore");
 
   constructor(store: Store, socket = SOCKET) {
@@ -239,7 +285,22 @@ export class Hub {
       await radio.discover(tag);
     });
     this.tell();
-    setTimeout(() => this.tell(), CHECK_TAKES * 1000).unref();
+    const asked = this.check;
+    setTimeout(() => {
+      void this.net().then((net) => {
+        if (asked === this.check) this.store.measured(this.store.here(net), asked.at, [...asked.by.values()]);
+        this.tell();
+      });
+    }, CHECK_TAKES * 1000).unref();
+  }
+
+  // Repeaters of the network, heard from lately, with those this radio heard; the places he measured at.
+  private async map() {
+    const heard = this.store.heardAt();
+    const month = now() - 30 * 86400;
+    const nodes = loadDirectory().filter((n) => n.type === REPEATER && n.lat && (n.last ?? 0) > month)
+      .map((n) => ({ name: n.name, lat: n.lat, lon: n.lon, last: n.last, heard: heard.get(n.name) ?? 0 }));
+    return { nodes, here: this.store.here(await this.net()), places: this.store.places() };
   }
 
   // One thing at a time with the radio.
@@ -345,8 +406,9 @@ export class Hub {
     createInterface({ input: socket }).on("line", (line) => {
       void (async () => {
         try {
-          const done = await this.answer(c, JSON.parse(line) as Ask);
-          this.say(c, done ? { done } : {});
+          const ask = JSON.parse(line) as Ask;
+          const done = await this.answer(c, ask);
+          this.say(c, { ...(done && { done }), ...(["map", "here", "forget"].includes(ask.cmd ?? "") && { map: await this.map() }) });
         } catch (e) {
           this.say(c, { error: e instanceof Error ? e.message : String(e) });
         }
@@ -393,6 +455,19 @@ export class Hub {
         c.chat = this.store.person(who.key, who.name);
         return this.tell();
       }
+      case "map":
+        return;
+      case "here": {
+        if (!(Math.abs(ask.lat ?? NaN) <= 90 && Math.abs(ask.lon ?? NaN) <= 180)) throw new Error("no such place");
+        const place = this.store.put(await this.net(), ask.lat!, ask.lon!);
+        // The last answer is from here too, unless the next one is on its way.
+        const { at, by } = this.check;
+        if (at && now() - at > CHECK_TAKES && now() - at < CHECK_EVERY) this.store.measured(place, at, [...by.values()]);
+        else await this.reach().catch(() => {});
+        return;
+      }
+      case "forget":
+        return this.store.forget(ask.place ?? 0);
       case "check":
         return this.reach();
       case "advert": {
