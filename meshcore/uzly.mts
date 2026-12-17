@@ -41,7 +41,9 @@ export const parsePacket = (frame: Uint8Array) => {
   // Who sent what the radio heard: the last repeater of a flood path, or the sender itself when nobody passed it on
   // (known only for an advert). A direct packet's path is the route still ahead, so its sender is unknown.
   const heardFrom = flood && hops ? path.at(-1) : advert && (!flood || hops === 0) ? advert.key : undefined;
-  return { snr, rssi, flood, hops, path, payloadType, advert, heardFrom };
+  // A message, request, response or returned path starts with one byte of the key of each end: to whom, from whom.
+  const ends = [0, 1, 2, 8].includes(payloadType) && payload.length > 1;
+  return { snr, rssi, flood, hops, path, payloadType, advert, heardFrom, ...(ends ? { to: hex(payload.subarray(0, 1)), from: hex(payload.subarray(1, 2)) } : {}) };
 };
 
 export const loadDirectory = (): Known[] => {

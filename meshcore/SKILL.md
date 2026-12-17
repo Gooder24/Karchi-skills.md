@@ -129,6 +129,16 @@ key is in `allow` (the x270 radio); others are logged and dropped. MeshCore dire
 encrypted between the two keys. `sudo journalctl _SYSTEMD_USER_UNIT=mesh-t3.service` on asus shows every command,
 every reply and every dropped sender (`journalctl --user` there reads no user journal since 29. 11.).
 
+## What went through it, on the bar
+
+x270's bar counts the radio beside the internet (`karchiNet`, package `karchi-net` in KarchiOS; `SUPER + I`, parts Mesh
+and Throughput). `meter.mts` in the radio library reports every second to `/run/karchi-net/socket`: received bytes are the
+raw packets the radio caught, sent ones are worked out from the packet layout, acknowledgements come from the radio's own
+counters (`CMD_GET_STATS`). Kinds: T3 over mesh, Messages, Adverts, Heard traffic, Control. Where that socket is missing
+(asus, dell, e540) nothing is counted. While no window holds the radio, `mesh auto` does, only to count: it reads no
+messages and lets the radio go the moment another program asks for it (`lockRadio`, `yieldTo`). Throughput (packets of
+others passed on) stays 0: companion firmware repeats only on 433.000, 869.495 and 918.000 MHz, not on the Slovak 869.618.
+
 ## What it carries (measured 2026-12-11, radio to radio, 0 hops)
 
 - A 160 B message is delivered with its ack in about 0.98 s, a 40 B one in about 0.6 s: about 160 B/s in a burst.

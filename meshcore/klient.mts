@@ -1,10 +1,10 @@
 // The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
 // in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
 import { connect } from "node:net";
+import { GATEWAY } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, commandParts, radioCopies, type Message } from "./radio.mts";
 
-// The asus radio that runs mesh-t3 (2026-12-11).
-export const GATEWAY = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
+export { GATEWAY };
 // T3 reaches asus by ssh, so its ssh port says whether asus is in reach (MESH_AUTO_PROBE=host:port).
 export const PROBE = process.env.MESH_AUTO_PROBE ?? "asus:22";
 

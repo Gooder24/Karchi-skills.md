@@ -9,6 +9,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
+import { Meter, advertPacket, textPacket } from "./meter.mts";
 import { chunks, lockRadio, radioCopies, relayHops } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
@@ -50,6 +51,15 @@ test("of eight programs that want the radio at once, exactly one gets it", async
   (won[0] as PromiseFulfilledResult<() => void>).value();
   await new Promise((r) => setTimeout(r, 50));
   (await lockRadio("/dev/null"))();
+});
+
+test("a program that only listens lets the radio go to the one that asks, and does not take it from anybody", async () => {
+  let asked = 0;
+  const free = await lockRadio("/dev/null", () => { asked++; free(); });
+  const mine = await lockRadio("/dev/null");
+  assert.equal(asked, 1);
+  await assert.rejects(lockRadio("/dev/null", () => {}), /používa iný program/);
+  mine();
 });
 
 test("a holder killed by SIGTERM or SIGKILL leaves the radio free", async () => {
@@ -483,4 +493,38 @@ test("a long command comes in counted parts, and a message without a mark is alw
   // an unfinished command nobody completes is dropped by the timer
   b("z", parts[0]!, 300_000);
   assert.deepEqual(b.expire(300_000 + PART_GAP), [{ from: "z", dropped: parts[0]!.slice(2) }]);
+});
+
+test("what goes through the radio is sorted for the bar: T3, messages, adverts, the others' traffic, acknowledgements", () => {
+  const me = { key: K("0b"), name: "0B" };
+  const asus = "ce216f0242236736432e5fcdf9f91317888418154a998be677cd9263441cbaf3";
+  const m = new Meter(me, [{ key: `ccdd${"0".repeat(60)}`, name: "SK-ZA-Vlky", type: 2 }]);
+  m.know([{ key: asus, name: "CE216F02", type: 0, pathBytes: 4 }, { key: K("aa"), name: "Jano", type: 0, pathBytes: 0 }]);
+  const packet = (type: number, hops: string[], payload: number[]) =>
+    Uint8Array.from([0x88, 20, 200, (type << 2) | 1, hops.length | (1 << 6), ...hops.flatMap((h) => [...Buffer.from(h, "hex")]), ...payload]);
+  const text = (to: number, from: number) => [to, from, ...new Array(18).fill(0)]; // MAC and one AES block
+  m.heard(packet(2, [], text(0x0b, 0xce)));
+  m.heard(packet(2, [], text(0x0b, 0xaa)));
+  m.heard(packet(2, ["ccdd"], text(0x77, 0x78)));
+  m.heard(packet(3, [], [1, 2, 3, 4]));
+  m.heard(advert(K("ab"), "SK-ZA-Test", []));
+  m.sentText(asus.slice(0, 12), 40, false);
+  m.sentAdvert();
+  const stats = (sent: number) => { const f = new Uint8Array(30); f[0] = 24; f[1] = 2; new DataView(f.buffer).setUint32(6, sent, true); return f; };
+  m.stats(stats(100));          // the first reading only says where the counter stands
+  m.sentText(asus, 1, true);
+  m.stats(stats(103));          // one of the three was asked for, two are acknowledgements
+  assert.deepEqual(Object.fromEntries(m.take().usage.map(([kind, who, ...n]) => [`${kind}/${who}`, n])), {
+    "T3 over mesh/asus": [22, textPacket(40, 4) + textPacket(1, 0), 1, 2],
+    "Messages/Jano": [22, 0, 1, 0],
+    "Heard traffic/SK-ZA-Vlky": [24, 0, 1, 0],
+    "Control/": [6, 12, 1, 2],
+    "Adverts/SK-ZA-Test": [113, 0, 1, 0],
+    "Adverts/0B": [0, advertPacket("0B"), 0, 1],
+  });
+  assert.equal(textPacket(40, 4), 58); // 2 + 4 + 4 + 48
+  assert.deepEqual(m.take().usage, []);
+  m.repeats = true;
+  m.stats(stats(105));
+  assert.deepEqual(m.take().relay, [2, 48]);
 });
