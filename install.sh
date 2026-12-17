@@ -91,6 +91,8 @@ ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 # tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
 ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
+# lakebed: a small page or app online on *.lakebed.app in seconds, its CLI in the sandbox on asus (lakebed/SKILL.md).
+ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
