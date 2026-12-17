@@ -48,6 +48,15 @@ export const parsePacket = (frame: Uint8Array) => {
   return { snr, rssi, flood, hops, path, payloadType, payload, channel, advert, heardFrom, ...(ends ? { to: hex(payload.subarray(0, 1)), from: hex(payload.subarray(1, 2)) } : {}) };
 };
 
+// A repeater's answer to Radio.discover(), from push `control`: [0x8e, snr*4, rssi, path length, 0x92, the snr*4 it heard
+// the question with, tag, public key]. Anything else is undefined.
+export const discovered = (frame: Uint8Array) => {
+  const signed = new Int8Array(frame.buffer, frame.byteOffset);
+  if (frame[4] !== 0x92 || frame.length < 42) return;
+  const tag = Buffer.from(frame.subarray(6, 10)).readUInt32LE();
+  return { key: hex(frame.subarray(10, 42)), snr: signed[1]! / 4, heardMe: signed[5]! / 4, tag };
+};
+
 export const loadDirectory = (): Known[] => {
   try { return JSON.parse(readFileSync(DIRECTORY, "utf8")) as Known[]; } catch { return []; }
 };

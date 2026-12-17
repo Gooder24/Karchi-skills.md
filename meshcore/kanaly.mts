@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { CATALOGUE, FIRST, PUBLIC, onAir, openSecret, regionKey } from "./kanal.mts";
 import { GATEWAY } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, radioCopies, type ChannelMessage, type Contact, type Message, type Slot } from "./radio.mts";
-import { NodeLog, loadDirectory, nameOf, parsePacket } from "./uzly.mts";
+import { NodeLog, discovered, loadDirectory, nameOf, parsePacket } from "./uzly.mts";
 
 export const FILE = process.env.MESH_DB ?? join(homedir(), ".local/state/mesh/mesh.db");
 export const SOCKET = process.env.MESH_SOCKET ?? join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "mesh.sock");
@@ -22,6 +22,7 @@ const PAGE = 60;
 // state of his own message: "sending", "sent" (it left the radio), "delivered" (a person's radio confirmed it), "failed".
 // heard: the repeaters that were heard passing it on.
 type Row = { id: number; sender: string; text: string; at: number; mine: number; state: string; hops: number | null; snr: number | null; heard: string };
+export type News = { id: number; chat: string; name: string; kind: string; sender: string; text: string };
 export type Chat = { id: string; kind: "channel" | "person"; name: string; secret: string; region: string; slot: number | null };
 
 export class Store {
@@ -43,6 +44,7 @@ export class Store {
         count INTEGER NOT NULL, snr REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
     this.db.prepare("INSERT OR IGNORE INTO meta VALUES ('since', ?)").run(now());
+    this.db.exec("INSERT OR IGNORE INTO meta SELECT 'told', COALESCE(MAX(id), 0) FROM message");
     if (file !== ":memory:") chmodSync(file, 0o600);
     if (!this.db.prepare("SELECT 1 FROM chat").get()) for (const name of FIRST) this.join(name);
   }
@@ -88,6 +90,20 @@ export class Store {
       .run(m.chat, m.sender, m.text, m.stamp, now(), m.mine ? 1 : 0, m.state ?? "", m.hops ?? null, m.snr ?? null).lastInsertRowid);
   }
 
+  // The others' messages that came since the last call.
+  untold() {
+    const list = this.db.prepare(`SELECT m.id, m.chat, c.name, c.kind, m.sender, m.text FROM message m JOIN chat c ON c.id = m.chat
+      WHERE m.id > (SELECT value FROM meta WHERE key = 'told') AND NOT m.mine AND c.joined ORDER BY m.id`).all() as News[];
+    if (list.length) this.db.prepare("UPDATE meta SET value = ? WHERE key = 'told'").run(list.at(-1)!.id);
+    return list;
+  }
+
+  // What became of everything he wrote to channels.
+  sent() {
+    return this.db.prepare(`SELECT COUNT(*) total, COALESCE(SUM(heard != '[]'), 0) passed FROM message m JOIN chat c ON c.id = m.chat
+      WHERE mine AND state = 'sent' AND c.kind = 'channel'`).get() as { total: number; passed: number };
+  }
+
   state(id: number, state: string) { this.db.prepare("UPDATE message SET state = ? WHERE id = ?").run(state, id); }
 
   heard(id: number, names: string[]) { this.db.prepare("UPDATE message SET heard = ? WHERE id = ?").run(JSON.stringify(names), id); }
@@ -122,7 +138,9 @@ export class Store {
   nodes() {
     const total = (this.db.prepare("SELECT COUNT(*) n FROM node").get() as { n: number }).n;
     const list = this.db.prepare("SELECT id, name, last, count, snr FROM node ORDER BY last DESC LIMIT 40").all();
-    return { total, today: (this.db.prepare("SELECT COUNT(*) n FROM node WHERE last > ?").get(now() - 86400) as { n: number }).n, list };
+    // Somebody other than the radio on asus: that one says nothing about the network.
+    const last = this.db.prepare("SELECT name, last, snr FROM node WHERE id != ? ORDER BY last DESC LIMIT 1").get(GATEWAY) ?? null;
+    return { total, last, today: (this.db.prepare("SELECT COUNT(*) n FROM node WHERE last > ?").get(now() - 86400) as { n: number }).n, list };
   }
 }
 
@@ -164,6 +182,7 @@ export const keep = (radio: Radio, store: Store, contacts: () => Contact[]) => {
 type Ask = { cmd?: string; chat?: string; text?: string; limit?: number; name?: string; region?: string; secret?: string };
 type Client = { socket: Socket; chat?: string; limit: number };
 const ADVERT_EVERY = 300; // s; the network asks for few of them
+const CHECK_EVERY = 900, CHECK_AGAIN = 31, CHECK_TAKES = 10; // s; a repeater answers 4 times in 2 min
 
 export class Hub {
   private store: Store;
@@ -179,6 +198,10 @@ export class Hub {
   private advertAt = 0;
   // His messages whose repeats are listened for: the encrypted part, and the repeaters heard so far.
   private echoes = new Map<string, { id: number; by: Set<string> }>();
+  // Which repeaters answered the last question who is in range.
+  private check = { at: 0, tag: 0, by: new Map<string, { name: string; snr: number; heardMe: number }>() };
+  // Gets every message from others once, whichever program took it from the radio.
+  onNews: (news: News[]) => void = () => {};
   present = () => existsSync("/dev/meshcore");
 
   constructor(store: Store, socket = SOCKET) {
@@ -191,9 +214,32 @@ export class Hub {
     createServer((s) => this.client(s)).listen(socket, () => chmodSync(socket, 0o600)).unref();
     // The program that holds the radio now writes to the same store.
     setInterval(() => {
-      if (!this.clients.size || this.version === (this.version = store.version())) return;
+      if (this.version === (this.version = store.version())) return;
+      this.news();
       this.tell();
     }, 1000).unref();
+    setInterval(() => void this.reach().catch(() => {}), CHECK_EVERY * 1000).unref();
+  }
+
+  private news() {
+    const news = this.store.untold();
+    if (news.length) this.onNews(news);
+  }
+
+  // The window opens at that chat, on one screen.
+  show(chat: string) {
+    for (const c of [...this.clients].slice(0, 1)) this.say(c, { show: chat });
+  }
+
+  private async reach() {
+    if (now() - this.check.at < CHECK_AGAIN) return;
+    await this.held(async (radio) => {
+      const tag = Math.floor(Math.random() * 2 ** 32);
+      this.check = { at: now(), tag, by: new Map() };
+      await radio.discover(tag);
+    });
+    this.tell();
+    setTimeout(() => this.tell(), CHECK_TAKES * 1000).unref();
   }
 
   // One thing at a time with the radio.
@@ -212,15 +258,19 @@ export class Hub {
     radio.onPush((f) => {
       if (f[0] === PUSH.msgWaiting) void this.queue(() => this.drain()).catch(() => {});
       if (f[0] === PUSH.logRxData) this.heard(f);
+      if (f[0] === PUSH.control) this.answered(f);
       if (f[0] === PUSH.newAdvert || f[0] === PUSH.advert) void this.queue(async () => { this.contacts = await radio.contacts(); this.tell(); }).catch(() => {});
     });
     this.radio = radio;
     await this.queue(() => this.drain());
     this.tell();
+    this.check.at = 0;
+    await this.reach().catch(() => {});
   }
 
   detach() {
     this.radio = undefined;
+    this.check = { at: 0, tag: 0, by: new Map() };
     this.echoes.clear();
     this.store.unfinished();
     this.tell();
@@ -228,6 +278,16 @@ export class Hub {
 
   private async drain() {
     for (const m of (await this.radio?.drain()) ?? []) this.takeDirect(m);
+    this.news();
+    this.tell();
+  }
+
+  private answered(frame: Uint8Array) {
+    const a = discovered(frame);
+    if (!a || a.tag !== this.check.tag) return;
+    const name = nameOf(a.key, [...this.contacts, ...loadDirectory()]);
+    this.check.by.set(a.key, { name: name === a.key ? a.key.slice(0, 8) : name, snr: a.snr, heardMe: a.heardMe });
+    this.store.node(a.key, this.check.by.get(a.key)!.name, a.snr);
     this.tell();
   }
 
@@ -258,6 +318,8 @@ export class Hub {
       people: this.contacts.filter((c) => c.type === PEOPLE && c.key !== GATEWAY).map((c) => ({ id: c.key.slice(0, 12), name: c.name })),
       nodes: this.store.nodes(),
       advertAt: this.advertAt,
+      check: { at: this.check.at, until: this.check.at + CHECK_TAKES, by: [...this.check.by.values()].sort((a, b) => b.heardMe - a.heardMe) },
+      sent: this.store.sent(),
       since: this.store.since(),
     };
   }
@@ -331,6 +393,8 @@ export class Hub {
         c.chat = this.store.person(who.key, who.name);
         return this.tell();
       }
+      case "check":
+        return this.reach();
       case "advert": {
         const wait = this.advertAt + ADVERT_EVERY - now();
         if (wait > 0) throw new Error(`Announced a moment ago, again in ${Math.ceil(wait / 60)} min`);

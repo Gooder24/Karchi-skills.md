@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { app } from "./app.mts";
 import { okno } from "./okno.mts";
 import { flash } from "./dfu.mts";
-import { Hub, Store } from "./kanaly.mts";
+import { Hub, Store, type News } from "./kanaly.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
 import { refreshDirectory } from "./uzly.mts";
@@ -149,6 +149,18 @@ const chat = async () => {
 const notify = (title: string, body: string) =>
   execFile("notify-send", ["-a", "T3 cez mesh", "-i", "network-wireless-disconnected", title, body], () => {});
 
+// A message on the mesh: its own program name, the shell shows those (KarchiOS, dms-settings.jq). A click opens the chat.
+// After a longer silence the radio hands over many at once: more than 3 in one chat are one notification.
+const announce = (news: News[], open: (chat: string) => void) => {
+  const plain = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  for (const [chat, list] of Map.groupBy(news, (n) => n.chat)) {
+    const last = list.at(-1)!;
+    const shown = list.length > 3 ? [{ who: "", text: `${list.length} nových správ, posledná: ${last.text}` }] : list.map((n) => ({ who: n.kind === "person" ? "" : `${n.sender || "niekto"} · `, text: n.text }));
+    for (const { who, text } of shown)
+      execFile("notify-send", ["-a", "Mesh", "-i", "mail-message-new", "--action=default=Otvoriť", who + last.name, plain(text)], { timeout: 600_000 }, (_, out) => { if (out.trim() === "default") open(chat); });
+  }
+};
+
 const chatWindowOpen = () => {
   try {
     const clients = JSON.parse(execFileSync("hyprctl", ["clients", "-j"], { encoding: "utf8" })) as { class: string }[];
@@ -160,6 +172,7 @@ const chatWindowOpen = () => {
 // his from the Mesh tab of the bar's network window, and what goes through is counted for the bar (meter.mts).
 const messages = async () => {
   const hub = new Hub(new Store());
+  hub.onNews = (news) => announce(news, (chat) => hub.show(chat));
   for (let failed = ""; ; await new Promise((r) => setTimeout(r, 5000))) {
     if (!existsSync("/dev/meshcore")) continue;
     const gone = Promise.withResolvers<void>();

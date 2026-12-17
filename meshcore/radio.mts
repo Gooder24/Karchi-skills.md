@@ -9,13 +9,13 @@ import { Meter, STATS, counted, report } from "./meter.mts";
 
 export const CMD = {
   appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setOtherParams: 38, setPathHashMode: 61, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
-  syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22, sendChannelText: 3, getChannel: 31, setChannel: 32, setFloodScope: 54,
+  syncNextMessage: 10, setRadioParams: 11, deviceQuery: 22, sendChannelText: 3, getChannel: 31, setChannel: 32, setFloodScope: 54, sendControl: 55,
 } as const;
 export const RESP = {
   ok: 0, err: 1, contactsStart: 2, contact: 3, endOfContacts: 4, selfInfo: 5, sent: 6, contactMsgV2: 7,
   noMoreMessages: 10, deviceInfo: 13, contactMsg: 16, channelMsgV2: 8, channelMsg: 17, channelInfo: 18, channelData: 27,
 } as const;
-export const PUSH = { advert: 0x80, sendConfirmed: 0x82, msgWaiting: 0x83, logRxData: 0x88, newAdvert: 0x8a } as const;
+export const PUSH = { advert: 0x80, sendConfirmed: 0x82, msgWaiting: 0x83, logRxData: 0x88, newAdvert: 0x8a, control: 0x8e } as const;
 
 // The longest text one direct message carries (MAX_TEXT_LEN in BaseChatMesh.h).
 export const MAX_TEXT = 160;
@@ -289,6 +289,12 @@ export class Radio {
 
   advertZeroHop() {
     return this.advert(0);
+  }
+
+  // Asks the repeaters in direct range to answer; the question goes no further. Each one answers at most 4 times in 2 min,
+  // within a few seconds: push `control`, read with discovered() in uzly.mts.
+  discover(tag: number) {
+    return this.request([CMD.sendControl, 0x80, 1 << 2, ...u32(tag)], [RESP.ok]);
   }
 
   private async advert(flood: 0 | 1) {
