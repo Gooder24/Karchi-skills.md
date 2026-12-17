@@ -2,9 +2,10 @@
 // frames in are '>' + u16 length + payload. Protocol constants come from MeshCore's examples/companion_radio/MyMesh.cpp.
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readdirSync, realpathSync, writeSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { basename } from "node:path";
 import { ReadStream } from "node:tty";
+import { Meter, STATS, counted, report } from "./meter.mts";
 
 export const CMD = {
   appStart: 1, sendText: 2, getContacts: 4, resetPath: 13, setOtherParams: 38, setPathHashMode: 61, setDeviceTime: 6, sendSelfAdvert: 7, setAdvertName: 8,
@@ -30,17 +31,22 @@ export const findRadio = () => {
 
 // Only one program may talk to a radio: two would split its replies between them. The lock is an abstract unix
 // socket named after the tty: binding it is atomic and the kernel frees it when the holder exits in any way.
-export const lockRadio = async (device: string) => {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", (e: NodeJS.ErrnoException) =>
-      reject(e.code === "EADDRINUSE"
-        ? new Error("rádio používa iný program (iné okno T3 cez mesh alebo mesh app; na asuse brána mesh-t3)")
-        : e));
-    server.listen(`\0meshcore-${basename(realpathSync(device))}`, () => resolve());
+// Whoever finds it taken connects to it: a holder that only listens in the background (`yieldTo`, mesh auto) lets the
+// radio go then, anybody else keeps it.
+export const lockRadio = async (device: string, yieldTo?: () => void) => {
+  const name = `\0meshcore-${basename(realpathSync(device))}`;
+  const bind = () => new Promise<(() => void) | undefined>((resolve, reject) => {
+    const server = createServer((asking) => { yieldTo?.(); asking.destroy(); });
+    server.once("error", (e: NodeJS.ErrnoException) => (e.code === "EADDRINUSE" ? resolve(undefined) : reject(e)));
+    server.listen(name, () => { server.unref(); resolve(() => void server.close()); });
   });
-  server.unref();
-  return () => void server.close();
+  let unlock = await bind();
+  if (!unlock && !yieldTo) {
+    await new Promise<void>((resolve) => connect(name).on("close", () => resolve()).on("error", () => {}).resume());
+    unlock = await bind();
+  }
+  if (!unlock) throw new Error("rádio používa iný program (iné okno T3 cez mesh alebo mesh app; na asuse brána mesh-t3)");
+  return unlock;
 };
 
 // How many repeaters passed on a packet the radio heard (push LOG_RX_DATA: [0x88, snr*4, rssi, raw packet]).
@@ -58,7 +64,8 @@ export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export const cstr = (b: Uint8Array) => new TextDecoder().decode(b).replace(/\0.*$/s, "");
 const utf8 = (s: string) => [...new TextEncoder().encode(s)];
 
-export type Contact = { key: string; name: string; pathLen: number };
+// pathBytes: how long the learned route is in a packet.
+export type Contact = { key: string; name: string; pathLen: number; pathBytes: number };
 // pathLen: hops of a flood-routed message, 255 for one that came along a learned route.
 export type Message = { from: string; text: string; snr: number | null; timestamp: number; pathLen: number };
 
@@ -76,10 +83,14 @@ export class Radio {
 
   readonly device: string;
   private unlock: () => void;
+  private closed = false;
+  private meter: Meter | undefined;
+  private stopReport: (() => void) | undefined;
 
   // Takes the radio's lock first, so a second program never opens the port and eats the first one's replies.
-  static async open(device = findRadio()) {
-    const unlock = await lockRadio(device);
+  // With `yieldTo` it is held only until another program asks for it: close it there, at once.
+  static async open(device = findRadio(), yieldTo?: () => void) {
+    const unlock = await lockRadio(device, yieldTo);
     try {
       return new Radio(device, unlock);
     } catch (e) {
@@ -100,6 +111,10 @@ export class Radio {
   }
 
   close() {
+    if (this.closed) return; // its descriptor's number may be another file's by now
+    this.closed = true;
+    this.stopReport?.();
+    this.stopReport = undefined;
     this.input.destroy();
     try { closeSync(this.fd); } catch { /* already closed with the stream */ }
     this.unlock();
@@ -158,6 +173,8 @@ export class Radio {
 
   private dispatch(frame: Uint8Array) {
     if (process.env.MESH_DEBUG) console.error(`frame ${frame[0]} ${frame.length} B`);
+    if (frame[0] === PUSH.logRxData) this.meter?.heard(frame);
+    if (frame[0] === STATS.reply && this.stopReport) return this.meter!.stats(frame);
     const i = this.waiters.findIndex((w) => w.codes.includes(frame[0]!));
     if (i >= 0) {
       const [w] = this.waiters.splice(i, 1);
@@ -196,9 +213,11 @@ export class Radio {
     await this.request([CMD.deviceQuery, 3], [RESP.deviceInfo]);
     const f = await this.request([CMD.appStart, 3, 0, 0, 0, 0, 0, 0, ...utf8("karchi-mesh")], [RESP.selfInfo]);
     const v = new DataView(f.buffer);
+    const name = cstr(f.subarray(58)), key = hex(f.subarray(4, 36));
+    await this.count({ name, key });
     return {
-      name: cstr(f.subarray(58)),
-      key: hex(f.subarray(4, 36)),
+      name,
+      key,
       txPowerDbm: f[2]!,
       freqMHz: v.getUint32(48, true) / 1000,
       bwKHz: v.getUint32(52, true) / 1000,
@@ -209,9 +228,27 @@ export class Radio {
     };
   }
 
+  // What goes through the radio from now on is counted for the bar (meter.mts), where there is one.
+  private async count(self: { name: string; key: string }) {
+    if (this.stopReport || !counted()) return;
+    const meter = new Meter(self);
+    this.meter = meter;
+    try {
+      meter.repeats = (await this.deviceInfo()).repeats;
+      await this.contacts();
+      meter.stats(await this.request([...STATS.command], [STATS.reply]));
+    } catch (e) {
+      console.error(`radio counters: ${e instanceof Error ? e.message : e}`);
+      return; // an older firmware: no counters, nothing to report
+    }
+    // Not a request(): the reply goes to the meter, so it never meets another command's.
+    this.stopReport = report(meter, () => { try { this.send([...STATS.command]); } catch { /* unplugged: onClose says so */ } });
+    this.onClose(() => { this.stopReport?.(); this.stopReport = undefined; });
+  }
+
   async deviceInfo() {
     const d = await this.request([CMD.deviceQuery, 3], [RESP.deviceInfo]);
-    return { firmware: cstr(d.subarray(60, 80)), built: cstr(d.subarray(8, 20)), model: cstr(d.subarray(20, 60)) };
+    return { repeats: d[80] === 1, firmware: cstr(d.subarray(60, 80)), built: cstr(d.subarray(8, 20)), model: cstr(d.subarray(20, 60)) };
   }
 
   // Slovak network since 8. 8. 2026 (mesh.om3kff.sk): 869.618 MHz, 62.5 kHz, SF7, CR5.
@@ -234,11 +271,17 @@ export class Radio {
 
   // Through the whole mesh: every repeater that hears it sends it on, and they add this radio to their lists.
   advertFlood() {
-    return this.request([CMD.sendSelfAdvert, 1], [RESP.ok]);
+    return this.advert(1);
   }
 
   advertZeroHop() {
-    return this.request([CMD.sendSelfAdvert, 0], [RESP.ok]);
+    return this.advert(0);
+  }
+
+  private async advert(flood: 0 | 1) {
+    const ok = await this.request([CMD.sendSelfAdvert, flood], [RESP.ok]);
+    this.meter?.sentAdvert();
+    return ok;
   }
 
   async contacts() {
@@ -247,13 +290,14 @@ export class Radio {
       const take = () => this.next([RESP.contact, RESP.endOfContacts]).then((f) => {
         if (f[0] === RESP.endOfContacts) return resolve();
         // Route length: 0xff no route yet (flood), else hops in bits 0-5 and hash size - 1 in bits 6-7.
-        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: f[35] === 0xff ? -1 : f[35]! & 63 });
+        list.push({ key: hex(f.subarray(1, 33)), name: cstr(f.subarray(100, 132)), pathLen: f[35] === 0xff ? -1 : f[35]! & 63, pathBytes: f[35] === 0xff ? 0 : (f[35]! & 63) * ((f[35]! >> 6) + 1) });
         take();
       }, reject);
       take();
     });
     await this.request([CMD.getContacts], [RESP.contactsStart]);
     await done;
+    this.meter?.know(list.map((c) => ({ ...c, type: 0 })));
     return list;
   }
 
@@ -284,6 +328,7 @@ export class Radio {
       [CMD.sendText, 0, attempt, ...u32(at), ...Buffer.from(toKeyPrefix.slice(0, 12), "hex"), ...body],
       [RESP.sent],
     );
+    this.meter?.sentText(toKeyPrefix, body.length, s[1] === 1);
     const sv = new DataView(s.buffer);
     const ack = sv.getUint32(2, true), timeout = sv.getUint32(6, true);
     const deadline = Date.now() + timeout + 5000;

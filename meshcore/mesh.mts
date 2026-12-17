@@ -10,6 +10,7 @@ import { app } from "./app.mts";
 import { okno } from "./okno.mts";
 import { flash } from "./dfu.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
+import { counted } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
 import { refreshDirectory } from "./uzly.mts";
 import { findThread, snapshot, sync } from "./zrkadlo.mts";
@@ -154,8 +155,28 @@ const chatWindowOpen = () => {
   } catch { return false; }
 };
 
+// The radio is held in the background while no other program wants it, only to count what it hears for the bar
+// (meter.mts). It reads no messages: they wait in the radio for the window.
+const countInBackground = async () => {
+  for (;; await new Promise((r) => setTimeout(r, 5000))) {
+    if (!counted() || !existsSync("/dev/meshcore")) continue;
+    const gone = Promise.withResolvers<void>();
+    let radio: Radio | undefined;
+    try {
+      radio = await Radio.open("/dev/meshcore", () => { radio?.close(); gone.resolve(); });
+      radio.onClose(() => gone.resolve());
+      await Promise.race([radio.start(), gone.promise]);
+      await gone.promise;
+    } catch (e) {
+      if (!/iný program/.test(String(e))) console.error(`radio: ${e instanceof Error ? e.message : e}`);
+    }
+    radio?.close();
+  }
+};
+
 const auto = async () => {
   const step = 20_000;
+  void countInBackground();
   let misses = 0, onMesh = false, radioWas = false, last = Date.now(), synced = 0, syncing = false;
   for (;;) {
     const up = await reachable(PROBE);
