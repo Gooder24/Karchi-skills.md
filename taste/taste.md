@@ -122,6 +122,9 @@ says now applies.
   - If you can do it yourself (API, CLI, a token he gives you), do that instead of sending him to click.
 - **Verify first, then build.** With ideas he first wants research into whether it already exists; with
   optimization, measurement first. When choosing, he wants a comparison and decides himself ("compare and I'll decide").
+- **Proposals: show them, ask which one, stop.** When he asks for proposals (návrhy), put none of them live, not even
+  provisionally: show them numbered, ask with the question tool which number he picks, and build that one (2026-12-17, after
+  proposal 1 of 20 went to his bar unasked: „mal si zastaviť a povedať mi že čo si vyberám“; he picked 2).
 - **A demo as soon as possible.** Rather a fast working prototype than long planning. A demo is a clickable HTML page in
   the product's real look, shown in the thread (2026-11-25, about the Weft „Rozoslať“ demo: „EPICKÁ UKÁŽKA … ak má byť
   niečo ukážka tak toto“); how: skill `ukazka`.

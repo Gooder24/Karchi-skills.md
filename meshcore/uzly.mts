@@ -1,6 +1,7 @@
 // Nodes (uzly) the radio hears: who sent each packet it caught, by name when the node is known.
 // Names come from the radio's contacts and from map.meshcore.io (Slovakia and around, refreshed weekly while online
 // into ~/.cache/meshcore/uzly.json).
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +57,11 @@ export const discovered = (frame: Uint8Array) => {
   if (frame[4] !== 0x92 || frame.length < 42) return;
   const tag = Buffer.from(frame.subarray(6, 10)).readUInt32LE();
   return { key: hex(frame.subarray(10, 42)), snr: signed[1]! / 4, heardMe: signed[5]! / 4, tag };
+};
+
+// On the modem every megabyte costs his credit: no copies of threads (3 MB) and no list of nodes (60 MB) then.
+export const onModem = () => {
+  try { return /\bdev (ww|ppp)/.test(execFileSync("ip", ["route", "get", "1.1.1.1"], { encoding: "utf8" })); } catch { return false; }
 };
 
 export const loadDirectory = (): Known[] => {

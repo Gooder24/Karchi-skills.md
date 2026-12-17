@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // mesh-t3: T3 Code over the MeshCore radio. Runs on asus as the user service mesh-t3.service, owns the radio there
-// and answers direct messages from the radios in `allow` (by full public key; any other sender is dropped).
+// and answers direct messages from the radios in `allow` (by full public key; anybody else gets only how well asus hears them).
 // Commands, one direct message each (the `mesh t3` client sends them from x270):
 //   ?                      help
 //   ls [projekt]           the newest threads: short id, state, title
@@ -157,11 +157,31 @@ const reply = async (to: string, text: string, id?: string) => {
 const HELP =
   "? | ls [proj] | new [proj] [~model] [^id] [%n] text | <id>[@stroj] text | s <id>[@stroj] | v [id] (ďalej) | d <id> (uzavrieť) | o <id> settle|unsettle|snooze <čas>|unsnooze|archive|pin|unpin|stop | m <id> <model>. proj: " + Object.keys(config.projects).join(" ");
 
-const handle = async (from: string, text: string) => {
+// How this radio heard a message: „počujem ťa 12,5 dB, priamo“.
+const heardAs = (m: Message) => {
+  const hops = m.pathLen === 255 ? 0 : m.pathLen & 63;
+  return `počujem ťa${m.snr === null ? "" : ` ${String(m.snr).replace(".", ",")} dB`}, ${hops ? `cez ${hops} opakovač${hops === 1 ? "" : hops < 5 ? "e" : "ov"}` : "priamo"}`;
+};
+
+// Anybody else on the mesh gets the same report, at most once in 10 minutes, and Karchi's radio gets what they wrote.
+const reported = new Map<string, number>();
+const stranger = (key: string, name: string, m: Message) => {
+  console.log(`a message from ${name} (${key.slice(0, 12)}), passed on`);
+  void reply(config.allow[0]!, `${name}: ${m.text}`);
+  if (Date.now() - (reported.get(key) ?? 0) < 600_000) return;
+  reported.set(key, Date.now());
+  void reply(key, `Automatická odpoveď: ${heardAs(m)}. Správu odovzdám.`);
+};
+
+const handle = async (from: string, text: string, m: Message) => {
   const [word = "", ...restWords] = text.trim().split(/\s+/);
   const rest = text.trim().slice(word.length).trim();
   const lw = word.toLowerCase();
   if (lw === "?" || lw === "help" || lw === "pomoc") return reply(from, HELP);
+
+  // „s“, „v“ or „o“ also start a Slovak sentence: a command only with a thread behind it
+  const command = ["ls", "new"].includes(lw) || (["v", "viac"].includes(lw) && !restWords.length) || (["s", "v", "viac", "d", "o", "m"].includes(lw) && !!parseAddress(restWords[0] ?? ""));
+  if (!parseAddress(word) && !command) return reply(from, `asus: ${heardAs(m)}. „new <text>“ zadá prácu agentovi, „?“ ukáže príkazy.`);
 
   if (lw === "ls") {
     const alias = restWords[0] && config.projects[restWords[0]] ? restWords[0] : config.defaultProject;
@@ -370,7 +390,8 @@ const drain = async () => {
       const contacts = await radio.contacts();
       for (const m of msgs) {
         const who = contacts.filter((c) => c.key.startsWith(m.from));
-        if (who.length !== 1 || !config.allow.includes(who[0]!.key)) {
+        if (who.length === 1 && !config.allow.includes(who[0]!.key)) { stranger(who[0]!.key, who[0]!.name, m); continue; }
+        if (who.length !== 1) {
           console.log(`dropped a message from ${m.from} (${who.map((c) => c.name).join(",") || "unknown"})`);
           continue;
         }
@@ -386,7 +407,7 @@ const drain = async () => {
         if (req && seenReqs.has(req)) { console.log(`ignored a repeated new %${req}`); continue; } // a second copy, minutes late
         if (req) seenReqs.set(req, Date.now());
         console.log(`${who[0]!.name} (snr ${m.snr}): ${text.replace(/\n/g, "⏎")}`);
-        handle(sender, text).catch((e: Error) => {
+        handle(sender, text, m).catch((e: Error) => {
           console.error(`command failed: ${e.message}`);
           return reply(sender, `! ${e.message.slice(0, 140)}`);
         });
