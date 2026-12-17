@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-// Wires the overenie-gate hooks (Stop, and PreToolUse on apply_patch for the plan before the first edit) into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
+// Wires the overenie-gate hooks (Stop, and PreToolUse on apply_patch for the plan before the first edit) and domov-hook
+// (PostToolUse: nothing new in Karchi's home on x270) into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
 // and trusts it, since Codex skips a user hook until it is trusted. install.sh runs this; safe to run again: a home whose
 // hooks.json already holds the hook and whose config.toml already trusts it costs one file read.
 // Usage: codex-hooks.mts [codex home …]     (default: every home on this machine)
@@ -12,7 +13,8 @@ const HOME = process.env.HOME ?? "";
 const COMMAND = `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`;
 const HANDLER = { type: "command", command: COMMAND, timeout: 10 };
 const PLAN = { type: "command", command: `${COMMAND} plan`, timeout: 10 };
-const OURS = [COMMAND, PLAN.command];
+const DOMOV = { type: "command", command: `node ${HOME}/.work/karchi-skills/hooks/domov-hook.mts`, timeout: 10 };
+const OURS = [COMMAND, PLAN.command, DOMOV.command];
 const warn = (msg: string) => console.error(`<4>codex-hooks: ${msg}`);
 type Handler = { type: string; command?: string; timeout?: number };
 type HookEntry = { key: string; command?: string; currentHash: string; trustStatus: string };
@@ -30,7 +32,7 @@ function wire(home: string) {
   const path = `${home}/hooks.json`;
   const config: Hooks = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   let changed = false;
-  for (const [event, handler, matcher] of [["Stop", HANDLER, undefined], ["PreToolUse", PLAN, "apply_patch"]] as const) {
+  for (const [event, handler, matcher] of [["Stop", HANDLER, undefined], ["PreToolUse", PLAN, "apply_patch"], ["PostToolUse", DOMOV, "Bash|apply_patch"]] as const) {
     const groups = ((config.hooks ??= {})[event] ??= []);
     const ours = groups.flatMap((g) => g.hooks).find((h) => h.command === handler.command);
     if (ours && ours.type === handler.type && ours.timeout === handler.timeout) continue;
@@ -124,7 +126,8 @@ for (const home of process.argv.length > 2 ? process.argv.slice(2) : homes()) {
     continue;
   }
   const sum = digest(home);
-  const trusted = readFileSync(`${home}/config.toml`, "utf8").includes(`"${home}/hooks.json:pre_tool_use:`);
+  const config = readFileSync(`${home}/config.toml`, "utf8");
+  const trusted = ["pre_tool_use", "post_tool_use"].every((e) => config.includes(`"${home}/hooks.json:${e}:`));
   if (trusted && existsSync(stampOf(home)) && readFileSync(stampOf(home), "utf8") === sum) continue;
   if (await trust(home)) {
     mkdirSync(STAMPS, { recursive: true });
