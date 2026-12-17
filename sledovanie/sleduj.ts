@@ -7,8 +7,8 @@
 //   sleduj add <meno> --vlakno <thread id> [--kazdych 1h] [--sprava "<čo má agent spraviť>"] -- <príkaz>
 //                       the first run (right away) only saves the output; <príkaz> runs in `sh -c`, its stdout is
 //                       what is compared, exit ≠ 0 is a failed check (the network was down), not a change
-//   sleduj run <meno>   one check (what the timer runs); between 22:00 and 7:00 it does nothing, so no agent works at
-//                       night and a change waits for the morning
+//   sleduj run <meno>   one check (what the timer runs); between 22:00 and 7:00 it does nothing but a watch's first
+//                       run, so no agent works at night and a change waits for the morning
 //   sleduj list         every watch on this machine, with its last output
 //   sleduj stop <meno>  timer, config and state away
 //
@@ -68,10 +68,13 @@ export function vyhodnot(meno: string, cfg: Config, stav: Stav, beh: { ok: boole
 function run(meno: string) {
   const cfg = citaj<Config>(join(CONFIG, `${meno}.json`));
   if (!cfg) throw new Error(`sleduj: ${meno} nesledujem (sleduj list)`);
-  const hodina = Number(process.env.SLEDUJ_HODINA ?? new Date().getHours());
-  if (hodina >= 22 || hodina < 7) return console.log(`sleduj ${meno}: noc, kontrola počká do rána`);
   const subor = join(STAV, `${meno}.json`);
-  const stav = citaj<Stav>(subor) ?? { chyby: 0, ohlasene: false };
+  const ulozeny = citaj<Stav>(subor);
+  const hodina = Number(process.env.SLEDUJ_HODINA ?? new Date().getHours());
+  // The first run only saves the output, so it runs at night too: a change that came at night must not become the
+  // saved output in the morning (a watch added at 23:00 on a reply would never see a reply sent at 23:30).
+  if ((hodina >= 22 || hodina < 7) && ulozeny?.vystup !== undefined) return console.log(`sleduj ${meno}: noc, kontrola počká do rána`);
+  const stav = ulozeny ?? { chyby: 0, ohlasene: false };
   const r = spawnSync("sh", ["-c", cfg.prikaz], { encoding: "utf8", timeout: 5 * 60_000 });
   const beh = { ok: r.status === 0, vystup: r.stdout ?? "", chyba: `${r.stderr ?? ""}${r.error ? String(r.error) : ""}` };
   const v = vyhodnot(meno, cfg, stav, beh);
