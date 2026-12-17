@@ -14,7 +14,7 @@ import { connect } from "node:net";
 import { Meter, advertPacket, channelPacket, textPacket } from "./meter.mts";
 import { PUBLIC, channelHash, onAir, openSecret, regionKey } from "./kanal.mts";
 import { Hub, Store, matchSlots } from "./kanaly.mts";
-import { channelMessage, chunks, lockRadio, radioCopies, relayHops, type ChannelMessage, type Radio, type Slot } from "./radio.mts";
+import { channelMessage, chunks, lockRadio, radioCopies, relayHops, u32, type ChannelMessage, type Radio, type Slot } from "./radio.mts";
 
 const fits = (pieces: string[], size: number) => pieces.every((p) => p.length > 0 && Buffer.byteLength(p) <= size);
 
@@ -588,17 +588,20 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   const sent: [string, string, string | undefined, number][] = [];
   let push = (_f: Uint8Array) => {};
   const waiting: ChannelMessage[] = [];
-  let onChannel = (_m: ChannelMessage) => {};
+  let onChannel = (_m: ChannelMessage) => {}, asked = -1;
+  const news: string[] = [];
+  hub.onNews = (list) => news.push(...list.map((n) => `${n.name} ${n.sender}: ${n.text}`));
   const radio = {
     ...slots([0, 1, 2, 3].map((index) => ({ index, name: "", secret: "0".repeat(32) }))),
     start: async () => ({ name: "X", key: "ab".repeat(32) }), contacts: async () => [],
     onPush: (fn: typeof push) => { push = fn; }, onChannel: (fn: typeof onChannel) => { onChannel = fn; },
+    discover: async (tag: number) => { asked = tag; },
     drain: async () => { for (const m of waiting.splice(0)) onChannel(m); return []; },
     sendChannel: async (s: Slot, text: string, scope: string | undefined, at: number) => { sent.push([s.name, text, scope, at]); },
   };
   await hub.attach(radio as unknown as Radio);
   const socket = connect(join(dir, "s"));
-  type Seen = { error?: string; done?: string; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
+  type Seen = { error?: string; done?: string; show?: string; check: { by: object[] }; sent: object; open: ReturnType<Store["messages"]> | null; chats: ReturnType<Store["list"]> };
   const seen: Seen[] = [];
   let wake = () => {};
   createInterface({ input: socket }).on("line", (l) => { seen.push(JSON.parse(l) as Seen); wake(); });
@@ -625,6 +628,15 @@ test("the window writes to a channel, and a repeater heard passing it on shows u
   push(Uint8Array.from([0x83]));
   const got = (await until((s) => s.open?.messages.length === 2)).open!.messages[1]!;
   assert.deepEqual([got.sender, got.text, got.hops, got.mine], ["Jano", "čau: ok", 2, false]);
+  assert.deepEqual(news, ["#skauting Jano: čau: ok"]);  // once, and nothing for his own
+  assert.deepEqual(got.mine ? 0 : seen.at(-1)!.sent, { total: 1, passed: 1 });
+  // asked who is in range when the radio came; an answer to another question does not count
+  const answer = (tag: number) => push(Uint8Array.from([0x8e, 34, 0xa0, 0, 0x92, 0xf6, ...u32(tag), ...Array(32).fill(0xcd)]));
+  answer(asked + 1);
+  answer(asked);
+  assert.deepEqual((await until((s) => s.check.by.length)).check.by, [{ name: "cdcdcdcd", snr: 8.5, heardMe: -2.5 }]);
+  hub.show(chat.id);
+  await until((s) => s.show === chat.id);
   say({ cmd: "send", chat: chat.id, text: "x".repeat(158) });
   assert.match((await until((s) => s.error)).error!, /158 bytes, one message carries 157/);
   hub.detach();
