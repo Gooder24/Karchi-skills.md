@@ -96,3 +96,12 @@ test("a replaced line shows even when both values also stand further down", () =
   expect(posts()[0]).toContain("Zmizlo: ```\nstav: A\n```");
   expect(posts()[0]).toContain("Pribudlo: ```\nstav: B\n```");
 });
+
+test("a watch added at night that fails runs only once before morning and sends nothing", () => {
+  const { posts, vstup, env } = sandbox();
+  const noc = (...args: string[]) => spawnSync("bun", [join(import.meta.dir, "sleduj.ts"), ...args], { env: { ...env, SLEDUJ_HODINA: "23" }, encoding: "utf8" });
+  noc("add", "gh", "--vlakno", "T1", "--", "cat", join(vstup, "nie"));
+  for (let i = 0; i < 4; i++) noc("run", "gh");
+  expect(noc("run", "gh").stdout).toContain("noc");
+  expect(posts()).toEqual([]);
+});
