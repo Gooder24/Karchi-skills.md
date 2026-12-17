@@ -14,10 +14,11 @@ says now applies.
 - **No square-cornered elements, except the pixel art itself.** The bar, the widgets and the file manager
   should be rounded ("the bar looks bad when it's all square"). He wants to be able to set the amount of
   rounding: natural, or pixel-style. Since 2026-12-17 round is the standard for every UI ("nastav… štandart aby to bolo oblé to UI").
-- **A value comes with its icon and a colour that says how it stands** ("viac prehľadnejšie s ikonami a farbami… aby to bol
-  štandart takto vytvárať", 2026-12-17, about bare numbers of the network widget: "strašne škaredý"). The icon says what the
-  number is, it stands right at it, the colour means a state, a connection or a direction. How: `DESIGN.md` of karchi-os,
-  "A bar metric" and "A panel".
+- **A value comes with its icon, the icon plain white** ("viac prehľadnejšie s ikonami a farbami… aby to bol štandart takto
+  vytvárať", 2026-12-17, about bare numbers of the network widget: "strašne škaredý"; about green and teal icons the same day:
+  "nemajú byť zelené iba normálne biele ako predtým"). Colour is for a warning and for telling two things apart. How:
+  `DESIGN.md` of karchi-os, "A bar metric" and "A panel".
+- **A panel stays small**: at most about half of his 1366 × 768 screen ("je to sakra veľké", 2026-12-17, about 1080 × 664).
 - **Built in, not stuck on next to it.** A new feature belongs inside what already exists ("I want to have
   kalendarix built right into the calendar I have in the widget, not next to it as an icon").
 - **A polished presentation.** A functional but bare listing is not enough ("nicer… not just so primitive").
