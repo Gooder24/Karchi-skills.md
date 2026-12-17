@@ -11,6 +11,8 @@ comments; make this clickable page only for behaviour he has to try himself.
 Karchi on 2026-11-25 about the Weft „Rozoslať“ demo (`priklad-rozoslat.html` here): „EPICKÁ UKÁŽKA … ak má byť
 niečo ukážka tak toto“. Every demo is made this way, and the same page later serves production.
 
+When he wants to open it on his phone or send it to someone, the address comes from skill `lakebed`.
+
 ## What it is
 
 - **One HTML file**, `<style>` and `<script>` inline, no build, no server, no network request.
