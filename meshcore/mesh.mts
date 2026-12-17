@@ -157,7 +157,7 @@ const announce = (news: News[], open: (chat: string) => void) => {
     const last = list.at(-1)!;
     const shown = list.length > 3 ? [{ who: "", text: `${list.length} nových správ, posledná: ${last.text}` }] : list.map((n) => ({ who: n.kind === "person" ? "" : `${n.sender || "niekto"} · `, text: n.text }));
     for (const { who, text } of shown)
-      execFile("notify-send", ["-a", "Mesh", "-i", "mail-message-new", "--action=default=Otvoriť", who + last.name, plain(text)], { timeout: 600_000 }, (_, out) => { if (out.trim() === "default") open(chat); });
+      execFile("notify-send", ["-a", "Mesh", "-i", "karchi-mesh", "--action=default=Otvoriť", who + last.name, plain(text)], { timeout: 600_000 }, (_, out) => { if (out.trim() === "default") open(chat); });
   }
 };
 
