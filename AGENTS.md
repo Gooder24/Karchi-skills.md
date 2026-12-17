@@ -108,7 +108,7 @@ Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Age
 
 Karchi nemá byť úzke hrdlo. Keď povie „takto to rob vždy“ alebo sa tá istá robota opakuje, najprv postav systém (skill v karchi-skills, hook, služba alebo plánovaná úloha) a až potom ručné riešenie; skill zapíš a pushni podľa skillu github. Čo vieš dokončiť bez jeho rozhodnutia, dokonči; rozhodnutia mu nechaj vo vlákne ako jasnú otázku na konci odpovede a pokračuj v ostatnom, nie ako otázky, ktoré blokujú prácu. Keď zmena mení jeho spôsob práce, spýtaj sa ho najprv, kam má smerovať.
 
-Snooze (Karchi, 2026-11-15): „snoozni tento thread do <čas>“ je `t3_thread_organize` s `action: "snooze"` a `snoozedUntil`; samotná `schedule_task` vlákno nesnoozne. Keď má vlákno v ten čas aj pracovať, sprav oboje.
+Snooze (Karchi, 2026-11-15): „snoozni tento thread do <čas>“ je `t3_thread_organize` s `action: "snooze"` a `snoozedUntil`; samotná `schedule_task` vlákno nesnoozne. Keď má vlákno v ten čas aj pracovať, sprav oboje. Snooze do udalosti (Karchi, 2026-12-17: kým niekto neodpíše, server nenaskočí, niečo nevyjde): snooze bez `snoozedUntil` a `sleduj` na tú udalosť (skill `sledovanie`); správa od `sleduj` vlákno sama zobudí (T3 zruší snooze pri každej správe okrem naplánovanej úlohy), takže čas netreba odhadovať.
 
 Sledovanie (Karchi, 2026-12-11): „sleduj“, „daj vedieť keď“ či „ozvi sa keď“ znamená `sleduj` (skill `sledovanie`): kontrolu bez agenta z časovača, ktorá vlákno zobudí len pri zmene. Vlákno sa mu bez zmeny neukáže, takže na sledovanie nikdy nedávaj `schedule_task`, ktorá do vlákna píše „bez zmeny“.
 

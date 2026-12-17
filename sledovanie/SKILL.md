@@ -1,6 +1,6 @@
 ---
 name: sledovanie
-description: Watching something for Karchi (a support ticket, a reply, a page, a price, a build, whether a commit is gone) so that the thread shows up only when it changes. Use whenever he says sleduj, sleduj to, daj vedieť keď, ozvi sa keď, strážiť, watch or keep an eye on, and before making any scheduled task that would only check something.
+description: Watching something for Karchi (a support ticket, a reply, a page, a price, a build, whether a commit is gone) so that the thread shows up only when it changes. Use whenever he says sleduj, sleduj to, daj vedieť keď, ozvi sa keď, strážiť, watch or keep an eye on, and before making any scheduled task that would only check something. Also when he wants a thread snoozed until something happens (kým neodpíše, kým nenaskočí, kým nevyjde).
 ---
 
 # Sledovanie
@@ -24,6 +24,15 @@ when the command's output changes, or it fails 3 times in a row, does it send on
    T3 links of this thread, or `t3 thread list`.
 4. In the reply: what is watched, how often, and that the thread will show up only on a change; in the
    `--sprava` say that the agent ends the watch (`sleduj stop <meno>`) when the thing is done.
+
+## Snooze until something happens
+
+„Uspi to, kým neodpíše“ (Karchi, 2026-12-17) is a snooze with no time (`t3_thread_organize`, `action: "snooze"`, no
+`snoozedUntil`) plus a watch on that thing. The message from `sleduj` wakes the thread: T3 clears a snooze on every
+message sent to the thread, except a scheduled task's (tried 2026-12-17). In `--sprava` tell the agent to snooze the
+thread again with no time when it still has to wait, and to stop the watch when the wait is over. Add the watch before
+22:00, or seed its state by hand (`~/.local/state/sleduj/<meno>.json`, `vystup` = the command's output now): a change
+that comes at night would otherwise become the first, saved output in the morning and never reach the thread.
 
 `sleduj list` shows every watch and its last output; `sleduj stop <meno>` ends one. Tests: `bun run check` here.
 
