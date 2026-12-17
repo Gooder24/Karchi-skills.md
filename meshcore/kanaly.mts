@@ -40,7 +40,9 @@ export class Store {
         heard TEXT NOT NULL DEFAULT '[]');
       CREATE INDEX IF NOT EXISTS message_chat ON message (chat, id);
       CREATE TABLE IF NOT EXISTS node (id TEXT PRIMARY KEY, name TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
-        count INTEGER NOT NULL, snr REAL NOT NULL);`);
+        count INTEGER NOT NULL, snr REAL NOT NULL);
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
+    this.db.prepare("INSERT OR IGNORE INTO meta VALUES ('since', ?)").run(now());
     if (file !== ":memory:") chmodSync(file, 0o600);
     if (!this.db.prepare("SELECT 1 FROM chat").get()) for (const name of FIRST) this.join(name);
   }
@@ -53,6 +55,9 @@ export class Store {
   chats() {
     return this.db.prepare(`SELECT id, kind, name, secret, region, slot FROM chat WHERE joined ORDER BY kind, rowid`).all() as Chat[];
   }
+
+  // The day he is on the mesh since.
+  since() { return (this.db.prepare("SELECT value FROM meta WHERE key = 'since'").get() as { value: number }).value; }
 
   chat(id: string) { return this.chats().find((c) => c.id === id); }
 
@@ -253,6 +258,7 @@ export class Hub {
       people: this.contacts.filter((c) => c.type === PEOPLE && c.key !== GATEWAY).map((c) => ({ id: c.key.slice(0, 12), name: c.name })),
       nodes: this.store.nodes(),
       advertAt: this.advertAt,
+      since: this.store.since(),
     };
   }
 
