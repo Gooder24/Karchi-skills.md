@@ -9,8 +9,8 @@ import { createInterface } from "node:readline";
 import { app } from "./app.mts";
 import { okno } from "./okno.mts";
 import { flash } from "./dfu.mts";
+import { Hub, Store } from "./kanaly.mts";
 import { PROBE, openGateway, reachable, type Gateway } from "./klient.mts";
-import { counted } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, findRadio, hex, lockRadio, relayHops } from "./radio.mts";
 import { refreshDirectory } from "./uzly.mts";
 import { findThread, snapshot, sync } from "./zrkadlo.mts";
@@ -37,7 +37,8 @@ mesh okno [--server]          the same as a window like T3 (Electron): threads l
 mesh sync                     copy every machine's threads here for mesh app (needs internet)
 mesh zrkadlo [--since iso]    this machine's threads changed since then as JSON (what mesh sync fetches)
 mesh najdi <short id>         this machine's thread with that short id (what the gateway asks other machines)
-mesh auto                     x270 service: keeps the copy fresh, opens mesh okno when asus is out of reach`;
+mesh auto                     x270 service: the mesh channels for the bar's network window, keeps the copy fresh, opens
+                              mesh okno when asus is out of reach`;
 
 const [cmd, ...args] = process.argv.slice(2);
 const fail = (msg: string): never => {
@@ -155,28 +156,32 @@ const chatWindowOpen = () => {
   } catch { return false; }
 };
 
-// The radio is held in the background while no other program wants it, only to count what it hears for the bar
-// (meter.mts). It reads no messages: they wait in the radio for the window.
-const countInBackground = async () => {
-  for (;; await new Promise((r) => setTimeout(r, 5000))) {
-    if (!counted() || !existsSync("/dev/meshcore")) continue;
+// The radio is held in the background while no other program wants it: the hub (kanaly.mts) keeps its messages, sends
+// his from the Mesh tab of the bar's network window, and what goes through is counted for the bar (meter.mts).
+const messages = async () => {
+  const hub = new Hub(new Store());
+  for (let failed = ""; ; await new Promise((r) => setTimeout(r, 5000))) {
+    if (!existsSync("/dev/meshcore")) continue;
     const gone = Promise.withResolvers<void>();
     let radio: Radio | undefined;
     try {
       radio = await Radio.open("/dev/meshcore", () => { radio?.close(); gone.resolve(); });
       radio.onClose(() => gone.resolve());
-      await Promise.race([radio.start(), gone.promise]);
+      await Promise.race([hub.attach(radio), gone.promise]);
+      failed = "";
       await gone.promise;
     } catch (e) {
-      if (!/iný program/.test(String(e))) console.error(`radio: ${e instanceof Error ? e.message : e}`);
+      const why = e instanceof Error ? e.message : String(e);
+      if (!/iný program/.test(why) && why !== failed) console.error(`radio: ${failed = why}`);
     }
+    hub.detach();
     radio?.close();
   }
 };
 
 const auto = async () => {
   const step = 20_000;
-  void countInBackground();
+  void messages();
   let misses = 0, onMesh = false, radioWas = false, last = Date.now(), synced = 0, syncing = false;
   for (;;) {
     const up = await reachable(PROBE);

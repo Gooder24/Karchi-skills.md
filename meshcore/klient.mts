@@ -1,6 +1,8 @@
 // The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
 // in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
 import { connect } from "node:net";
+import { existsSync } from "node:fs";
+import { FILE, Store, keep } from "./kanaly.mts";
 import { GATEWAY } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, commandParts, radioCopies, type Message } from "./radio.mts";
 
@@ -13,12 +15,15 @@ export const PROBE = process.env.MESH_AUTO_PROBE ?? "100.110.180.15:22";
 // error message, or undefined once every part was delivered.
 export const openGateway = async (onText: (text: string, m: Message) => void, onError?: (e: Error) => void) => {
   const radio = await Radio.open();
-  let gw, self;
+  let gw, self, others = (_m: Message) => {};
   try {
     self = await radio.start();
-    gw = (await radio.contacts()).find((c) => c.key === GATEWAY);
+    const contacts = await radio.contacts();
+    gw = contacts.find((c) => c.key === GATEWAY);
     if (!gw) throw new Error("this radio does not know the asus gateway (mesh contacts; asus runs mesh advert)");
-    await radio.drain(); // older messages are not answers to this session's commands
+    // What other people write meanwhile is for the Mesh tab, where this machine has one (mesh auto made its store).
+    if (existsSync(FILE)) others = keep(radio, new Store(), () => contacts);
+    (await radio.drain()).forEach((m) => others(m)); // older ones are not answers to this session's commands
   } catch (e) {
     radio.close(); // frees the radio's lock, so the next try can take it
     throw e;
@@ -27,7 +32,10 @@ export const openGateway = async (onText: (text: string, m: Message) => void, on
   // A piece the gateway's radio sent twice (its ack lost) comes with the same timestamp: shown once.
   const isCopy = radioCopies();
   const show = () => (showing = showing.then(async () => {
-    for (const m of await radio.drain()) if (gw.key.startsWith(m.from) && !isCopy(m.from, m.timestamp, m.text)) onText(m.text, m);
+    for (const m of await radio.drain()) {
+      if (!gw.key.startsWith(m.from)) others(m);
+      else if (!isCopy(m.from, m.timestamp, m.text)) onText(m.text, m);
+    }
   }).catch((e: Error) => onError?.(e))); // a radio that went away is also reported by onClose
   // The reply can start before the radio confirms the command's delivery, so listen before sending.
   radio.onPush((f) => { if (f[0] === PUSH.msgWaiting) void show(); });
