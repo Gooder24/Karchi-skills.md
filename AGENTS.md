@@ -26,7 +26,7 @@ Prvé štyri, `hp` a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` 
 Antigravity (Karchi, 2026-11-23): len modely Gemini 4 Neon, Gemini 4 Hydrogen a Orchestrator (Neon). T3 ho na
 každom stroji spúšťa cez `~/.work/karchi-skills/antigravity/bin/agy` (agy-guard), ktorý iné modely skryje aj odmietne;
 povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`. Na každom zo štyroch strojov má
-T3 dve inštancie, každú pre iný Google účet: „Môj“ (`antigravity_m_j`) a „Karel“ (`antigravity_karel`, Karchi, 2026-11-30;
+T3 dve inštancie, každú pre iný Google účet: „Môj“ (`antigravity_m_j`) a „Môj (Karel)“ (`antigravity_karel`, Karchi, 2026-11-30;
 prihlásený karelluptak@gmail.com na všetkých štyroch, funguje, keď ho Google pustí do Antigravity: overenie účtu,
 ktoré agy ponúkne odkazom pri „Eligibility check failed“). Limity každého účtu, ktorý Google pustí, ukazuje T3 sám na každom stroji: číta `agy usage --json` cez agy-guard, ktorý mu nechá len skupinu Gemini (od 2026-12-14; služba `agy-usage` na x270 zanikne, keď v Nastaveniach T3 zmizne zdroj limitov „Antigravity“).
 Keď v jednom účte Neon nejde (limit, „Individual quota reached“, „Eligibility check failed“, vypnutá inštancia), agent
@@ -35,6 +35,8 @@ namiesto `antigravity_m_j`, z príkazového riadku `antigravity/bin/agy-ucet kar
 účet z kľúčenky, na x270 je to Môj). „Neon nejde“ hlási, len keď nejde ani v jednom. Inštancia `antigravity` bez
 prípony je vypnutá, Neon to nie je. Proxy, ktorá by účty prepínala pod T3 sama, nestavaj: na fóre Google AI
 (discuss.ai.google.dev) ju odpoveď z 28. 9. 2026 nazýva porušením podmienok, za ktoré hrozí trvalé zablokovanie.
+
+Mená inštancií v T3 (Karchi, 2026-12-18): podľa mailu účtu, aby bolo vždy vidno, či idú eSYST alebo jeho tokeny. Účet s mailom @esyst.sk je „eSYST“ (Claude administrativa@esyst.sk, Codex `codex_infowork` info@esyst.sk), ostatné „Môj“ (Codex `codex` karollupi6@gmail.com, OpenCode, Pi, Antigravity). Drží ich `t3-mena` z `install.sh` na každom stroji; `t3-mena --skontroluj` vypíše inštancie s mailom.
 
 # Domovský priečinok na x270 (Karchi, 2026-12-17)
 
