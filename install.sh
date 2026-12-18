@@ -218,6 +218,13 @@ if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
     systemctl --user daemon-reload && systemctl --user enable --now t3-claude-fallback.timer && echo "ok t3-claude-fallback.timer"
   fi
 fi
+# t3-mena: inštancie T3 sa volajú podľa mailu účtu, „eSYST“ (@esyst.sk) alebo „Môj“ (Karchi, 2026-12-18).
+if [ -d "$HOME/.t3/userdata" ]; then
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$R/t3-mena/t3-mena.mts" "$HOME/.local/bin/t3-mena"
+  bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/t3-mena/t3-mena.mts" ||
+    echo "<4>t3-mena failed: run t3-mena --skontroluj" >&2
+fi
 # agy-usage: len na x270 dával T3 limity Antigravity pre každý účet (zdroj „Antigravity“ v usageLimitSources T3).
 # Od 2026-12-14 ich T3 číta sám (`agy usage --json` cez agy-guard), takže služba beží, len kým ten zdroj v T3
 # ešte je: po jeho odstránení v Nastaveniach T3 ju ďalší beh vypne a zmaže.
