@@ -5,7 +5,7 @@ type Btn = { name: string; text: string; bg: string; fg: string; border?: string
 // The system behind the login, shot with a demo account only (never a real client's data); screens are files in
 // <imgDir>/<dir>/, each with a caption.
 type App = { dir: string; note: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; screens: [string, string][] };
-type Site = { app?: App; key: string; title: string; url: string; what: string; built: string; font: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; parts: string[] };
+type Site = { app?: App; key: string; shot?: string; title: string; url: string; what: string; built: string; font: string; type: string[]; colors: [string, string][]; buttons: Btn[]; radius: string; other: string[]; parts: string[] };
 const S: Site[] = [
   { key: "esyst", title: "esyst.sk", url: "esyst.sk", what: "Firemný web, celá titulka.", built: "Tailwind CSS (komponenty shadcn/ui)",
     font: "Systémové bezpätkové písmo (Tailwind ui-sans-serif: na Windows Segoe UI). Logo eSYST má vlastné písmo.",
@@ -58,16 +58,18 @@ const S: Site[] = [
     buttons: [{ name: "Hlavné", text: "VSTÚPIŤ", bg: "#266086", fg: "#FFFFFF", border: "1px solid #2A7D97", radius: 8, h: 55, px: 30, size: 24, weight: 600, font: "Open Sans", spec: "#266086, biely text, rám 1 px #2A7D97, 55 px, zaoblenie 8 px, 24 px/600, veľké písmená (VSTÚPIŤ a VYSKÚŠAŤ)" }],
     radius: "8 px tlačidlá, inak všetko hranaté", other: ["Celá stránka na jednej modrozelenej ploche, bez kariet a rámov", "Izometrická ilustrácia (váhy, dokumenty) bielou čiarou", "Mapa Google v časti Kontakt", "Logo: paragraf, čiarová kresba"],
     parts: ["Lišta s logom a menu", "Úvod: nadpis, 2 tlačidlá, ilustrácia", "Právne dokumenty pod palcom", "O nás", "Kontakt: mapa a dva stĺpce kontaktov", "Spodná lišta: pomoc, stav prihlásenia, dátum"] },
-  { key: "tendernet", title: "TENDERnet", url: "www.tendernet.sk", what: "Verejná stránka so zákazkami.", built: "Vlastné CSS",
-    font: "Ubuntu", type: ["Nadpis v hlavičke 20 px, 500 a 900, #000000", "Nadpis 20 px, 700; časť 16 px, 700", "Názov zákazky 17 px, 500", "Dlaždice 14 px, 600", "Hodnota zákazky 12 px, 700, #E9A013; menu 14 px, 700, #F9B233; päta 12 px, 700, veľké písmená, #888888"],
-    colors: [["#F9B233", "hlavná žltooranžová: dlaždice, čísla zákaziek, ľavý stĺpec, položky menu"], ["#E9A013", "hodnota zákazky"], ["#3C3C3B", "tmavé bočné menu, pás pri dlaždiciach, päta"], ["#9E938F", "sivohnedá plocha"], ["#888888", "rám aktívnej položky, odkazy v päte"], ["#000000", "text"], ["#FFFFFF", "pozadie obsahu, karty zákaziek"], ["#FAFAFA", "svetlá plocha"]],
+  { key: "tendernet", shot: "19. 12. 2026", title: "TENDERnet", url: "www.tendernet.sk", what: "Verejná stránka po prerobení (15. 12. tu bol ešte starý vzhľad). Systém za prihlásením tu nie je.", built: "Vlastné CSS, htmx",
+    font: "Open Sans", type: ["Hlavný nadpis 54 px, 700, #1A1A19", "Nadpis časti 38 px, 700", "Nadpis karty 24, 21 alebo 18 px, 700", "Úvodný text 18 a 17 px, 400, #3C3C3A", "Text 16 a 15 px, 400, #3C3C3A", "Drobný text 14 a 13 px, 400, #55554F", "Nadtitulok časti 14 px, 700, so žltou čiarkou vľavo"],
+    colors: [["#F9B233", "hlavná žltooranžová: tlačidlá, podčiarknutie, ilustrácia"], ["#FFF4E3", "svetlá oranžová: ikony, pás o nákupe pod 50 000 €, vybraná voľba"], ["#1A1A19", "nadpisy, text tlačidiel"], ["#3C3C3A", "text"], ["#55554F", "drobný text, rám štítkov na tmavej"], ["#FFFFFF", "pozadie, karty"], ["#F6F5F2", "sivobéžové pozadie každej druhej časti"], ["#E6E3DC", "rámy kariet"], ["#CFCBC2", "rámy polí"], ["#2B2B29", "tmavá časť pre dodávateľov"], ["#353533", "karty na tmavej"], ["#1F1F1D", "päta"]],
     buttons: [
-      { name: "Dlaždica", text: "Stavebníctvo", bg: "#F9B233", fg: "#000000", border: "0 30px 0 0 solid #3C3C3B", radius: 0, h: 46, px: 20, size: 14, weight: 600, font: "Ubuntu", spec: "#F9B233, čierny text, tmavý pás 30 px vpravo, 46 px, hranatá, 14 px/600 (18×)" },
-      { name: "Tlačidlo", text: "Registrovať sa", bg: "#3C3C3C", fg: "#DDDDDD", radius: 0, h: 34, px: 10, size: 13, weight: 700, font: "Ubuntu", spec: "#3C3C3C, svetlosivý text, 34 px, hranaté, 13 px/700" },
-      { name: "Aktívna položka menu", text: "Domov", bg: "#3C3C3B", fg: "#FFFFFF", border: "3px solid #888888", radius: 0, h: 38, px: 9, size: 14, weight: 700, font: "Ubuntu", spec: "tmavá, rám 3 px #888888, 38 px, 14 px/700" },
+      { name: "Hlavné", text: "Vyžiadať ponuku", bg: "#F9B233", fg: "#1A1A19", radius: 12, h: 54, px: 28, size: 17, weight: 700, font: "Open Sans", spec: "#F9B233, text #1A1A19, 54 px, zaoblenie 12 px, 17 px/700 (v lište 40 px, 15 px)" },
+      { name: "Vedľajšie", text: "Vyžiadať ponuku", bg: "#FFFFFF", fg: "#1A1A19", border: "1px solid #C9C5BC", radius: 12, h: 47, px: 22, size: 16, weight: 700, font: "Open Sans", spec: "bez výplne, rám 1 px #C9C5BC, 47 px, 16 px/700" },
+      { name: "Na tmavej", text: "Všetky výzvy", bg: "#2B2B29", fg: "#FFFFFF", border: "1px solid #6B6B64", radius: 12, h: 47, px: 22, size: 16, weight: 700, font: "Open Sans", spec: "bez výplne, biely text, rám 1 px #6B6B64, 47 px" },
+      { name: "Oblasť zákaziek", text: "Stavebníctvo", bg: "#2B2B29", fg: "#ECEAE5", border: "1px solid #55554F", radius: 999, h: 42, px: 15, size: 14, weight: 400, font: "Open Sans", spec: "okrúhly štítok, rám 1 px #55554F, 42 px, 14 px/400 (18×)" },
     ],
-    radius: "žiadne, všetko hranaté", other: ["Rozloženie s pevnou šírkou a tmavým bočným menu vľavo", "Karty zákaziek: biele, hranaté, číslo zákazky v oranžovom štvorci vpravo dole", "Fotografia v hlavičke", "Logo HOUR a eSYST v päte"],
-    parts: ["Hlavička s fotografiou, tlačidlá Registrovať sa a Prihlásiť sa", "Bočné menu s dátumom a stavom prihlásenia", "Propagované zákazky: 18 dlaždíc kategórií", "Naposledy zrealizované zákazky: 9 kariet", "Päta s menu a logom eSYST"] },
+    radius: "12 px tlačidlá, 10 px polia, 14 px ikony a tmavé karty, 18 px biele karty, 20 px formulár, 28 px ilustrácia, okrúhle štítky",
+    other: ["Pole formulára: 51 px, zaoblenie 10 px, rám 1 px #CFCBC2, popis nad poľom", "Voľba vo formulári: okrúhla, 45 px, vybraná má plochu #FFF4E3 a rám #F9B233", "Karty: biele, rám 1 px #E6E3DC, bez tieňa, vnútorný okraj 30 px", "Ikony: tenké čiary v štvorci 52 px #FFF4E3", "Kroky: čiara 2 px hore, číslo 01 až 03", "Žlté podčiarknutie slov „bez stresu“ a odkazov", "Plochá ilustrácia monitora v žltom ráme, jemný tieň"],
+    parts: ["Lišta s logom, menu, Prihlásiť sa a Vyžiadať ponuku", "Úvod: nadpis, 2 odkazy, čísla, ilustrácia", "Softvér TENDERnet: 5 kariet a pás o nákupe pod 50 000 €", "Ako začať: 3 kroky a ukážka vyhodnotenia", "Pomoc so zákazkou a Obstarávanie za vás: 2 karty", "Pre dodávateľov (tmavá): 18 oblastí, 9 zákaziek", "Za TENDERnetom stojí eSYST: čísla a odkazy na systémy", "Vyžiadať ponuku: kontakt a formulár", "Tmavá päta s menu a logom HOUR"] },
   { key: "evisio", title: "eVISIO", url: "www.evisio.sk", what: "Verejná stránka s prihlásením. Systém za prihlásením tu nie je.", built: "Tailwind CSS (komponenty shadcn/ui)",
     font: "Systémové bezpätkové písmo (Tailwind ui-sans-serif: na Windows Segoe UI)",
     type: ["Hlavný nadpis 96 px, najtučnejšie 900, #020817", "Nadpis časti 48 px, 700, tmavý prechod", "Podnadpis 30 px, 600", "Nadpis karty 20 px, 700 alebo 18 px, 600; cena 24 px, 700, #435270", "Text 16 px, 400, #607085; úvod 20 px, 500", "Štítky 14 px, 500, #435270"],
@@ -131,7 +133,7 @@ const section = (s: Site) => {
   return `<div layer-name="${esc(s.title)} – dnes" style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 48, backgroundColor: 'var(--color-canvas)' }}>
 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
 ${p("fontSize: 28, fontWeight: 750, lineHeight: '34px'", `${s.title} – ako vyzerá dnes`)}
-${p("fontSize: 15, lineHeight: '22px', color: 'var(--color-ink-muted)'", `${s.url}, odfotené 15. 12. 2026 v šírke 1 440 px, ${whole ? `celá stránka odhora po pätu (${Math.round(h * 1.5)} px)` : "len prvá obrazovka"}. ${s.what} Nič tu nie je prerobené, hodnoty vpravo sú namerané z celej stránky.`)}
+${p("fontSize: 15, lineHeight: '22px', color: 'var(--color-ink-muted)'", `${s.url}, odfotené ${s.shot ?? "15. 12. 2026"} v šírke 1 440 px, ${whole ? `celá stránka odhora po pätu (${Math.round(h * 1.5)} px)` : "len prvá obrazovka"}. ${s.what} Nič tu nie je prerobené, hodnoty vpravo sú namerané z celej stránky.`)}
 </div>
 <div style={{ display: 'flex', gap: 40, alignItems: 'flex-start' }}>
 <img layer-name="Snímka ${esc(s.url)}" src="data:image/jpeg;base64,${img}" style={{ width: 960, height: ${Math.round(h * 960 / w)}, flexShrink: 0, borderRadius: 8, border: '1px solid var(--color-line-strong)' }} />
