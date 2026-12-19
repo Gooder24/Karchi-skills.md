@@ -349,6 +349,15 @@ if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
       cp "$R/vykaz/okna.py" "$HOME/.local/share/vykaz/okna.py.bezi" && echo "ok vykaz-okna.service"
   fi
 fi
+# zaznam: záznam práce na x270 a jeho OCR na asuse (zaznam/SKILL.md). Tu pribudne len príkaz; nahrávanie je vypnuté,
+# kým ho Karchi nezapne cez `zaznam zapni`. Keď je zapnuté, nový kód nahrávača začne platiť reštartom služby.
+ln -sfn "$R/zaznam/zaznam.ts" "$HOME/.local/bin/zaznam"
+if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null && systemctl --user is-active -q zaznam.service 2>/dev/null &&
+   ! cat "$R"/zaznam/zaznam.{ts,service} | cmp -s - "$HOME/.local/share/zaznam/bezi"; then
+  mkdir -p "$HOME/.local/share/zaznam"
+  systemctl --user daemon-reload && systemctl --user restart zaznam.service &&
+    cat "$R"/zaznam/zaznam.{ts,service} > "$HOME/.local/share/zaznam/bezi" && echo "ok zaznam.service"
+fi
 # Codex: the overenie-gate Stop hook in every Codex home, trusted (hooks/codex-hooks.mts). A login shell, because bun
 # and codex live in mise or vite-plus paths that the timer's PATH lacks.
 bash -lc 'command -v bun >/dev/null && command -v codex >/dev/null || exit 0; bun "$0"' "$R/hooks/codex-hooks.mts" ||
