@@ -54,12 +54,22 @@ or `search`; to show one, he switches it on there himself.
 
 - **Draft by default.** When he asks you to answer or write to someone, use `weft draft`: it lands on top of
   that chat's stash in Weft (the row says „odložené N“; Ctrl+S in an empty box takes it) and he sends it. Use `weft send --yes`
-  only when he said to send it in this conversation (pošli, odošli) and the text and the chat are settled.
+  only when he said to send it in this conversation (pošli, odošli) and the text and the chat are settled, or when he
+  told you to answer that one chat on your own (stráž ho a odpisuj).
   Run it once without `--yes` first and check the chat it names.
 - **A text you wrote is signed.** Every message or mail whose words you wrote (draft or send, any network) ends
-  with its own last line `– napísal <model> za Karchiho`: the full name of the model that really wrote the text
-  (Claude Opus 5.5, Claude Haiku 5.5, Gemini 4 Neon …), so nobody thinks Karchi typed it (Karchi, 2026-12-14:
-  „aby si nemyslela že som to ja napísal“). Text he dictated word for word, and a thing sent alone (next rule), stay unsigned.
+  with its own last line, so nobody thinks Karchi typed it (Karchi, 2026-12-14: „aby si nemyslela že som to ja
+  napísal“) and everyone sees whether he decided on it (Karchi, 2026-12-19). Colleagues get the same two lines:
+  - `– napísal <model> na pokyn Karchiho`: he told you whom to write or answer and about what, he approved this text, or
+    it is a draft (he sends it himself). An order given in advance counts too, when a scheduled task or a `sleduj`
+    wake-up only carries it out („každý piatok pripomeň Eve odpočty“, „keď odpíše, pošli mu, že o 9:00“).
+  - `– automaticky napísal a poslal <model>, bez pokynu Karchiho`: he asked for no such message; you decided
+    to write it or what it answers, and sent it without him (watching a chat, or something a task found). His leave
+    to answer a chat on your own is no order for one message, so those answers get this line; when unsure, this line
+    too. The line itself is no permission to send.
+
+  `<model>` is the full name of the model that really wrote the text (Claude Opus 5.5, Claude Haiku 5.5, Gemini 4
+  Neon …). Text he dictated word for word, and a thing he had you send alone (next rule), stay unsigned.
 - **„Pošli mu X“ sends X alone.** When he names a thing to send (a key, a file, a link, a number, an address),
   send exactly that thing: no sentence around it, no command, no signature line, no text from
   `interna-komunikacia`. A file goes as `weft send --file` without text (Karchi, 2026-12-03: an SSH key went
