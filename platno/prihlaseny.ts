@@ -1,5 +1,6 @@
 // bun prihlaseny.ts <outDir> with STATE=<Playwright storageState of a DEMO account> (log in with the password read from a request_secret file, never printed).
-// Demo screens of the signed-in system for the canvas, whole page, 2/3 scale. Blurred before the shot: the bottom bar
+// Demo screens of the signed-in system for the canvas, whole page, 2/3 scale. Covered with a solid grey before the
+// shot (a blur is not enough, names could be guessed from it): the bottom bar
 // (signed-in name, firm, IČO), posts written by real users (a block that starts with „date time“), and with
 // DEMO_PLACE=<the demo's made-up place> every table row without that place in a table that has it (test entries
 // at real addresses). Also measures the app's design elements into app-prvky.json.
@@ -17,23 +18,26 @@ for (const path of pages) {
   await p.waitForTimeout(2000);
   const masked = await p.evaluate(() => {
     let n = 0;
+    const css = document.createElement("style");
+    css.textContent = ".zakryte, .zakryte * { color: transparent !important; background: #D9D9D9 !important; border-color: #D9D9D9 !important; text-shadow: none !important; } .zakryte :is(img, svg, i) { visibility: hidden !important; }";
+    document.head.append(css);
     const place = (window as unknown as { DEMO_PLACE?: string }).DEMO_PLACE;
     if (place) for (const t of [...document.querySelectorAll("table")]) {
       const rows = [...t.querySelectorAll<HTMLElement>("tbody tr, tr:not(:first-child)")];
       if (!rows.some((r) => r.textContent!.includes(place))) continue;
-      for (const r of rows) if (!r.textContent!.includes(place) && r.querySelector("td")) { r.style.filter = "blur(5px)"; n++; }
+      for (const r of rows) if (!r.textContent!.includes(place) && r.querySelector("td")) { r.classList.add("zakryte"); n++; }
     }
     for (const e of [...document.querySelectorAll<HTMLElement>("body *")]) {
       const er = e.getBoundingClientRect();
-      if (er.top > innerHeight - 60 && /IČO/.test(e.textContent ?? "") && er.height < 60 && !e.querySelector("[style*=blur]")) { e.style.filter = "blur(5px)"; n++; }
+      if (er.top > innerHeight - 60 && /IČO/.test(e.textContent ?? "") && er.height < 60 && !e.querySelector(".zakryte")) { e.classList.add("zakryte"); n++; }
       const r = e.getBoundingClientRect();
       const own = [...e.childNodes].filter((c) => c.nodeType === 3);
       for (const t of own) {
         const s = (t.textContent ?? "").trim();
         // the signed-in person's name in the bottom bar
         if (r.top > innerHeight - 60 && /^[A-ZÁČĎÉÍĹĽŇÓÔŔŠŤÚÝŽ][a-záäčďéíĺľňóôŕšťúýž]+ [A-ZÁČĎÉÍĹĽŇÓÔŔŠŤÚÝŽ][a-záäčďéíĺľňóôŕšťúýž]+$/.test(s)) { t.textContent = "Ukážkový používateľ"; n++; }
-        // a forum post header „date time - Name“: blur the whole post
-        if (/^\d{1,2}\.\d{1,2}\.\d{4} \d{1,2}:\d{2}/.test(s) && e.parentElement) { e.parentElement.style.filter = "blur(5px)"; n++; }
+        // a forum post header „date time - Name“: cover the whole post
+        if (/^\d{1,2}\.\d{1,2}\.\d{4} \d{1,2}:\d{2}/.test(s) && e.parentElement) { e.parentElement.classList.add("zakryte"); n++; }
       }
     }
     return n;
@@ -43,7 +47,7 @@ for (const path of pages) {
     const fam = (s: CSSStyleDeclaration) => s.fontFamily.split(",")[0].replace(/["']/g, "").trim();
     const o: Record<string, Record<string, number>> = { styles: {}, bg: {}, fg: {}, radius: {}, borders: {}, buttons: {}, inputs: {} };
     const add = (k: string, v: string, w = 1) => { o[k][v] = (o[k][v] ?? 0) + w; };
-    for (const e of [...document.querySelectorAll<HTMLElement>("body *")]) {
+    for (const e of [...document.querySelectorAll<HTMLElement>("body *:not(.zakryte, .zakryte *)")]) {
       const s = getComputedStyle(e); const r = e.getBoundingClientRect(); if (!r.width || !r.height || s.visibility === "hidden") continue;
       const b = hex(s.backgroundColor); if (b) add("bg", b, Math.round(r.width * r.height / 100));
       const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join("").trim();

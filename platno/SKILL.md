@@ -39,7 +39,7 @@ the sheet also lists the page's parts from the top.
 - **Behind the login: demo only** (Karchi, 2026-12-15: „nájdi demo“). Screens of a system after login come only from
   a demo account or demo firm, never a real client's data, because Paper keeps the file in its own cloud. Ask for
   the login with `request_secret` (delivery file), read it only inside the command, and keep the browser session
-  in the scratchpad and delete it after. `prihlaseny.ts` shoots and measures the signed-in pages; it blurs posts by
+  in the scratchpad and delete it after. `prihlaseny.ts` shoots and measures the signed-in pages; it covers with solid grey (a blur let names be guessed) posts by
   real users, the bottom bar with the signed-in name, and with `DEMO_PLACE` table rows outside the demo's place. In `gen-dnes.ts` the site gets an `app` part with the
   screens, drawn under the public page on the same sheet. ENEX: Karchi's login is the demo firm
   „DEMO – Skúšobný prístup“ (made-up places in Vyšná Testovňa).
