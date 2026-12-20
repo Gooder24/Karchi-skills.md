@@ -111,7 +111,9 @@ function runCli(args: string[]) {
 }
 
 // `agy usage --json`, which T3 reads for its limits: only the Gemini group, as no other models are allowed here
-// (Karchi, 2026-11-30: no Claude and GPT lines in T3). Output that is not such JSON passes unchanged.
+// (Karchi, 2026-11-30: no Claude and GPT lines in T3), and no 5-hour window while the weekly one is used up
+// (Karchi, 2026-12-20: Google reports it as full, though nothing can be used). T3 corrects that itself for Claude and
+// Codex; once it does for Antigravity too, dropSpentWeek can go. Output that is not such JSON passes unchanged.
 function runUsage(args: string[]) {
   const agy = spawn(REAL_AGY, args, { stdio: ["inherit", "pipe", "inherit"] });
   let out = "";
@@ -126,7 +128,9 @@ function geminiOnly(out: string) {
     const usage = JSON.parse(out) as Json;
     const data = isObject(usage) && isObject(usage.command) ? usage.command.data : undefined;
     if (!isObject(usage) || !isObject(data) || !Array.isArray(data.groups)) return out;
-    data.groups = data.groups.filter((group) => isObject(group) && String(group.name ?? "").startsWith("Gemini"));
+    data.groups = data.groups
+      .filter((group) => isObject(group) && String(group.name ?? "").startsWith("Gemini"))
+      .map(dropSpentWeek);
     if (typeof usage.response === "string") {
       usage.response = usage.response
         .split("\n")
@@ -137,6 +141,15 @@ function geminiOnly(out: string) {
   } catch {
     return out;
   }
+}
+
+function dropSpentWeek(group: Json): Json {
+  if (!isObject(group) || !Array.isArray(group.buckets)) return group;
+  const spent = group.buckets.some(
+    (bucket) => isObject(bucket) && bucket.window === "weekly" && bucket.remaining_fraction === 0,
+  );
+  if (!spent) return group;
+  return { ...group, buckets: group.buckets.filter((bucket) => !isObject(bucket) || bucket.window !== "5h") };
 }
 
 const args = process.argv.slice(2);
