@@ -218,6 +218,8 @@ if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
     systemctl --user daemon-reload && systemctl --user enable --now t3-claude-fallback.timer && echo "ok t3-claude-fallback.timer"
   fi
 fi
+# limit-vlakno: vlákno, ktorému dôjde limit, pokračuje iným modelom (Karchi, 2026-12-20); časovač mu založí až `add`.
+[ -d "$HOME/.t3/userdata" ] && mkdir -p "$HOME/.local/bin" && ln -sfn "$R/limit-fallback/limit-vlakno.ts" "$HOME/.local/bin/limit-vlakno"
 # t3-mena: inštancie T3 sa volajú podľa mailu účtu, „eSYST“ (@esyst.sk) alebo „Môj“ (Karchi, 2026-12-18).
 if [ -d "$HOME/.t3/userdata" ]; then
   mkdir -p "$HOME/.local/bin"

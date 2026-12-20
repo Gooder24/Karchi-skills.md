@@ -79,6 +79,7 @@ Wiring:
 | Service | What it does |
 |---------|---------|
 | [`limit-fallback`](limit-fallback/t3-claude-fallback) | Every 10 min: at 3 % of the weekly Claude limit left, switches T3's default model to Codex Infowork (Môj when limit-ping saw Infowork's week used up), and back after the reset |
+| [`limit-vlakno`](limit-fallback/limit-vlakno.ts) | `limit-vlakno add <thread id>`: when that T3 thread's usage limit runs out, it goes on with Astra 6.3 on the eSYST Codex, then its one saved reset when the week is used up, then Gemini Neon Môj and Karel; ends by itself after 7 days or once the thread is archived |
 | [`limit-ping`](limit-ping/limit-ping) | asus only: one tiny request per 5-hour window keeps the Claude and Codex usage windows back to back at planned times |
 | [`t3-links`](t3-links/t3-links) | asus only, five times a day: links again each pair of T3 environments whose 30-day token has 7 days or less left or that is broken |
 | [`disk-strazca`](disk-strazca/disk-strazca.ts) | asus only, daily at 6:45: room left on `/` and where it goes (`~/.t3/scratch`, `~/.t3`, `~/.cache`, `~/.local/share`, allocated blocks), into `~/.local/state/disk-strazca/`; on WARN (below 20 G or 10 % free) or FAIL (below 5 G or 5 %) one inbox line. Deletes nothing. `disk-strazca riadok` is the line "disk" in `karchi-doctor` on every machine |
