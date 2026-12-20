@@ -104,7 +104,8 @@ function runCli(args: string[]) {
       process.exit(2);
     }
   });
-  if (args[0] === "usage" && args.includes("--json")) return runUsage(args);
+  // Anywhere in the arguments: T3 puts global flags first (`agy --log-file <file> usage --json`).
+  if (args.includes("usage") && args.includes("--json")) return runUsage(args);
   const agy = spawn(REAL_AGY, args, { stdio: "inherit" });
   agy.on("error", failedToStart).on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }
