@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenCode's free daily limit for T3 Code (Tailscale address, port 3781)
+
+[Service]
+ExecStart=/bin/bash -lc 'exec bun "$HOME/.work/karchi-skills/opencode-zadarmo/limit.mts"'
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

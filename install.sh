@@ -247,6 +247,20 @@ elif [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
     systemctl --user daemon-reload && systemctl --user enable --now agy-usage.service && echo "ok agy-usage.service"
   fi
 fi
+# opencode-nastav: OpenCode začína najsilnejším bezplatným modelom a T3 ukazuje jeho denný limit (Karchi, 2026-12-20).
+# Limit počíta pre všetky stroje opencode-limit na asuse.
+if [ -d "$HOME/.t3/userdata" ]; then
+  bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/opencode-zadarmo/nastav.mts" ||
+    echo "<4>opencode-nastav failed: bun $R/opencode-zadarmo/nastav.mts" >&2
+fi
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
+  unit="$HOME/.config/systemd/user/opencode-limit.service"
+  if ! cmp -s "$R/opencode-zadarmo/opencode-limit.service" "$unit" || [ "$R/opencode-zadarmo/limit.mts" -nt "$unit" ]; then
+    mkdir -p "$HOME/.config/systemd/user" && cp "$R/opencode-zadarmo/opencode-limit.service" "$unit"
+    systemctl --user daemon-reload && systemctl --user enable -q opencode-limit.service &&
+      systemctl --user restart opencode-limit.service && echo "ok opencode-limit.service"
+  fi
+fi
 # limit-ping: len na asuse drží 5-hodinové okná Claude a Codex účtov za sebou v plánovaných časoch.
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"

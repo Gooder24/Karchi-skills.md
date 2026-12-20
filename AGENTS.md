@@ -38,6 +38,11 @@ prípony je vypnutá, Neon to nie je. Proxy, ktorá by účty prepínala pod T3 
 
 Mená inštancií v T3 (Karchi, 2026-12-18): podľa mailu účtu, aby bolo vždy vidno, či idú eSYST alebo jeho tokeny. Účet s mailom @esyst.sk je „eSYST“ (Claude administrativa@esyst.sk, Codex `codex_infowork` info@esyst.sk), ostatné „Môj“ (Codex `codex` karollupi6@gmail.com, OpenCode, Pi, Antigravity). Drží ich `t3-mena` z `install.sh` na každom stroji; `t3-mena --skontroluj` vypíše inštancie s mailom.
 
+Predvolené modely v T3 (Karchi, 2026-12-20): nové vlákno začína najnovším Opusom na high; keď má Claude minutý týždeň,
+najnovším modelom Codexu na high, Sol pred Astrou (dnes Astra 6.3, Sol 6.3 sám, keď ho účet ponúkne; `limit-fallback`).
+Antigravity má Neon high, OpenCode najsilnejší bezplatný model (`BEST` v `opencode-zadarmo/nastav.mts`). Denný limit
+OpenCode v T3 je odhad z histórie: bezplatné modely majú jeden spoločný limit pre všetky stroje za domácou IP.
+
 # Domovský priečinok na x270 (Karchi, 2026-12-17)
 
 V `~` na x270 sú len `Downloads`, `Work`, `school` a `osobné` a nič iné sa tam nikdy neukladá: ani na chvíľu, ani poznámka,

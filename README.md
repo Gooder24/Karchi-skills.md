@@ -78,7 +78,8 @@ Wiring:
 
 | Service | What it does |
 |---------|---------|
-| [`limit-fallback`](limit-fallback/t3-claude-fallback) | Every 10 min: at 3 % of the weekly Claude limit left, switches T3's default model to Codex Infowork (Môj when limit-ping saw Infowork's week used up), and back after the reset |
+| [`limit-fallback`](limit-fallback/t3-claude-fallback) | Every 10 min: at 3 % of the weekly Claude limit left, switches T3's default model to the newest model of Codex Infowork (Sol before Astra) (Môj when limit-ping saw Infowork's week used up), and back to the newest Opus after the reset |
+| [`opencode-zadarmo`](opencode-zadarmo/limit.mts) | OpenCode starts with its strongest free model on every machine, and T3's limits show how much of its free daily limit is used (one pool for all machines at home, estimated from OpenCode's own history; served by asus) |
 | [`limit-vlakno`](limit-fallback/limit-vlakno.ts) | `limit-vlakno add <thread id>`: when that T3 thread's usage limit runs out, it goes on with Astra 6.3 on the eSYST Codex, then its one saved reset when the week is used up, then Gemini Neon Môj and Karel; ends by itself after 7 days or once the thread is archived |
 | [`limit-ping`](limit-ping/limit-ping) | asus only: one tiny request per 5-hour window keeps the Claude and Codex usage windows back to back at planned times |
 | [`t3-links`](t3-links/t3-links) | asus only, five times a day: links again each pair of T3 environments whose 30-day token has 7 days or less left or that is broken |
