@@ -85,6 +85,8 @@ ln -sfn "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 ln -sfn "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
 # helium: Claude in Chrome does a task in Karchi's signed-in Helium on x270, from any machine (pocitac/SKILL.md).
 ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
+# google: Karchi's two personal Google accounts (official gwscli + Keep via headless Chromium on asus; google/SKILL.md).
+ln -sfn "$R/google/google.mts" "$HOME/.local/bin/google"
 # sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
 ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 # mesh: the MeshCore radio on USB, and T3 Code over it from x270 (meshcore/SKILL.md).
