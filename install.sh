@@ -96,6 +96,7 @@ ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
 # cliproxy: CLIProxyAPI on asus (asus:8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
 ln -sfn "$R/cliproxy/nastav.mts" "$HOME/.local/bin/cliproxy-nastav"
 ln -sfn "$R/cliproxy/cliproxy-tunel.mts" "$HOME/.local/bin/cliproxy-tunel"
+ln -sfn "$R/cliproxy/katalog.mts" "$HOME/.local/bin/cliproxy-katalog"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
@@ -390,6 +391,9 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && [ -s "$HOME/.config/cliproxyapi/c
     systemctl --user daemon-reload && systemctl --user enable -q cliproxyapi.service &&
       systemctl --user restart cliproxyapi.service && echo "ok cliproxyapi.service"
   fi
+  # Katalóg modelov: oficiálny + Claude modely, ktoré v ňom ešte nie sú (cliproxy/katalog.mts).
+  bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/cliproxy/katalog.mts" ||
+    echo "<4>cliproxy-katalog failed: bun $R/cliproxy/katalog.mts" >&2
 fi
 if [ -s "$HOME/.config/cliproxy/env" ]; then
   bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/cliproxy/nastav.mts" ||
