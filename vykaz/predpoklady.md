@@ -38,7 +38,7 @@ Riadok bez popisu ide do posledného typu.
   1 min na 40 znakov jeho správy, nanajvýš 10 min; po odoslaní 1 min. Kým agent pracuje, to nie je jeho práca.
   Správa vnútri riadku, ktorý už v súbore je (jeho, upravený, zmazaný), ďalší čas nepridá. Zaostrené okno eSYST
   vlákna, Outlooku, Teams či pracovného súboru na x270 sa ráta celé, najviac 20 min naraz. Udalosti do 2 min od
-  seba sú jedno sedenie. Správy a vlákna projektov SPOTREX, eSYST…, Hurbanova, eSYSTAK a enex sú firemné
+  seba sú jedno sedenie. Správy a vlákna projektov SPOTREX, eSYST…, Hurbanova, eSYSTAK, enex a Vaultgarden sú firemné
   vždy (`FIREMNE` vo `vykaz.py`, aby ten istý deň vyšiel vždy rovnako); ostatné (Obhajoba práce, bez projektu) posúdi
   Haiku po jednej správe a vlákne. Sedenia sa skladajú len z firemných.
 - Vlastná práca popri firemnej (Karchi 21. 11.): čas, keď mal na x270 otvorené vlastné vlákno (nie eSYST), sa zo

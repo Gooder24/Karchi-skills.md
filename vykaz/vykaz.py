@@ -42,6 +42,11 @@ START = date(2026, 11, 1)  # earlier months were filled by hand
 STROJE = ["asus", "dell", "e540"]  # T3 on other machines; x270's own T3 is read locally
 CLAUDE = next((p for p in [Path.home() / ".local/share/mise/installs/claude/latest/claude",
                            Path.home() / ".local/bin/claude"] if p.exists()), "claude")
+OPENCODE = next((p for p in [Path.home() / ".local/share/mise/installs/opencode/latest/opencode",
+                             Path.home() / ".local/bin/opencode"] if p.exists()), None)
+CODEX = next((p for p in [Path.home() / ".local/share/mise/installs/codex/latest/bin/codex",
+                          Path.home() / ".local/bin/codex"] if p.exists()), None)
+CODEX_DOMY = [Path.home() / ".codex-t3code/infowork", Path.home() / ".codex-t3code/moj"]
 MESIACE = {1: "januar", 2: "februar", 3: "marec", 4: "april", 5: "maj", 6: "jun", 7: "jul", 8: "august",
            9: "September", 10: "oktober", 11: "november", 12: "december"}
 # Work is the time he spends in a thread: reading the agent's answer, thinking, typing. Before one of his
@@ -57,9 +62,9 @@ OSOBNE_MOST = 15  # minutes in his own (non-eSYST) threads that still keep one s
 MIN_SEDENIE = 0.5  # minutes: shorter sittings (their time without his own threads) are dropped (Karchi 24. 11.)
 # Projects that are eSYST work as a whole: their messages and threads count without asking the model, so the same
 # day always comes out the same. Other projects (Obhajoba práce, No project) are judged message by message.
-FIREMNE = ("SPOTREX", "eSYST", "Hurbanova", "eSYSTAK", "enex")  # not partsheet: his choir songbook (23. 11.)
+FIREMNE = ("SPOTREX", "eSYST", "Hurbanova", "eSYSTAK", "enex", "Vaultgarden")  # not partsheet: his choir songbook (23. 11.)
 KROK = 30        # seconds: start, end and duration are rounded to the nearest half minute
-PRAVIDLA = 6     # raise when the counting changes: days written by older rules are counted again (auto)
+PRAVIDLA = 7     # raise when the counting changes: days written by older rules are counted again (auto)
 ZOBUDENY = range(7, 23)  # the timer writes only by day: no model runs while he sleeps
 EKONOMIKA = "ekonomika@esyst.sk"  # Andrea Hanková, ekonomika eSYST
 PREDMET = "Karol Ľupták"  # the whole mail: this subject and the file, no text (Karchi 24. 11.)
@@ -292,23 +297,88 @@ def ciel():
     return t.split("## Čo sa ráta", 1)[1].split("\n## ", 1)[0].strip()
 
 
-def haiku(prompt, n):
-    """Numbered answers 1..n from Haiku; any gap, empty answer or error stops the run before anything is written."""
-    try:
-        r = subprocess.run([str(CLAUDE), "-p", "--model", "claude-haiku-5-5", prompt],
-                           capture_output=True, text=True, timeout=300)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        sys.exit(f"Haiku zlyhal: {e}")
+def _parsuj_odpovede(text, n):
     got = {}
-    for line in r.stdout.splitlines():
+    for line in (text or "").splitlines():
         m = re.match(r"\s*(\d+)\s*[:.)]\s*(\S.*)", line)
         if m:
             got[int(m[1])] = m[2].strip().rstrip(".")
-    if r.returncode != 0 or any(not got.get(i) for i in range(1, n + 1)):
-        if re.search(r"login|log in|auth|sign-in|setup-token", r.stdout + r.stderr, re.I):
-            notify("Výkaz nezapisuje: Claude na x270 nie je prihlásený (claude setup-token)")
-        sys.exit(f"Haiku zlyhal ({r.returncode}): {r.stdout[:300]} {r.stderr[:300]}")
-    return [got[i] for i in range(1, n + 1)]
+    return [got[i] for i in range(1, n + 1)] if all(got.get(i) for i in range(1, n + 1)) else None
+
+
+def _je_chyba_prihlasenia(text):
+    """True only when Claude really failed authentication, ignoring its routine sign-in expiry warning,
+    weekly/rate limits, and temporary network/DNS errors."""
+    bez_varovania = "\n".join(
+        l for l in (text or "").splitlines()
+        if not re.search(r"Warning:\s*this sign-in ends between", l, re.I)
+    )
+    if re.search(r"weekly limit|usage limit|rate limit|EAI_AGAIN|Can't reach|ETIMEDOUT|ENOTFOUND", bez_varovania, re.I):
+        return False
+    return bool(re.search(r"not logged in|please log ?in|authentication|invalid api key|setup-token|claude auth login", bez_varovania, re.I))
+
+
+def _zalozny_model(prompt, n):
+    """Fallback CLIs when Claude Haiku hits its weekly limit or fails: OpenCode free, then Codex (eSYST, then personal)."""
+    chyby = []
+    if OPENCODE:
+        try:
+            r = subprocess.run([str(OPENCODE), "run", "-m", "opencode/deepseek-v4.1-flash-free", prompt],
+                               capture_output=True, text=True, timeout=180)
+            ans = _parsuj_odpovede(r.stdout, n) if r.returncode == 0 else None
+            if ans:
+                return ans, chyby
+            chyby.append(f"opencode({r.returncode}): {(r.stderr or r.stdout).strip()[:120]}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            chyby.append(f"opencode: {e}")
+    if CODEX:
+        for dom in CODEX_DOMY:
+            if not dom.is_dir():
+                continue
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(prefix="vykaz-codex-", suffix=".txt", delete=False) as tf:
+                    tmp = Path(tf.name)
+                env = dict(os.environ, CODEX_HOME=str(dom))
+                r = subprocess.run(
+                    [str(CODEX), "exec", "--skip-git-repo-check", "-c", "model_reasoning_effort=low",
+                     "-s", "read-only", "-o", str(tmp), prompt],
+                    env=env, capture_output=True, text=True, timeout=180)
+                text = tmp.read_text() if tmp.exists() else ""
+                ans = _parsuj_odpovede(text, n) if r.returncode == 0 else None
+                if ans:
+                    return ans, chyby
+                chyby.append(f"codex/{dom.name}({r.returncode}): {(r.stderr or r.stdout).strip()[:120]}")
+            except (OSError, subprocess.TimeoutExpired) as e:
+                chyby.append(f"codex/{dom.name}: {e}")
+            finally:
+                if tmp:
+                    tmp.unlink(missing_ok=True)
+    return None, chyby
+
+
+def haiku(prompt, n):
+    """Numbered answers 1..n from Haiku, falling back to OpenCode/Codex on failure (e.g. weekly limit);
+    any gap, empty answer or error across all models stops the run before anything is written."""
+    claude_out = ""
+    claude_err = ""
+    claude_rc = 1
+    try:
+        r = subprocess.run([str(CLAUDE), "-p", "--model", "claude-haiku-5-5", prompt],
+                           capture_output=True, text=True, timeout=300)
+        claude_rc, claude_out, claude_err = r.returncode, r.stdout, r.stderr
+        ans = _parsuj_odpovede(claude_out, n) if claude_rc == 0 else None
+        if ans:
+            return ans
+    except (OSError, subprocess.TimeoutExpired) as e:
+        claude_err = str(e)
+    ans, zalohy_chyby = _zalozny_model(prompt, n)
+    if ans:
+        return ans
+    if _je_chyba_prihlasenia(claude_out + "\n" + claude_err):
+        notify("Výkaz nezapisuje: Claude na x270 nie je prihlásený (claude setup-token)")
+    extra = f" | fallback: {'; '.join(zalohy_chyby)}" if zalohy_chyby else ""
+    sys.exit(f"Haiku zlyhal ({claude_rc}): {claude_out[:240]} {claude_err[:240]}{extra}")
 
 
 def firemne(d, spravy, vlakna=()):
@@ -1195,15 +1265,31 @@ def zapis_den(d, sucho=False, aj_bez=False, znova=False):
     return nove
 
 
+def cas_overeny():
+    """System clock is NTP-synchronized and not reset to a pre-START BIOS date (dead CMOS battery guard)."""
+    try:
+        r = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode == 0 and r.stdout.strip() != "yes":
+            return False
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return datetime.now(TZ).date() >= START
+
+
 def auto():
+    if not cas_overeny():
+        print("Čas nie je synchronizovaný (NTP) alebo je neplatný, výkaz nič nezapisuje.")
+        return
     if datetime.now(TZ).hour not in ZOBUDENY:
         return
     hotove = stav().get("dni", {})
+    odoslane = json.loads(ODOSLANE.read_text()) if ODOSLANE.exists() else {}
     d, today = START, datetime.now(TZ).date()
     pridane = 0
     while d < today and datetime.now(TZ).hour in ZOBUDENY:
         v = hotove.get(str(d))
-        stare = not novy_den(v) and (not isinstance(v, dict) or v.get("pravidla", 1) != PRAVIDLA)
+        stare = not novy_den(v) and f"{d:%Y-%m}" not in odoslane and (not isinstance(v, dict) or v.get("pravidla", 1) != PRAVIDLA)
         if novy_den(v) or stare:
             # after two days dell or e540 asleep is left out, so the day gets written; without asus
             # (most of his threads) or the network nothing is written and the next run tries again
@@ -1282,6 +1368,9 @@ def posledny_den(d):
 def poslat(teraz=None):
     """Last day of the month from 20:00: the export file goes to ekonomika (once); a notification only when he has to act.
     A laptop that slept through 20:00 sends it when it wakes, until noon of the 1st."""
+    if teraz is None and not cas_overeny():
+        print("Čas nie je synchronizovaný (NTP) alebo je neplatný, výkaz nič neposiela.")
+        return
     teraz = teraz or datetime.now(TZ)
     d = teraz.date()
     mesiac = d if d == posledny_den(d) else (d - timedelta(days=1) if d.day == 1 and teraz.hour < 12 else None)
