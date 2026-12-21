@@ -102,6 +102,55 @@ def valid_usage(value):
     return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 100
 
 
+def cliproxy_env():
+    p = H / ".config/cliproxy/env"
+    if not p.exists():
+        return None
+    out = {}
+    for raw in p.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out[k.strip()] = v.strip().strip("\"'")
+    url = out.get("CLIPROXY_URL", "").rstrip("/")
+    key = out.get("CLIPROXY_MANAGEMENT_KEY", "")
+    return (url, key) if url and key else None
+
+
+def fetch_claude_usage():
+    proxy = cliproxy_env()
+    if proxy:
+        url, key = proxy
+        req = urllib.request.Request(f"{url}/v0/management/auth-files", headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=20) as response:
+            files = json.load(response).get("files") or []
+        claude = next((f for f in files if f.get("provider") == "claude" and not f.get("disabled") and f.get("auth_index")), None)
+        if claude:
+            payload = json.dumps({
+                "auth_index": claude["auth_index"],
+                "method": "GET",
+                "url": "https://api.anthropic.com/api/oauth/usage",
+                "header": {"Authorization": "Bearer $TOKEN$", "anthropic-beta": "oauth-2025-04-20"},
+            }).encode()
+            req2 = urllib.request.Request(
+                f"{url}/v0/management/api-call",
+                data=payload,
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req2, timeout=20) as response:
+                res = json.load(response)
+            code = int(res.get("status_code") or 0)
+            if not (200 <= code < 300):
+                raise urllib.error.HTTPError(url, code, f"proxy upstream HTTP {code}", None, None)
+            return json.loads(res["body"])["seven_day"]["utilization"]
+    tok = json.loads((H / ".claude/.credentials.json").read_text())["claudeAiOauth"]["accessToken"]
+    req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage", headers={
+        "Authorization": "Bearer " + tok, "anthropic-beta": "oauth-2025-04-20"})
+    with urllib.request.urlopen(req, timeout=20) as response:
+        return json.load(response)['seven_day']['utilization']
+
+
 def weekly():
     # Failed usage reads never mean a reset; only this private cache changes on errors.
     USAGE.parent.mkdir(parents=True, exist_ok=True)
@@ -118,11 +167,7 @@ def weekly():
             return None
         retry_after = 0
         try:
-            tok = json.loads((H / ".claude/.credentials.json").read_text())["claudeAiOauth"]["accessToken"]
-            req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage", headers={
-                "Authorization": "Bearer " + tok, "anthropic-beta": "oauth-2025-04-20"})
-            with urllib.request.urlopen(req, timeout=20) as response:
-                value = json.load(response)['seven_day']['utilization']
+            value = fetch_claude_usage()
             if not valid_usage(value):
                 raise ValueError('invalid usage')
         except urllib.error.HTTPError as error:

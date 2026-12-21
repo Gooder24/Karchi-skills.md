@@ -46,6 +46,13 @@ Pomocník cez `delegate_task` (Karchi, 2026-12-21) dostane to isté: `target.mod
 `high`, aj keď beží na inom stroji a robí dlhú implementáciu. Fable len keď ho Karchi menuje („cez Fable“) alebo na
 časť, na ktorej Opus už zlyhal (skill `zadanie`); 21. 12. išlo deväť pomocníkov OMEGA Linux na Fable bez dôvodu.
 
+CLIProxyAPI (Karchi, 2026-12-21): jedna centrálna proxy na asuse (`cliproxyapi.service`, len Tailscale `asus:8317`,
+domáca IP; nikdy na `vps`), pre oficiálny Claude Code a ChatGPT/Codex (OpenCode a Antigravity ostávajú mimo proxy).
+Kľúče sú mimo gitu v `~/.config/cliproxy/env` (`0600`) na všetkých štyroch strojoch; `cliproxy-nastav` (cez `install.sh`)
+nastaví `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`, `usageLimitSources.cliproxy` v T3 a po prihlásení Codex účtov
+do proxy aj `model_provider = "cliproxy"` v `~/.codex/config.toml`. Prihlásenie účtov na `http://asus:8317/management.html`
+(z x270 pomôže `cliproxy-tunel`, ktorý presmeruje callback porty `54545` a `1455` na asus).
+
 # Domovský priečinok na x270 (Karchi, 2026-12-17)
 
 V `~` na x270 sú len `Downloads`, `Work`, `school` a `osobné` a nič iné sa tam nikdy neukladá: ani na chvíľu, ani poznámka,

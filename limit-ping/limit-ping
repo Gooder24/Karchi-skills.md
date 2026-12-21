@@ -22,7 +22,7 @@ whose weekly limit is used up waits for the weekly reset instead of retrying eve
   limit-ping status   next ping and last seen weekly limit of each lane
 State: ~/.local/state/limit-ping/<lane>.json, log: ~/.local/state/limit-ping/log
 """
-import glob, json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time, urllib.request
 from datetime import datetime, timedelta
 
 H = os.path.expanduser("~")
@@ -97,16 +97,90 @@ def after_ping(lane, now, reset):
     return chain_after(lane, now, reset)
 
 
+def cliproxy_cfg():
+    p = f"{H}/.config/cliproxy/env"
+    if not os.path.exists(p):
+        return None
+    vals = {}
+    for raw in open(p):
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        vals[k.strip()] = v.strip().strip("\"'")
+    url = vals.get("CLIPROXY_URL", "").rstrip("/")
+    api = vals.get("CLIPROXY_API_KEY", "")
+    mgmt = vals.get("CLIPROXY_MANAGEMENT_KEY", "")
+    return (url, api, mgmt) if url and api else None
+
+
+def cliproxy_claude_env():
+    env = dict(os.environ)
+    cfg = cliproxy_cfg()
+    if cfg:
+        env["ANTHROPIC_BASE_URL"] = cfg[0]
+        env["ANTHROPIC_AUTH_TOKEN"] = cfg[1]
+    return env
+
+
+def cliproxy_claude_limits():
+    """Reads Claude 5-hour and 7-day utilization/resets through CLIProxyAPI when stream-json lacks them."""
+    cfg = cliproxy_cfg()
+    if not cfg or not cfg[2]:
+        return (None, None), None
+    url, _, mgmt = cfg
+    try:
+        req = urllib.request.Request(f"{url}/v0/management/auth-files", headers={"Authorization": f"Bearer {mgmt}"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            files = json.load(r).get("files") or []
+        claude = next((f for f in files if f.get("provider") == "claude" and not f.get("disabled") and f.get("auth_index")), None)
+        if not claude:
+            return (None, None), None
+        payload = json.dumps({
+            "auth_index": claude["auth_index"],
+            "method": "GET",
+            "url": "https://api.anthropic.com/api/oauth/usage",
+            "header": {"Authorization": "Bearer $TOKEN$", "anthropic-beta": "oauth-2025-04-20"},
+        }).encode()
+        req2 = urllib.request.Request(
+            f"{url}/v0/management/api-call",
+            data=payload,
+            headers={"Authorization": f"Bearer {mgmt}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req2, timeout=20) as r:
+            res = json.load(r)
+        if not (200 <= int(res.get("status_code") or 0) < 300):
+            return (None, None), None
+        body = json.loads(res["body"])
+        def parse_slot(slot):
+            if not isinstance(slot, dict) or slot.get("utilization") is None or not slot.get("resets_at"):
+                return None
+            return float(slot["utilization"]), int(datetime.fromisoformat(slot["resets_at"]).timestamp())
+        win = parse_slot(body.get("five_hour")) or (None, None)
+        week = parse_slot(body.get("seven_day"))
+        return win, week
+    except Exception:
+        return (None, None), None
+
+
 def ping_claude():
     out = subprocess.run(
         [f"{H}/.local/bin/claude", "-p", "Reply with the single word: ok", "--model", "claude-haiku-5-5",
          "--effort", "low", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
          "--no-session-persistence", "--setting-sources", "local", "--output-format", "stream-json",
-         "--verbose"], cwd=DIR, capture_output=True, text=True, timeout=300).stdout
+         "--verbose"], cwd=DIR, env=cliproxy_claude_env(), capture_output=True, text=True, timeout=300).stdout
     m = re.search(r'"five_hour":\{"utilization":([0-9.]+),"resetsAt":([0-9]+)', out)
     w = re.search(r'"seven_day":\{"utilization":([0-9.]+),"resetsAt":([0-9]+)', out)
-    return ('"is_error":false' in out, (float(m[1]) * 100, int(m[2])) if m else (None, None),
-            (float(w[1]) * 100, int(w[2])) if w else None, out)
+    ok = '"is_error":false' in out
+    win = (float(m[1]) * 100, int(m[2])) if m else (None, None)
+    week = (float(w[1]) * 100, int(w[2])) if w else None
+    if ok and (win[1] is None or week is None):
+        pwin, pweek = cliproxy_claude_limits()
+        if win[1] is None:
+            win = pwin
+        if week is None:
+            week = pweek
+    return ok, win, week, out
 
 
 def ping_codex(home):

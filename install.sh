@@ -93,6 +93,9 @@ ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
 # lakebed: a small page or app online on *.lakebed.app in seconds, its CLI in the sandbox on asus (lakebed/SKILL.md).
 ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
+# cliproxy: CLIProxyAPI on asus (asus:8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
+ln -sfn "$R/cliproxy/nastav.mts" "$HOME/.local/bin/cliproxy-nastav"
+ln -sfn "$R/cliproxy/cliproxy-tunel.mts" "$HOME/.local/bin/cliproxy-tunel"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
@@ -377,4 +380,18 @@ if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
     cp "$R/codex-unlock/t3-codex-unlock.service" "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now t3-codex-unlock.service && echo "ok t3-codex-unlock.service"
   fi
+fi
+# cliproxy: služba CLIProxyAPI na asuse (len keď existuje lokálny config.yaml mimo gitu) a nastavenie klientov
+# (Claude, Codex keď má v proxy účet, T3 hub) všade, kde je lokálny ~/.config/cliproxy/env.
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && [ -s "$HOME/.config/cliproxyapi/config.yaml" ] && command -v systemctl >/dev/null; then
+  unit="$HOME/.config/systemd/user/cliproxyapi.service"
+  if ! cmp -s "$R/cliproxy/cliproxyapi.service" "$unit" || ! systemctl --user is-enabled -q cliproxyapi.service 2>/dev/null; then
+    mkdir -p "$HOME/.config/systemd/user" && cp "$R/cliproxy/cliproxyapi.service" "$unit"
+    systemctl --user daemon-reload && systemctl --user enable -q cliproxyapi.service &&
+      systemctl --user restart cliproxyapi.service && echo "ok cliproxyapi.service"
+  fi
+fi
+if [ -s "$HOME/.config/cliproxy/env" ]; then
+  bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/cliproxy/nastav.mts" ||
+    echo "<4>cliproxy-nastav failed: bun $R/cliproxy/nastav.mts" >&2
 fi

@@ -1,0 +1,12 @@
+[Unit]
+Description=CLIProxyAPI proxy for Claude and ChatGPT/Codex (Tailscale asus:8317)
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/cli-proxy-api -config %h/.config/cliproxyapi/config.yaml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
