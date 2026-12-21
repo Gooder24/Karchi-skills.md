@@ -42,6 +42,9 @@ Predvolené modely v T3 (Karchi, 2026-12-20): nové vlákno začína najnovším
 najnovším modelom Codexu na high, Sol pred Astrou (dnes Astra 6.3, Sol 6.3 sám, keď ho účet ponúkne; `limit-fallback`).
 Antigravity má Neon high, OpenCode najsilnejší bezplatný model (`BEST` v `opencode-zadarmo/nastav.mts`). Denný limit
 OpenCode v T3 je odhad z histórie: bezplatné modely majú jeden spoločný limit pre všetky stroje za domácou IP.
+Pomocník cez `delegate_task` (Karchi, 2026-12-21) dostane to isté: `target.model` `claude-opus-5-5` a `options.effort`
+`high`, aj keď beží na inom stroji a robí dlhú implementáciu. Fable len keď ho Karchi menuje („cez Fable“) alebo na
+časť, na ktorej Opus už zlyhal (skill `zadanie`); 21. 12. išlo deväť pomocníkov OMEGA Linux na Fable bez dôvodu.
 
 # Domovský priečinok na x270 (Karchi, 2026-12-17)
 
