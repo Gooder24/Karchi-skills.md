@@ -33,7 +33,7 @@ if (!task && !closeId) {
   process.exit(2);
 }
 
-if (hostname() !== "karchi") {
+if (hostname() !== "karchi" && process.env.HELIUM_LOCAL !== "1") {
   // Not x270: hand the task over on stdin, so no quoting can break it; a login shell has bun on PATH.
   // If this side is stopped, the run on x270 still finishes and closes its own tabs.
   const remote = closeId ? `--zavri ${closeId}` : keep ? "--nechaj -" : "-";
@@ -47,14 +47,22 @@ if (hostname() !== "karchi") {
   process.exit(code === 0 ? 0 : 1);
 }
 
-const claude = Bun.which("claude") ?? `${homedir()}/.local/share/mise/installs/claude/latest/claude`;
+const claude = process.env.HELIUM_CLAUDE ?? Bun.which("claude") ?? `${homedir()}/.local/share/mise/installs/claude/latest/claude`;
 if (!existsSync(claude)) {
   console.error(`helium: na x270 chýba claude (${claude})`);
   process.exit(1);
 }
 
+// Claude Code disables claude.ai connectors (including Claude in Chrome) whenever ANTHROPIC_BASE_URL /
+// ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY is set (CLIProxyAPI sets them in ~/.claude/settings.json).
+// --setting-sources "" and a stripped env let helium use x270's native claude.ai OAuth login without touching settings.json.
+const chromeEnv: Record<string, string | undefined> = { ...process.env };
+delete chromeEnv.ANTHROPIC_BASE_URL;
+delete chromeEnv.ANTHROPIC_AUTH_TOKEN;
+delete chromeEnv.ANTHROPIC_API_KEY;
+
 // setsid: a signal sent to this process group (timeout, Ctrl+C) must not kill the cleanup run.
-const chrome = ["setsid", claude, "--chrome", "--allowedTools", "mcp__claude-in-chrome__*"];
+const chrome = ["setsid", claude, "--chrome", "--setting-sources", "", "--allowedTools", "mcp__claude-in-chrome__*"];
 
 // Closes the tab group of session `id` (a resumed session still sees its group; a new one does not).
 async function close(id: string) {
@@ -63,7 +71,7 @@ async function close(id: string) {
       "Call tabs_context_mcp without createIfEmpty. If you have a tab group, close every tab in it with " +
       "tabs_close_mcp. Touch nothing else. Start your answer with one line: ZATVORENÉ: <count> kariet, skupina prázdna " +
       "(or what is still open)."],
-    { cwd: "/tmp", stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    { cwd: "/tmp", env: chromeEnv, stdin: "ignore", stdout: "pipe", stderr: "ignore" },
   );
   // The resumed session reads AGENTS.md and may add its own footer, so pick the asked-for line.
   const lines = (await new Response(c.stdout).text()).split("\n").filter((l) => l.trim());
@@ -99,6 +107,7 @@ ${task}`;
 
 const p = Bun.spawn([...chrome, "--session-id", id, "-p", prompt], {
   cwd: "/tmp",
+  env: chromeEnv,
   stdin: "ignore",
   stdout: "inherit",
   stderr: "pipe",
