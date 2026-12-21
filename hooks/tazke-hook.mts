@@ -84,7 +84,7 @@ if (import.meta.main) {
         hookEventName: "PreToolUse",
         permissionDecision: "allow",
         updatedInput: { ...input.tool_input, command: next },
-        additionalContext: "Ťažká časť príkazu beží na asuse cez `tazke` (AGENTS.md, Ťažké príkazy).",
+        additionalContext: "Ťažká časť príkazu beží na asuse cez `tazke` (`stroje.md`, Ťažké príkazy).",
       },
     }),
   );

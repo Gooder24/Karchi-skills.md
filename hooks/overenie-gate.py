@@ -31,6 +31,10 @@ from datetime import datetime
 
 LOG = os.environ.get("OVERENIE_GATE_LOG") or os.path.expanduser("~/.claude/overenie-gate.jsonl")
 
+# Off since 2026-12-22, while Karchi tries the short AGENTS.md: the plan before the first edit and the verifier's yes
+# before „čakám na tvoje áno“. The `Overenie:` line and the look at what he sees stay. "1" turns both on again.
+STRICT = os.environ.get("OVERENIE_GATE_STRICT", "0") == "1"
+
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "RemoteTrigger", "CronCreate", "CronDelete",
               "Workflow", "SendMessage", "PushNotification", "TaskStop"}
 READONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup"}
@@ -263,6 +267,8 @@ def marked_rows(text):
 
 def waiting_without_referral(text, status, t0, cwd):
     """Why the reply's „čakám na tvoje áno“ bullets may not wait for Karchi yet, or "" when none or a verdict gave each back."""
+    if not STRICT:
+        return ""
     rows = len(WAITING_ROW.findall(QUOTED.sub("", FENCE.sub("", norm(text)))))
     if not rows:
         return ""
@@ -277,7 +283,7 @@ def waiting_without_referral(text, status, t0, cwd):
     if referrals >= rows:
         return ""
     return (f"the reply has {rows} bullet(s) waiting for Karchi's yes („čakám na tvoje áno“), but the verdict of this turn gave only "
-            f"{referrals} step(s) back to him under `Na schválenie:`. AGENTS.md „Áno od overovateľa“: he wants the run "
+            f"{referrals} step(s) back to him under `Na schválenie:`. Skill overenie: he wants the run "
             "finished before he is interrupted. Put each such step into a brief under `Na schválenie:` (one line per step) "
             "and run verify.sh; each verifier answers `áno` or `Karchi – <why>`. Do every step no verifier gives to "
             "Karchi now and verify it in the next round. Keep „čakám na tvoje áno“ only for steps a verifier gave back to him, and end "
@@ -319,7 +325,7 @@ def decide_status(event):
             problem = (f"{ev} records {needed} check(s) that failed or could not be verified (in one verifier), "
                        f"but the reply marks only {marked}. One Nehotové bullet per such check, in your own words, "
                        "marked (neprešlo), (nedá sa overiť) or opravené, neoverené; no separate list of findings "
-                       "(AGENTS.md „Koniec odpovede“).")
+                       "(skill overenie, „Report“).")
         elif ev and not orange:
             log("pass-evidence", event, evidence=ev)
             return None
@@ -425,7 +431,7 @@ def plan_of(cwd, paths, t0):
 
 def check_plan(event):
     """PreToolUse: why this edit has to wait for a plan, or None."""
-    if os.environ.get("OVERENIE_VERIFIER") or event.get("agent_id") or event.get("tool_name") not in PLAN_TOOLS:
+    if not STRICT or os.environ.get("OVERENIE_VERIFIER") or event.get("agent_id") or event.get("tool_name") not in PLAN_TOOLS:
         return None
     cwd = event.get("workspace_cwd") or event.get("cwd")
     paths = [os.path.normpath(os.path.join(cwd, os.path.expanduser(p))) if isinstance(cwd, str) else p

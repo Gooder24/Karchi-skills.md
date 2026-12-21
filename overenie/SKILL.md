@@ -102,7 +102,7 @@ file, a section per verifier:
 - Claude Opus 5.5 at high effort, every time.
 - The first of this chain that writes a verdict, so a used-up limit moves to the next:
   1. OpenCode free, DeepSeek V4.1 Flash at high, without an account (one free limit for the home public IP).
-  2. GPT Sol 6.2 at high on his own ChatGPT (`~/.codex-t3code/moj`).
+  2. GPT Sol 6.2 at high on his own ChatGPT (`~/.codex-t3code/moj`), skipped while that account does not offer Sol.
   3. GPT Sol 6.2 at high on the Infowork ChatGPT (`~/.codex-t3code/infowork`).
   4. Gemini 4 Neon at high through Antigravity (agy-guard), on T3's account Môj, then Karel (`agy-ucet`).
 
@@ -163,16 +163,15 @@ tries to break each, and reruns run.sh only when it doubts your output or the br
 shares, the brief says `Hĺbka: dôkladná` and it re-checks every check the fix can reach. It never trusts the builder's
 word on a check it judges. Then report what is still failing.
 
-A step you would ask his yes for goes to the verifier first (AGENTS.md „Áno od overovateľa“): a `Na schválenie:`
+When you run the verifier anyway, a step you would ask his yes for can go to it first: a `Na schválenie:`
 section in the brief, one line per step, ideally in the first round. Do every step no verifier gives to `Karchi`; the
 targeted round verifies them. When those steps turn up only at the round cap, two more rounds are allowed beyond it:
 one that answers them, one that verifies the steps it approved. A step either verifier gives to `Karchi` stays a Nehotové
-bullet with „čakám na tvoje áno“, and the Stop hook lets the reply through only when the verdict on its `Overenie:` line
-gives back at least as many steps as the reply has such bullets.
+bullet with „čakám na tvoje áno“.
 
 ## 4. Report
 
-No report page: he does not read one (10. 11.). The reply has the one shape of AGENTS.md „Koniec odpovede“ and no
+No report page: he does not read one (10. 11.). The reply has the shape AGENTS.md gives („Odpoveď po práci“) and no
 list of findings of its own: each check the verdict did not pass is a Nehotové bullet in your own words with `(neprešlo)` or
 `(nedá sa overiť)`, a finding you fixed without another verifier round is a bullet „opravené, neoverené“, and
 only what a verdict passed goes into Hotové. A Broken or Unverified side note you do not fix stays out of the reply. The `Overenie:` line with the path of `verdikt.md` ends it.

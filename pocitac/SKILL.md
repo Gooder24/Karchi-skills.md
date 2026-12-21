@@ -47,7 +47,7 @@ Never wait silently on a background poll. When he answers, check yourself that t
   page open, he types it there (tell him which tab and field), and after his answer you finish and run
   `helium --zavri <id>` (the id `helium --nechaj` printed); or you switch to tool 3 with `request_secret`.
 - A code from SMS or an authenticator app, a CAPTCHA, a card payment or anything with money.
-- A step the verifier returned to him (AGENTS.md, „Áno od overovateľa“).
+- A step the verifier returned to him (skill overenie).
 
 A login window you leave for him stays open 30 minutes or more; one that closes unnoticed costs him the whole step
 again (it happened twice on 2026-11-18 and on 2026-12-06).

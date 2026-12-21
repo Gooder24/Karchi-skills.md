@@ -43,7 +43,7 @@ one-line fixes, "nechcem X") and put it in the file, so none of it comes back as
 
 ## 3. Report
 
-End in the one shape of AGENTS.md „Koniec odpovede“, with no separate list of checks: each check that passed is a
+End in the one shape of AGENTS.md („Odpoveď po práci“), with no separate list of checks: each check that passed is a
 Hotové bullet with its evidence, the commit (`repo@sha`) and where it runs (URL or service); each that did not is a
 Nehotové bullet; his one step is a bullet starting **Ty:**.
 He asked "takže už to funguje? commitol si?" 28 times this month: answer those questions before he

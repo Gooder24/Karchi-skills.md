@@ -14,7 +14,7 @@ opens on any network and none of his machines has to run.
 |---|---|
 | Look at a design or try a flow here in the thread | skill `ukazka` (`html_render`), nothing is published |
 | Open it on a phone, send the link to someone, several people write into it, for days | Lakebed |
-| It should last, needs its own domain, npm packages, a schedule, or more than 1 MiB of data | `hp` (AGENTS.md, Hosting) |
+| It should last, needs its own domain, npm packages, a schedule, or more than 1 MiB of data | `hp` (`~/.work/karchi-skills/stroje.md`, Hosting) |
 
 The address is public: anyone who has it can open the app. Only made-up data, or data that the people who get the link
 may all see. Nothing from eSYST, no customers, no passwords, no chats. Lakebed is an alpha without backups, so nothing

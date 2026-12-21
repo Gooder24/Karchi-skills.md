@@ -176,9 +176,14 @@ p = os.path.realpath(sys.argv[1]); line = "model_auto_compact_token_limit = 3500
 old = open(p).read() if os.path.exists(p) else ""
 rest = [l for l in old.splitlines(True) if not re.match(r"model_auto_compact_token_limit\s*=", l)]
 new = line + "".join(rest)
+# Codex 0.176+ lists skills by name only, so an agent cannot tell what a skill is for (2026-12-22).
+flag = "omit_skill_descriptions = false\n"
+if not re.search(r"(?m)^\s*(features\.)?omit_skill_descriptions\s*=", new):
+    new, n = re.subn(r"(?m)^\[features\][^\n]*\n", lambda m: m.group(0) + flag, new, count=1)
+    if not n: new = new.rstrip("\n") + "\n\n[features]\n" + flag
 if new != old:
     open(p, "w").write(new)  # in place, so links to it stay
-    print("ok Codex config: auto-compact 350k")
+    print("ok Codex config: auto-compact 350k, skill descriptions")
 PY
 fi
 # Antigravity CLI (agy) asks before reading files outside the workspace, so a skill it picks would wait for a

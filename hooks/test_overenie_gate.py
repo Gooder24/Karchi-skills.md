@@ -23,6 +23,7 @@ TMP = tempfile.mkdtemp(prefix="overenie-gate-test-")
 LOG = os.path.join(TMP, "gate.jsonl")
 # LOG is read when the hook is loaded, so it is set before that.
 os.environ["OVERENIE_GATE_LOG"] = LOG
+os.environ["OVERENIE_GATE_STRICT"] = "1"  # the gates that are off by default are tested too
 _loader = importlib.machinery.SourceFileLoader("overenie_gate", str(Path(__file__).with_name("overenie-gate.py")))
 _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 gate = importlib.util.module_from_spec(_spec)
@@ -299,6 +300,10 @@ class StartGate(GateTest):
 
     def plan(self, text, age=0):
         return self.verdict(text, name="plan.md", age=age)
+
+    def test_no_plan_needed_unless_strict(self):
+        with patch.object(gate, "STRICT", False):
+            self.assertIsNone(gate.check_plan(self.event()))
 
     def test_edit_without_plan_waits(self):
         self.assertIn("no overenie/plan.md", gate.check_plan(self.event()))

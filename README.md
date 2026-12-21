@@ -4,7 +4,8 @@ Personal skills for Claude, Codex and Antigravity. Each folder with a `SKILL.md`
 hooks, services and commands listed below.
 
 [`AGENTS.md`](AGENTS.md) holds Karchi's rules for every agent on every machine; `install.sh` links it as
-`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`.
+`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`. Keep it under 24,000 bytes: Antigravity cuts
+off the rest. [`stroje.md`](stroje.md) has the details of machines, accounts and hosting, which an agent opens when needed.
 
 ## Requirements
 
@@ -110,7 +111,7 @@ downloading a browser, and it no longer opens the PDF. `prezentacie/academic-ppt
 without its README and PDF (commit 9f2b703, 2026-07-14, MIT, `LICENSE` kept; the `license` line of its
 frontmatter said Proprietary and is corrected). In both, `SKILL.md` is renamed to `GUIDE.md`, so no agent lists them as skills of their own, the `description` starts with a pointer to
 `prezentacie` and a note under the title says what `prezentacie` overrides. To update one, copy the same files from upstream
-again. The section „Ako pracovať“ in `AGENTS.md` is translated and adapted from T3 Code's `AGENTS.md`
+again. Parts of `AGENTS.md` are translated and adapted from T3 Code's `AGENTS.md`
 ([pingdotgg/t3code](https://github.com/pingdotgg/t3code), MIT, `LICENSE-t3code`). The detector needs Node 18+ (asus, dell and x270 have it; e540 does not).
 
 ## One-off skills

@@ -55,6 +55,8 @@ run_sol() {  # <account>: T3's Codex logins live in ~/.codex-t3code/<account>; ~
   if ! grep -qE '^[[:space:]]*model_provider[[:space:]]*=[[:space:]]*"cliproxy"' "$h/config.toml" 2>/dev/null; then
     [ -f "$h/auth.json" ] && CODEX_HOME=$h "$c" login status >/dev/null 2>&1 || return 1
   fi
+  # An account whose plan does not offer Sol fails at once (Môj since 2026-12-10); the list is Codex's own cache.
+  [ ! -s "$h/models_cache.json" ] || grep -q '"gpt-6.2-sol"' "$h/models_cache.json" || return 1
   t=$(date +%s)
   CODEX_HOME=$h timeout 3600 "$c" exec --skip-git-repo-check -s danger-full-access -C "$PWD" -m gpt-6.2-sol \
     -c model_reasoning_effort=high --json "$(prompt "$d")" < /dev/null > "$d/output.jsonl" 2> "$d/stderr.txt"

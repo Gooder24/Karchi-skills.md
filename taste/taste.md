@@ -111,7 +111,7 @@ says now applies.
 - **Steps he does by hand must be exact, short and only what is known** ("it's happened several times that when
   you write a longer text and give me instructions, they don't match what I actually have to do", 2026-10-29,
   after guessed NicNames labels and a Cloudflare "Authorize" button he never saw).
-  - His steps are Nehotové bullets starting **Ty:** (AGENTS.md „Koniec odpovede“), one action per line, values to type in code blocks.
+  - His steps are Nehotové bullets starting **Ty:** (AGENTS.md „Odpoveď po práci“), one action per line, values to type in code blocks.
   - Name the site or app where the steps happen, with its address (e.g. "on nicnames.com"). Never point at
     "the page from your screenshot"; show the image again if it helps. Keep links that are not a step out of the
     list: he read a side link to another registrar as the place to go.
@@ -147,7 +147,7 @@ all it took was for me to word it right". One short request should be enough: wo
 (that time: real data in the test site on dell) and get there in one go.
 
 - **His home folder holds four folders** (2026-12-17): Downloads, Work, school, osobné. Downloads is a place things pass
-  through, 7 days and gone, with no folder of an app in it ("why do I have weft in Downloads"). Details in AGENTS.md.
+  through, 7 days and gone, with no folder of an app in it ("why do I have weft in Downloads"). Details in `stroje.md` of karchi-skills.
 - **"Do you have X?" means "find X wherever I keep it".** Before saying it is not there, read the project
   memory files themselves (not just the index; another thread may have changed them), then search every
   machine you can reach. Reading on his machines is part of the request; changing anything there still
