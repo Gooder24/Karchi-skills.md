@@ -125,8 +125,9 @@ test("buildRemoteCommand preserves spaces, single quotes and shell metacharacter
   const fakeGoogle = join(binDir, "google");
   writeFileSync(
     fakeGoogle,
-    `#!/usr/bin/env bun
-console.log(JSON.stringify(process.argv.slice(2)));
+    `#!/usr/bin/env python3
+import json, sys
+print(json.dumps(sys.argv[1:]))
 `,
   );
   chmodSync(fakeGoogle, 0o755);
