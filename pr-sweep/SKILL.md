@@ -26,7 +26,8 @@ Default to the PRs named or linked in the thread.
 Fetch `origin` (where a local clone exists) and record each PR's exact `headSha`, base branch, CI checks, unresolved
 review threads, and mergeability/conflicts against current `main`.
 
-If the user asks only to rank or audit the PRs, stop after Step 3 and report (Step 6): do not merge or close anything.
+If the user asks only to rank or audit the PRs, stop after Step 3 and report (Step 6): do not merge or close anything,
+and list his own repos' PRs under Otvorené too, each with what cleaning it up would take.
 
 ## 2. Score win and shipping risk separately
 
@@ -71,13 +72,15 @@ Keep each reviewer independent and read-only:
 
 Repo ownership strictly limits what `pr-sweep` may merge:
 
-- **Karchi's own repos** (`Gooder24/*`, excluding forks and eSYST repos): may merge unanimous low-risk PRs automatically
-  (unless the user asked for rank-only).
+- **Karchi's own repos** (`Gooder24/*`, excluding forks and eSYST repos): an open PR there is an error (AGENTS.md,
+  GitHub). Merge unanimous low-risk PRs automatically (unless the user asked for rank-only). A held PR whose work is still
+  wanted: fix what the reviewers named and get it into `main` (skill `github`), then close the PR with one sentence and
+  the commit. An obsolete one: close it at once with one sentence why. Neither needs his yes.
 - **eSYST work repos** (`e-SYST/*`, `enex-crz-email-mvp`): never merge without Karchi's explicit yes in the thread.
   Prepare the unanimous list and ask once — unless he already authorized merging in the sweep prompt (in SPOTREX, only
   when he explicitly said `full send` or authorized merge).
-- **Other people's open-source repos** (`oss-prispevky`): never merge, never close, never post comments without Karchi's
-  explicit approval. Report live status and ranking only.
+- **Other people's open-source repos** (`oss-prispevky`): never merge, not even when he asks; only the maintainers
+  merge there. Never close or comment without his explicit yes. Report live status and ranking only.
 - **Closed PRs**: never reopen or merge; audit and rank only.
 
 Where merging is allowed, merge a PR **only** when every panel reviewer agrees on the exact same `headSha` with
@@ -100,11 +103,12 @@ explicitly asks.
 If a merge touches files shared with another qualifying PR in the batch, re-check that PR against the updated `main`
 before merging it.
 
-## 5. Close obsolete PRs (only when authorized)
+## 5. Close obsolete PRs
 
-Close a PR only when the user explicitly authorized closing (never in eSYST without yes, never in foreign repos), no
-reviewer argues to keep it, and there is a clear verified reason (already superseded on `main`, duplicate, or
-fundamentally wrong approach).
+In his own repos close obsolete PRs without asking (section 4); a reviewer who wants the work kept makes it a
+still-wanted PR (fix it into `main`, then close), never a reason to leave it open. In eSYST close only after his yes, in
+foreign repos only after his explicit yes; there a reviewer's objection holds the PR. Every close needs a clear verified
+reason (already superseded on `main`, duplicate, or fundamentally wrong approach).
 
 Never close a PR just for a merge conflict or a fixable risk. Leave a brief comment following `leaving-pr-comments`
 before closing.
@@ -116,5 +120,5 @@ Write the final report in Slovak for Karchi. Link every PR with its verified Git
 - One overview table with colored column headers (`⚪ PR`, `🔵 Repo`, `🟣 Prínos`, `🟤 Riziko`, `🟡 Verdikt`)
 - **Zlúčené:** PR link, merge commit, win, and one-line reason all agreed
 - **Zavreté:** PR link and exact reason (if any)
-- **Otvorené (zoradené podľa prínosu a rizika):** PR link, win, risk, where reviewers disagreed, and the exact fix, test,
+- **Otvorené (zoradené podľa prínosu a rizika):** only eSYST and foreign PRs (his own repos end with none open, except in a rank-only run); PR link, win, risk, where reviewers disagreed, and the exact fix, test,
   or decision needed to make it ready (one sentence per PR)
