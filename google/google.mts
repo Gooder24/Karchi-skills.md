@@ -56,12 +56,17 @@ Nápoveda služby: google moj drive --help`);
   process.exit(2);
 }
 
-function shellQuote(arg: string): string {
+export function shellQuote(arg: string): string {
   return `'${arg.replace(/'/g, "'\\''")}'`;
 }
 
+export function buildRemoteCommand(args: string[]): string {
+  const inner = ["~/.local/bin/google", ...args.map(shellQuote)].join(" ");
+  return `bash -lc ${shellQuote(inner)}`;
+}
+
 async function runOnAsus(args: string[]): Promise<never> {
-  const remoteCmd = `bash -lc '~/.local/bin/google ${args.map(shellQuote).join(" ")}'`;
+  const remoteCmd = buildRemoteCommand(args);
   const proc = Bun.spawn(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "asus", remoteCmd], {
     stdin: "inherit",
     stdout: "inherit",

@@ -8,6 +8,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildRemoteCommand } from "../google/google.mts";
 
 const GOOGLE = join(import.meta.dir, "../google/google.mts");
 const root = mkdtempSync(join(tmpdir(), "google-cli-test-"));
@@ -115,4 +116,33 @@ test("unknown account fails with exit 2 and names valid accounts", () => {
   expect(run.exitCode).toBe(2);
   expect(run.stderr.toString()).toContain("karollupi6@gmail.com");
   expect(run.stderr.toString()).toContain("karelluptak@gmail.com");
+});
+
+test("buildRemoteCommand preserves spaces, single quotes and shell metacharacters across ssh + bash -lc", () => {
+  const fakeHome = join(root, "remote-home");
+  const binDir = join(fakeHome, ".local/bin");
+  mkdirSync(binDir, { recursive: true });
+  const fakeGoogle = join(binDir, "google");
+  writeFileSync(
+    fakeGoogle,
+    `#!/usr/bin/env bun
+console.log(JSON.stringify(process.argv.slice(2)));
+`,
+  );
+  chmodSync(fakeGoogle, 0o755);
+
+  const args = [
+    "moj",
+    "drive",
+    "search_files",
+    "--query",
+    "title contains 'Dokument' and $HOME $(echo nope) `id`",
+  ];
+  const remoteCmd = buildRemoteCommand(args);
+  // Simulate ssh running remoteCmd in a remote shell (bash -c remoteCmd -> bash -lc '~/.local/bin/google ...')
+  const run = Bun.spawnSync(["bash", "-c", remoteCmd], {
+    env: { ...process.env, HOME: fakeHome },
+  });
+  expect(run.exitCode).toBe(0);
+  expect(JSON.parse(run.stdout.toString().trim())).toEqual(args);
 });

@@ -79,79 +79,11 @@ async function launchKeepBrowser(profileDir: string): Promise<CdpClient> {
   );
 
   let browserWs = "";
-  let port = "";
-  const reader = proc.stderr.getReader();
-  const deadline = Date.now() + 20_000;
-  try {
-    for (let buf = ""; !port; ) {
-      if (Date.now() > deadline) throw new Error("Chromium sa nespustil do 20 s");
-      const { value, done } = await reader.read();
-      if (done) throw new Error(`Chromium skončil predčasne: ${buf.slice(-300)}`);
-      buf += new TextDecoder().decode(value);
-      const m = buf.match(/DevTools listening on (ws:\/\/[^:]+:(\d+)\/\S+)/);
-      if (m) [browserWs, port] = [m[1]!, m[2]!];
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const pages = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{
-    type: string;
-    webSocketDebuggerUrl: string;
-  }>;
-  const target = pages.find((p) => p.type === "page");
-  if (!target) {
-    proc.kill();
-    await proc.exited;
-    throw new Error("Chromium neotvoril žiadnu kartu");
-  }
-
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise<void>((ok, fail) => {
-    ws.addEventListener("open", () => ok(), { once: true });
-    ws.addEventListener("error", () => fail(new Error("WebSocket chyba CDP")), { once: true });
-  });
-
-  let nextId = 0;
-  const waiting = new Map<number, (r: CdpReply) => void>();
-  ws.addEventListener("message", (ev) => {
-    const msg = JSON.parse(String(ev.data)) as CdpReply | CdpEvent;
-    if ("id" in msg && typeof msg.id === "number") {
-      waiting.get(msg.id)?.(msg);
-      waiting.delete(msg.id);
-    }
-  });
-
-  const send = <T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> =>
-    new Promise<T>((ok, fail) => {
-      const id = ++nextId;
-      const timer = setTimeout(() => {
-        waiting.delete(id);
-        fail(new Error(`CDP timeout: ${method}`));
-      }, 30_000);
-      waiting.set(id, (r) => {
-        clearTimeout(timer);
-        if (r.error) fail(new Error(`${method}: ${r.error.message}`));
-        else ok(r.result as T);
-      });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-
-  const evalJson = async <T = unknown>(expression: string): Promise<T> => {
-    const res = await send<{ result?: { value?: string }; exceptionDetails?: { text?: string } }>("Runtime.evaluate", {
-      expression: `JSON.stringify((() => { ${expression} })())`,
-      returnByValue: true,
-      awaitPromise: true,
-    });
-    if (res.exceptionDetails) {
-      throw new Error(`JS chyba: ${res.exceptionDetails.text ?? "unknown"}`);
-    }
-    return JSON.parse(res.result?.value ?? "null") as T;
-  };
+  let ws: WebSocket | undefined;
 
   const close = async () => {
     try {
-      ws.close();
+      ws?.close();
     } catch {}
     if (browserWs) {
       try {
@@ -181,9 +113,87 @@ async function launchKeepBrowser(profileDir: string): Promise<CdpClient> {
     }
   };
 
-  await send("Page.enable");
-  await send("Runtime.enable");
-  return { send, evalJson, close };
+  try {
+    let port = "";
+    const reader = proc.stderr.getReader();
+    const deadline = Date.now() + 20_000;
+    try {
+      for (let buf = ""; !port; ) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new Error("Chromium sa nespustil do 20 s");
+        const chunk = await Promise.race([
+          reader.read(),
+          Bun.sleep(remaining).then(() => ({ value: undefined, done: true as const, timedOut: true as const })),
+        ]);
+        if ("timedOut" in chunk) throw new Error("Chromium sa nespustil do 20 s");
+        if (chunk.done) throw new Error(`Chromium skončil predčasne: ${buf.slice(-300)}`);
+        buf += new TextDecoder().decode(chunk.value);
+        const m = buf.match(/DevTools listening on (ws:\/\/[^:]+:(\d+)\/\S+)/);
+        if (m) [browserWs, port] = [m[1]!, m[2]!];
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const pages = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{
+      type: string;
+      webSocketDebuggerUrl: string;
+    }>;
+    const target = pages.find((p) => p.type === "page");
+    if (!target) {
+      throw new Error("Chromium neotvoril žiadnu kartu");
+    }
+
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise<void>((ok, fail) => {
+      ws!.addEventListener("open", () => ok(), { once: true });
+      ws!.addEventListener("error", () => fail(new Error("WebSocket chyba CDP")), { once: true });
+    });
+
+    let nextId = 0;
+    const waiting = new Map<number, (r: CdpReply) => void>();
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(String(ev.data)) as CdpReply | CdpEvent;
+      if ("id" in msg && typeof msg.id === "number") {
+        waiting.get(msg.id)?.(msg);
+        waiting.delete(msg.id);
+      }
+    });
+
+    const send = <T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> =>
+      new Promise<T>((ok, fail) => {
+        const id = ++nextId;
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          fail(new Error(`CDP timeout: ${method}`));
+        }, 30_000);
+        waiting.set(id, (r) => {
+          clearTimeout(timer);
+          if (r.error) fail(new Error(`${method}: ${r.error.message}`));
+          else ok(r.result as T);
+        });
+        ws!.send(JSON.stringify({ id, method, params }));
+      });
+
+    const evalJson = async <T = unknown>(expression: string): Promise<T> => {
+      const res = await send<{ result?: { value?: string }; exceptionDetails?: { text?: string } }>("Runtime.evaluate", {
+        expression: `JSON.stringify((() => { ${expression} })())`,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (res.exceptionDetails) {
+        throw new Error(`JS chyba: ${res.exceptionDetails.text ?? "unknown"}`);
+      }
+      return JSON.parse(res.result?.value ?? "null") as T;
+    };
+
+    await send("Page.enable");
+    await send("Runtime.enable");
+    return { send, evalJson, close };
+  } catch (e) {
+    await close();
+    throw e;
+  }
 }
 
 type KeepPageState = {
