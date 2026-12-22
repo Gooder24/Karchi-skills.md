@@ -26,6 +26,11 @@ says now applies.
   photo prints) uses the typeface its own website or posters use, even when its brand manual names another
   ("fixni aby to bol ZMM font čo sa používa na fotkách alebo na stránke špeciálne aby to nebol AI font",
   2026-12-14, after Radio Canada from the ZMM manual; zmm.sk uses Ubuntu).
+- **A rebuilt program looks and works like its original.** A Linux version of an existing program keeps the
+  original's windows, menus, keys, colours and names; it only runs natively, is faster and leaves out the original's
+  faults ("prečo to vyzerá a nefunguje tak isto ako originál", "chcel aby to aj vyzeralo ako windows ale iba aby to
+  fungovalo na linuxe a bolo rýchlejšie", 2026-12-22, about omega-linux in the pixel-art look). The pixel-art
+  identity above is for Karchi's own apps.
 
 ## Presentations
 
