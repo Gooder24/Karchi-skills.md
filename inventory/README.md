@@ -34,9 +34,21 @@ WantedBy=default.target
 CPU, memory, disk, temperature and per-service cgroup usage from /proc and /sys. `automations/manager.py` adds
 login-free GET `/_automations/data` and `/_automations/stats` (tailnet and localhost only) to the existing server; all
 POSTs are rejected. Live samples run every 5 s while the page is open, otherwise every minute, over shared SSH connections.
+`GET /_automations/ai` returns the CLIProxyAPI state and the daily tokens; `dvoriste.xyz/stroje` reads both.
 The Weft page lists every process directly for Ctrl+F. There are no deletion actions or extra controls.
 Source/frontend deployment notes: Gooder24/weft `server/automations/README.md`.
 
 Every five minutes the existing process refreshes a 0600 per-host cache; failures retain the previous
 host data with an offline marker. Cron results without existing logs stay unknown. The integration does
 not read the inbox or enable scheduled jobs. Previous mutation APIs and agent deletion code were removed.
+
+What `/stats` and `/ai` add for `dvoriste.xyz/stroje` (state in `~/.cache/prehlad/`, so it survives a restart):
+
+- `peaks.py`: the highest CPU and RAM of the last 24 h per host (`cpu_peak_24h`, `mem_peak_24h`).
+- `proxy.py`: CLIProxyAPI state and accounts. Keys come from `~/.config/cliproxy/env` and never leave the
+  process; accounts go out under a label, never as a mail address, and only whitelisted fields are passed on.
+- `tokens.py`: daily tokens by model and project, counted on each machine from the Claude Code and Codex session
+  logs. Only numbers are stored, no prompts or replies. OpenCode, Antigravity and claude.ai are not counted.
+- `jobs.py`: heavy jobs running on asus right now (tazke, spevnik-audio, ffmpeg, OCR/import, builds).
+
+Checks: `bun test features/prehlad-zber.test.ts`.

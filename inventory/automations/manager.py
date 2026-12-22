@@ -15,6 +15,12 @@ import threading
 import time
 
 HERE=Path(__file__).parent
+sys.path.insert(0,str(HERE))
+import jobs
+import peaks
+import proxy
+import tokens
+
 CACHE=Path.home()/'.cache/prehlad/automations.json'
 MASTERS=Path.home()/'.cache/prehlad/ssh'
 HOSTS=['asus','dell','e540','hp','x270','vps']
@@ -221,8 +227,10 @@ def start():
 
 # Live load. Samples every LIVE_EVERY seconds while a page asks for it, otherwise every IDLE_EVERY.
 LIVE_EVERY,IDLE_EVERY,HISTORY=5,60,72
-live={'hosts':{},'viewed':0.0}
+live={'hosts':{},'viewed':0.0,'jobs':[]}
 live_lock=threading.Lock()
+day_peaks=peaks.Peaks(CACHE.with_name('maxima.json'))
+heavy=jobs.Jobs()
 sampling={}
 
 
@@ -299,11 +307,12 @@ def sample_host(host):
             h['procs']={k:{'cpu':round(100*max(0,v[0]-prev['cgroups'].get(k,[v[0]])[0])/wall,1) if wall>0 else 0.0,'mem':v[1]} for k,v in now['cgroups'].items()}
         else:
             h['procs']={k:{'cpu':None,'mem':v[1]} for k,v in now['cgroups'].items()}
+        day_peaks.add(host, h.get('cpu'), now['mem'][0])
         watts = cpu_watts(now, prev)
         h['power'] = {'cpu_w': watts, 'battery_w': now.get('power', {}).get('battery_w'),
                       'interval_s': round(now['uptime'] - prev['uptime'], 1) if watts is not None else None,
                       'cpu_state': 'ok' if watts is not None else 'sampling' if now.get('power', {}).get('packages') else 'unavailable'}
-        h.update(raw=now,offline=False,error=None,checked=now['time'],
+        h.update(raw=now,offline=False,error=None,checked=now['time'],seen=time.time(),disks=now.get('disks',[]),
                  cores=now['cores'],threads=now['threads'],virtualized=now['virtualized'],
                  cpu_model=now['cpu_model'],gpus=[gpu_name(g['vendor'],g['device']) for g in now.get('gpus',[])],
                  os=now['os'],load=now['load'],uptime=now['uptime'],
@@ -333,8 +342,84 @@ def start_live():
             every=LIVE_EVERY if time.time()-live['viewed']<20 else IDLE_EVERY
             if time.time()-last>=every:
                 last=time.time();sample_all()
+                try:
+                    running=heavy.sample()
+                except (OSError,ValueError,IndexError):
+                    running=[]
+                with live_lock:
+                    live['jobs']=running
             time.sleep(1)
     threading.Thread(target=loop,daemon=True).start()
+    threading.Thread(target=side_loop,daemon=True).start()
+    threading.Thread(target=token_loop,daemon=True).start()
+
+
+# What the machines do not report themselves: the web backups that land here, CLIProxyAPI and AI tokens.
+BACKUPS=Path.home()/'zaloha/hp-weby'
+TOKENS=CACHE.with_name('tokeny.json')
+TOKEN_HOSTS=['asus','dell','e540','x270']
+side={'backup':{'at':None},'proxy':None}
+token_hosts={}
+
+
+def last_backup(folder=BACKUPS):
+    """When the newest nightly copy of the websites on hp was made, epoch seconds or None."""
+    try:
+        return max((int(d.stat().st_mtime) for d in folder.iterdir() if d.is_dir() and re.fullmatch(r'\d{4}-\d\d-\d\d',d.name)),default=None)
+    except OSError:
+        return None
+
+
+def side_loop():
+    while True:
+        try:
+            now={'backup':{'at':last_backup()},'proxy':proxy.status()}
+            with live_lock:
+                side.update(now)
+        except Exception:
+            pass  # one bad answer must not end the thread
+        time.sleep(60)
+
+
+def token_host(host):
+    try:
+        p=subprocess.run(ssh_args(host,'tokens.py',MASTERS),capture_output=True,text=True,timeout=1500)
+        data=json.loads(p.stdout) if p.returncode==0 else None
+    except (OSError,ValueError,subprocess.SubprocessError):
+        data=None
+    with live_lock:
+        if data:
+            token_hosts[host]={'at':int(time.time()),'ok':True,'data':data}
+        elif host in token_hosts:
+            token_hosts[host]['ok']=False
+
+
+def token_loop():
+    try:
+        with live_lock:
+            token_hosts.update(json.loads(TOKENS.read_text()))
+    except (OSError,ValueError):
+        pass
+    while True:
+        try:
+            MASTERS.mkdir(parents=True,exist_ok=True)
+            with ThreadPoolExecutor(max_workers=len(TOKEN_HOSTS)) as pool:
+                list(pool.map(token_host,TOKEN_HOSTS))
+            with live_lock:
+                text=json.dumps(token_hosts,ensure_ascii=False)
+            temp=TOKENS.with_suffix('.tmp')
+            temp.write_text(text);temp.chmod(0o600);temp.replace(TOKENS)
+        except Exception:
+            pass
+        time.sleep(900)
+
+
+def ai_data():
+    with live_lock:
+        machines=json.loads(json.dumps(token_hosts))
+        state_of_proxy=side['proxy']
+    return {'proxy':state_of_proxy,'tokens':tokens.merge(machines) if machines else None,
+            'missing':[h for h in TOKEN_HOSTS if h not in machines],'now':time.time()}
 
 
 def live_data():
@@ -355,9 +440,12 @@ def live_data():
         hit=hosts.get(r['device'],{}).get('procs',{}).get(key)
         if hit:
             procs[r['id']]=hit
-    for h in hosts.values():
+    for name,h in hosts.items():
         h.pop('procs',None)
-    return {'hosts':hosts,'procs':procs,'now':time.time()}
+        h.update(day_peaks.of(name))
+    with live_lock:
+        extra={'jobs':live['jobs'],**side}
+    return {'hosts':hosts,'procs':procs,**extra,'now':time.time()}
 
 
 def public_data():
@@ -396,6 +484,9 @@ def handle(handler,path,method):
         return True
     if path == '/_automations/stats':
         handler.send(200,json.dumps(live_data(),ensure_ascii=False))
+        return True
+    if path == '/_automations/ai':
+        handler.send(200,json.dumps(ai_data(),ensure_ascii=False))
         return True
     if path != '/_automations/data':
         handler.send(404, '{"error":"Nenájdené"}')

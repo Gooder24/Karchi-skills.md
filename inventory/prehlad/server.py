@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -190,7 +191,11 @@ def main():
     automations.start()
     for script in REFRESH:
         threading.Thread(target=refresh_loop, args=(script,), daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    finally:
+        automations.day_peaks.save()
 
 
 if __name__ == "__main__":

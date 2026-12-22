@@ -68,6 +68,28 @@ def memory():
     return info.get('MemTotal', 0), info.get('MemTotal', 0) - info.get('MemAvailable', 0)
 
 
+def disks():
+    # Real disks beside the root one, each once: an external drive shows up here while it is plugged in.
+    found, root = [], os.stat('/').st_dev
+    seen = {line.split()[0] for line in read('/proc/self/mounts').splitlines() if line.split()[1] == '/'}
+    for line in read('/proc/self/mounts').splitlines():
+        source, mount, kind = line.split()[:3]
+        if not source.startswith('/dev/') or source.startswith(('/dev/loop', '/dev/fuse')) or source in seen or mount.startswith('/boot'):
+            continue
+        try:
+            if kind in ('squashfs', 'iso9660') or os.stat(mount).st_dev == root:
+                continue
+            fs = os.statvfs(mount)
+        except OSError:
+            continue
+        seen.add(source)
+        size = (fs.f_blocks - fs.f_bfree + fs.f_bavail) * fs.f_frsize
+        if size > 1 << 30:
+            name = os.path.basename(mount.replace('\\040', ' ')) or source
+            found.append({'name': name, 'used': (fs.f_blocks - fs.f_bfree) * fs.f_frsize, 'size': size})
+    return found
+
+
 def temperature():
     # Prefer the CPU package sensor; fall back to the hottest thermal zone.
     best, package = None, None
@@ -206,6 +228,7 @@ def main():
         'boot_id': read('/proc/sys/kernel/random/boot_id').strip(),
         'mem': [used, total],
         'disk': [(disk.f_blocks - disk.f_bfree) * disk.f_frsize, (disk.f_blocks - disk.f_bfree + disk.f_bavail) * disk.f_frsize],
+        'disks': disks(),
         'temp': temperature(),
         'battery': battery(),
         'power': {'packages': package_energy(), 'battery_w': battery_watts()},
