@@ -507,6 +507,10 @@ def decide(event):
 
 
 def main():
+    # Off since 2026-12-22 (Karchi: „overenie nechcem používať“): every gate here, in Claude Code and Codex. The wiring
+    # stays, so Codex does not have to trust its hooks again. OVERENIE_GATE=1 turns it on.
+    if os.environ.get("OVERENIE_GATE") != "1":
+        return
     plan_mode = sys.argv[1:2] == ["plan"]
     try:
         event = json.load(sys.stdin)

@@ -51,7 +51,7 @@ one appears.
    smallest change that works. Fix the case that happened, not every case
    that could. If you are on the default branch, create a branch first.
 2. **Prove it.** Get proof for every change you made. See "Proof".
-3. **Get feedback.** Run the verifiers of the `overenie` skill on the changes.
+3. **Get feedback.** Reread the whole diff once yourself and fix what you find.
 4. **File the PR** as the `github` skill says. Rebase onto the latest default
    branch first. Include a brief Verification note showing how you proved the
    change (`Tests kept: none` is fine when no permanent test cleared the bar).

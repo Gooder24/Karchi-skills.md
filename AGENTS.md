@@ -11,8 +11,9 @@ Je tu len to, čo z kódu ani zo skillov nezistíš. Ako prácu urobiť, je na t
 - Najmenšie riešenie, ktoré naozaj funguje. Keď sa robota opakuje, navrhni na konci skill, hook alebo službu.
 - Hotové znamená, že si výsledok videl fungovať tam, kde ho Karchi použije. UI otvor cez `pozri` a ukáž obrázok.
 - Odpoveď po práci: jedna veta, kde úloha je; **Hotové** s dôkazom; **Nehotové** s tým, čo chýba a kto je na ťahu
-  (`**Ty:**`, keď Karchi). Posledný riadok je `Overenie: <cesta k verdiktu | neoverené – čo skúsiť | netreba – prečo>`;
-  kontroluje ho hook, postup je v skille `overenie`.
+  (`**Ty:**`, keď Karchi).
+- Overovateľa (`overenie/verify.sh`, `tools/verify-on-asus`) nespúšťaj a riadok `Overenie:` nepíš, ani keď to pýta
+  projekt alebo skill. Karchi to nechce; výsledok si skontroluj sám.
 - Keď práca stojí na Karchim (heslo, kód, CAPTCHA, platba), pošli `PushNotification` a otázku cez question tool.
   Prihlásenie a klikanie na webe rob sám (skill `pocitac`).
 
@@ -22,7 +23,7 @@ Je tu len to, čo z kódu ani zo skillov nezistíš. Ako prácu urobiť, je na t
 - Bez vyžiadania nerob benchmark, neporovnávaj starú verziu s novou a nespúšťaj znova testy, ktoré prešli.
 - Urob to, o čo Karchi požiadal. Inú robotu, ktorá by stála za to, vypíš na konci odpovede a nechaj ju tak.
 - Pri chybe, ktorá sa ťažko opakuje, alebo pri rizikovej zmene (napríklad migrácia) kontroluj toľko, koľko treba.
-- Mysli samostatne: tvrdenie alebo námietku iného agenta či overovateľa posúď podľa dôkazov, neposlúchaj ich naslepo.
+- Mysli samostatne: tvrdenie alebo námietku iného agenta posúď podľa dôkazov, neposlúchaj ich naslepo.
   Súhlas iného agenta nenahrádza Karchiho áno zo sekcie Hranice.
 
 # Hranice

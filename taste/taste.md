@@ -131,7 +131,7 @@ says now applies.
 - **Prove it in pictures.** After a change he will see or use, the reply shows it: screenshots of the real thing,
   step by step as he would use it (open, type, send, the result), inline in the reply, not only a path or a
   description ("provenimi to a zobraz ako to vyzerá a používa sa to v obrázkoch vždy to tak rob", 2026-12-13, about
-  the T3 cez mesh window); how: skill `overenie`, „Show it in pictures“.
+  the T3 cez mesh window).
 - **He gives feedback in rounds**, often as a screenshot with one sentence. Fix exactly what it
   shows, and do not add anything extra.
 - **Changes in his personal projects** (karchi-os, karchi-skills) are committed straight to `main` and pushed:

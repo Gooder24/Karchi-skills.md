@@ -23,6 +23,7 @@ TMP = tempfile.mkdtemp(prefix="overenie-gate-test-")
 LOG = os.path.join(TMP, "gate.jsonl")
 # LOG is read when the hook is loaded, so it is set before that.
 os.environ["OVERENIE_GATE_LOG"] = LOG
+os.environ["OVERENIE_GATE"] = "1"
 os.environ["OVERENIE_GATE_STRICT"] = "1"  # the gates that are off by default are tested too
 _loader = importlib.machinery.SourceFileLoader("overenie_gate", str(Path(__file__).with_name("overenie-gate.py")))
 _spec = importlib.util.spec_from_loader(_loader.name, _loader)
@@ -405,6 +406,13 @@ class EndGate(GateTest):
 
     def test_sent_back_only_once(self):
         self.assertIsNone(self.turn(stop_hook_active=True))
+
+    def test_off_by_default(self):
+        with patch.dict(os.environ):
+            del os.environ["OVERENIE_GATE"]
+            with patch("sys.stdin", io.StringIO("{}")), patch.object(gate, "decide") as decide:
+                gate.main()
+        decide.assert_not_called()
 
 
 if __name__ == "__main__":

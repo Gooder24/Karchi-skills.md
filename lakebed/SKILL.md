@@ -33,7 +33,7 @@ lakebed logs <id>   # also: inspect <id>, db dump <id>, build
    classes). Delete what the app does not use from the starter. No npm packages, CSS files or Node modules.
 2. Give `<main>` `style={{ fontFamily: "system-ui, sans-serif" }}`: Lakebed's default font list draws wide gaps between
    words on e540, which has no Noto Sans.
-3. `pozri web <address>` and `pozri web --mobil <address>`, then use it once yourself (skill `overenie`). There is no
+3. `pozri web <address>` and `pozri web --mobil <address>`, then use it once yourself. There is no
    local preview: `lakebed dev` cannot be reached inside the VM.
 4. Give him the address. It does not expire: when he no longer needs the app, `lakebed deploy terminate <id> --yes`
    takes it down for good (`lakebed deploy list` shows all of them), but Lakebed keeps its data, another reason for

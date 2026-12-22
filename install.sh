@@ -18,9 +18,14 @@ for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skil
     [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$R"/*) rm "$l" && echo "rm $l";; esac
   done
 done
+# overenie is not offered to agents (Karchi, 2026-12-22: „overenie nechcem používať“); its files stay for `pozri`.
+for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
+  [ "$(readlink "$t/overenie")" = "$R/overenie" ] && rm "$t/overenie" && echo "rm $t/overenie"
+done
 for d in "$R"/*/; do
   [ -f "$d/SKILL.md" ] || continue
   n=$(basename "$d")
+  [ "$n" = overenie ] && continue
   for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     [ -d "$(dirname "$t")" ] || continue
     mkdir -p "$t"

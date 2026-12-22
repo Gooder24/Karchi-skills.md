@@ -38,7 +38,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`adopcia`](adopcia/SKILL.md) | An idea or side project he drops goes public in `Gooder24/napady` with its research, cleaned of personal data; it waits there until he names a place to send the ideas |
 | [`priority`](priority/SKILL.md) | Karchi's inbox on asus: every chat only writes to it (Hermes, which read it, is off since 2026-12-06) |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
-| [`overenie`](overenie/SKILL.md) | Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
+| [`overenie`](overenie/SKILL.md) | Off since 2026-12-22, `install.sh` does not link it. Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
 | [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, the learn harness, Anki import and export; points to the e540 thread that built it |
 | [`weft`](weft/SKILL.md) | The `weft` command on every machine: Karchi's chats, search, drafts, sending and calendar in Weft on asus |
 | [`stylizacia`](stylizacia/SKILL.md) | Slovak business texts the way his OBK teacher corrects them, for eSYST customers and school, and `pevne-medzery.ts`, which puts in the non-breaking spaces (Ctrl+Shift+Space) |
@@ -63,7 +63,7 @@ Scripts in `hooks/` are not skills; `install.sh` does not wire them. Each is wir
 | Hook | What it does |
 |------|---------|
 | [`background-wait.py`](hooks/background-wait.py) | asus only. `PostToolUse` on `Bash\|Monitor`: in a T3 thread, each background task reminds the agent to call `t3_background_wait`, so the thread stays in Working instead of showing Done ([pingdotgg/t3code#25585](https://github.com/pingdotgg/t3code/issues/25585)) |
-| [`overenie-gate.py`](hooks/overenie-gate.py) | asus, x270, dell, e540, in Claude Code and Codex (Codex: [`codex-hooks.mts`](hooks/codex-hooks.mts), run by `install.sh`, writes `hooks.json` in every Codex home and trusts it). `Stop`: a turn that changed something must end with an `Overenie:` line (a fresh evidence file under `overenie/`, or neoverené, netreba, prebieha); otherwise it is sent back once. A reply with a „čakám na tvoje áno“ bullet (waiting for his yes) is sent back once too, unless the verdict gave that step back to Karchi. Decisions go to `~/.claude/overenie-gate.jsonl`; `overenie/audit.py` reports them with Karchi's complaints per week |
+| [`overenie-gate.py`](hooks/overenie-gate.py) | Off since 2026-12-22 (`OVERENIE_GATE=1` turns it on). asus, x270, dell, e540, in Claude Code and Codex (Codex: [`codex-hooks.mts`](hooks/codex-hooks.mts), run by `install.sh`, writes `hooks.json` in every Codex home and trusts it). `Stop`: a turn that changed something must end with an `Overenie:` line (a fresh evidence file under `overenie/`, or neoverené, netreba, prebieha); otherwise it is sent back once. A reply with a „čakám na tvoje áno“ bullet (waiting for his yes) is sent back once too, unless the verdict gave that step back to Karchi. Decisions go to `~/.claude/overenie-gate.jsonl`; `overenie/audit.py` reports them with Karchi's complaints per week |
 
 Wiring:
 

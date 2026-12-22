@@ -135,7 +135,7 @@ sway and KDE do), X11 and XWayland, older compositor versions, Windows and macOS
 
 ### 6. Review before anyone else sees it
 
-Once for every change: `overenie/verify.sh` (skill `overenie`, one round for another project's repo). For anything
+Reread the whole diff once yourself. For anything
 beyond a small fix (shared code, data, concurrency): one council round (skill `council`) before filing. Fix what
 they find; scores go in the PR body only if the project would want them (usually not).
 

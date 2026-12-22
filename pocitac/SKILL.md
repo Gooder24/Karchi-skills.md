@@ -26,7 +26,7 @@ desktop window is not a reason to give him the step. You do it. He gets a step o
    before every key check with `hyprctl activewindow -j` that the target app has focus, so nothing lands in his
    window. There is no mouse tool: use Tab, arrows, Enter and the app's shortcuts or command palette. Say in one line
    „pár sekúnd nič nestláčaj“ first. This is doing what he asked, which is allowed; testing on his live screen is
-   still not (skill `overenie`).
+   still not.
 
 Never pull tokens or cookies out of his browser profile: drive the browser instead (case 2026-11-18 below).
 
@@ -47,7 +47,6 @@ Never wait silently on a background poll. When he answers, check yourself that t
   page open, he types it there (tell him which tab and field), and after his answer you finish and run
   `helium --zavri <id>` (the id `helium --nechaj` printed); or you switch to tool 3 with `request_secret`.
 - A code from SMS or an authenticator app, a CAPTCHA, a card payment or anything with money.
-- A step the verifier returned to him (skill overenie).
 
 A login window you leave for him stays open 30 minutes or more; one that closes unnoticed costs him the whole step
 again (it happened twice on 2026-11-18 and on 2026-12-06).
