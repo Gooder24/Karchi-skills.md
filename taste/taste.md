@@ -60,6 +60,9 @@ says now applies.
 
 - **Keyboard first.** Every frequent action should have an easy shortcut (Super+Tab,
   Super+Shift+Enter, F9 without Fn). If the shortcut is taken, remove the original binding and put the new one there.
+- **Shortcuts in an app are `Ctrl` and one key**, modelled on the ones he already uses in T3 Code and Weft (Ctrl+K searches
+  everything, Ctrl+1 to 0 sections, Ctrl+N, Ctrl+F, Ctrl+W), so he can remember them. No F-keys, bare letters or digits,
+  or Alt with a letter: „nie sú moc praktické pre mňa na notebooku“ (OMEGA Linux, 22. 12. 2026).
 - **The main action is right at hand.** When a window opens, the selection is on the main button, it is
   triggered with Space or Enter, and the arrow keys reach everything.
 - **Do not take the focus or the cursor.** After a panel closes, the cursor should stay where it was in the
