@@ -165,15 +165,17 @@ def okna(d):
 
 
 def prax(d):
-    """The Tuesday practice interval from dochadzka, which is not paid work."""
+    """Tuesday practice intervals from dochadzka, which are not paid work."""
     f = DOCH / f"{d}.json"
     if not f.exists():
-        return None
+        return []
     z = json.loads(f.read_text())
-    if "od" not in z:
-        return None
     c = lambda s: datetime.combine(d, datetime.strptime(s, "%H:%M").time(), TZ)
-    return c(z["od"]), c(z["do"])
+    if z.get("useky"):
+        return [(c(a), c(b)) for a, b in z["useky"]]
+    if "od" in z and "do" in z:
+        return [(c(z["od"]), c(z["do"]))]
+    return []
 
 
 CAS = re.compile(r"\s*(\d+)\.(\d+)\.(\d{4})\s+(\d+):(\d+)(?::(\d+))?\s*-\s*(\d+):(\d+)(?::(\d+))?")
@@ -429,10 +431,7 @@ def navrh(d, ws, zmazane=()):
     """zmazane: times of rows vykaz wrote and he deleted; that time is not proposed again."""
     spravy, chyby = t3_spravy(d)
     zm = [iv for c in zmazane if (iv := interval(c, d))]
-    vynechat = (v_subore(ws, d) if ws is not None else []) + zm
-    p = prax(d)
-    if p:
-        vynechat.append(p)
+    vynechat = (v_subore(ws, d) if ws is not None else []) + zm + prax(d)
     # a message inside a row already in the sheet (his, or one he edited) is counted there, and one inside a row he
     # deleted is work he rejected: neither adds time around it, even where newer rules would start it earlier
     okn = okna(d)
