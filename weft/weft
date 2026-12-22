@@ -4,7 +4,10 @@
 # elsewhere this runs it there over ssh. Standard input goes along, so `weft draft CHAT -` works everywhere, and
 # `--file PATH` files are copied to a temporary folder on asus first (removed afterwards).
 W="$HOME/matrix-spike/cli/weft"
-[ -x "$W" ] && exec env WEFT_BY="${WEFT_BY:-$(uname -n)}" "$W" "$@"
+# Whose draft it is, as Weft's list „Na schválenie“ says it: the agent, else the machine.
+by=${WEFT_BY:-${CLAUDECODE:+Claude Code}}
+by=${by:-$(uname -n)}
+[ -x "$W" ] && exec env WEFT_BY="$by" "$W" "$@"
 SSH=(ssh -o BatchMode=yes asus)
 args=() dir=""
 while [ $# -gt 0 ]; do
@@ -24,4 +27,4 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-"${SSH[@]}" "WEFT_BY=$(uname -n) ~/matrix-spike/cli/weft $(printf '%q ' "${args[@]}")"
+"${SSH[@]}" "WEFT_BY=$(printf '%q' "$by") ~/matrix-spike/cli/weft $(printf '%q ' "${args[@]}")"

@@ -13,7 +13,8 @@ weft chats [NAME] [--unread] [--net NET]
 weft read CHAT [-n 30]
 weft search WORDS [--chat CHAT] [--net NET]
 weft file ID > PATH               a photo or document `read` shows as (weft file ID)
-weft draft CHAT TEXT [--file P]   a reply waiting in Weft; he sends it himself
+weft draft CHAT TEXT [--file P] [--why WHY]   a reply waiting in Weft (Na schválenie); he sends it himself.
+                                  --why: in a few words, what it answers
 weft draft --mail TO TEXT --subject S
 weft cal [--from YYYY-MM-DD] [--days 7]
 ```
