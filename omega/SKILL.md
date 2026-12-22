@@ -24,6 +24,13 @@ and the data import ("vykonaj"). Only asus has the VM; from another machine run 
 - OMEGA starts by itself at Windows logon. Each start asks for activation: a licence number, or
   `omega invoke '{"title":"Aktivácia","name":"DEMO"}'`; DEMO then needs Karchi's KROS account login in the Edge
   window it opens (without it OMEGA quits). Ask him for that password with `request_secret` and log in yourself.
+- „Intro … Miesto chyby: ChybaProgramStart“ comes after OMEGA's own message that the screen is under 1024x720: the RDP
+  window was too small when OMEGA started. `omega-okno` sets a fixed size since 2026-12-22 (never `+dynamic-resolution`);
+  close the message and start OMEGA again.
+- The sample firm („Omega - skúšobný príklad“) opens with the user `Správca` and no password (KROS's own FAQ). Karchi's
+  firms have their own user and password: that step is Karchi's.
+- A window that vanished on x270: earlyoom ended the VM because asus ran out of memory (`journalctl --user -u omega-vm`).
+  Do not build packages or run big test suites on asus while it is open.
 - `omega start --wait` returns once Windows is logged in; `omega stop` closes OMEGA first.
 
 ## Karchi's side
