@@ -220,11 +220,11 @@ def run(everything):
             alarms[pair] = (f"expires {parse(exp).astimezone():%Y-%m-%d %H:%M}" if exp else "not linked") + f": {error}"
             log(f"{pair} ALARM {alarms[pair]}")
     state["alarms"] = alarms
-    if not alarms:
-        state["told"] = False
-    elif not state.get("told"):
-        state["told"] = tell(f"Prepojenia strojov v T3 onedlho prestanú fungovať: {', '.join(alarms)}. "
-                             "Povedz agentovi na asuse, nech opraví t3-links.")
+    told = state.get("told") or []  # the pairs of the last message
+    state["told"] = [pair for pair in told if pair in alarms]
+    if set(alarms) - set(told) and tell(f"Prepojenia strojov v T3 onedlho prestanú fungovať: {', '.join(alarms)}. "
+                                        "Povedz agentovi na asuse, nech opraví t3-links."):
+        state["told"] = list(alarms)
     if not failed:
         log(f"all {len(MACHINES) * (len(MACHINES) - 1)} links ok")
     state["last_run"] = now.isoformat(timespec="seconds")

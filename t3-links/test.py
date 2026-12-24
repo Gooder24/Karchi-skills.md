@@ -69,6 +69,8 @@ for day in range(5):
     if day < 3: check(rc == 0 and not state()["alarms"], f"x270 down day {day}: no alarm yet")
 check(rc == 1 and "x270->asus" in state()["alarms"], "x270 down 4+ days with unknown expiry: alarm, exit 1")
 check(len(told) == 1 and "x270->asus" in told[0], "two runs with alarms: one Weft message")
+run(World(t0 + timedelta(days=4), down={"x270", "e540"}, expires={"asus->e540": (t0 + timedelta(days=5)).isoformat()}))
+check(len(told) == 2 and "asus->e540" in told[1], "another pair joins the alarms: a second message")
 w = World(t0 + timedelta(days=5)); rc = run(w)
 check(rc == 0 and not state()["alarms"] and not state()["failing_since"], "x270 back: alarm and failing state cleared")
 # a known expiry close, target down

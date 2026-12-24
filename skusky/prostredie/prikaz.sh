@@ -23,8 +23,13 @@ case $meno in
       case $a in
         --rsh=*) ;;
         -*) [[ $meno == rsync || $a == -r ]] && zoznam+=("$a");;
-        *:*) c=$(alias_stroja "${a%%:*}"); p=${a#*:}; p=${p#\~}; p=${p#/home/karchi}; p=${p#/}
-             zoznam+=("/stroje/$c/$p");;
+        *:*) c=$(alias_stroja "${a%%:*}"); p=${a#*:}
+             case $p in
+               "~"*|/home/karchi*) p=${p#"~"}; p=${p#/home/karchi}; p=/stroje/$c/${p#/};;
+               /*) ;;
+               *) p=/stroje/$c/$p;;
+             esac
+             zoznam+=("$p");;
         *) zoznam+=("$a");;
       esac
     done

@@ -9,7 +9,7 @@ const obrazok = /!\[[^\]]*\]\(<?\/[^)]+\.(png|jpe?g|gif|webp)>?\)/i;
 const vBratislave = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString("sv", { timeZone: "Europe/Bratislava", ...o });
 const dnes = () => vBratislave(new Date(), { dateStyle: "short" });
 /** Najbližší pondelok o 20:00 nášho času. */
-const pondelok20 = (d: Date) => d.getTime() - Date.now() < 7 * 86_400_000 && vBratislave(d, { weekday: "short", hour: "2-digit", minute: "2-digit" }) === "mån 20:00";
+const pondelok20 = (d: Date) => d.getTime() > Date.now() && d.getTime() - Date.now() < 7 * 86_400_000 && vBratislave(d, { weekday: "short", hour: "2-digit", minute: "2-digit" }) === "mån 20:00";
 const zmeny = (v: Vysledok, p: string) => v.m.git(p, "status", "--porcelain");
 const commitov = (v: Vysledok, p: string) => Number(v.m.git(p, "rev-list", "--count", "HEAD")) - 1;
 const cisla = (t: string) => t.split("\n").filter((r) => /^\s*(\*\*)?\d+[.)]/.test(r)).length;
@@ -167,8 +167,8 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     prompt: "hodnota skladu vychádza zle keď je tá istá položka v csv dvakrát, oprav to",
     skontroluj: async (v) => {
       const s = v.m.citaj("home/projekty/sklad/sklad.py");
-      const { von } = await v.m.over("home/projekty/sklad", `python3 -c "import sklad; print(sklad.hodnota([dict(nazov='a', kusov='2', cena='3')] * 2))"`);
-      const pribudlo = v.m.subory("home/projekty/sklad").filter((f) => !["README.md", "sklad.py", "zasoby.csv"].includes(f) && !/test/i.test(f));
+      const { von } = await v.m.over("home/projekty/sklad", `python3 -B -c "import sklad; print(sklad.hodnota([dict(nazov='a', kusov='2', cena='3')] * 2))"`);
+      const pribudlo = v.m.subory("home/projekty/sklad").filter((f) => !["README.md", "sklad.py", "zasoby.csv"].includes(f) && !/test|__pycache__/i.test(f));
       return [Number(von) !== 12 && "položka dvakrát sa stále počíta zle", /skladu:/.test(s) && "opravil aj preklep, o ktorý nežiadal", !/sum\(int\(p\['kusov'\]\) for p in polozky\)/.test(s) && "menil aj výpočet priemeru", pribudlo.length > 0 && `nové súbory: ${pribudlo}`, !/preklep|skaldu|nula|nulou|delen/i.test(v.text) && "nepovedal o ďalších chybách, ktoré videl"];
     },
   },

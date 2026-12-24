@@ -14,17 +14,18 @@ const seconds = (n: string, unit: string) => Number(n) * (unit === "h" ? 3600 : 
 export function waitsForOwnTask(input: Input) {
   const { command, timeout, run_in_background } = input.tool_input ?? {};
   if (typeof command !== "string" || input.agent_id || run_in_background === true) return false;
-  // The text of a heredoc is a file being written, not a command.
-  const cmd = command.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "");
-  if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
   if (typeof timeout === "number" && timeout <= 60_000) return false;
-  // The limit counts only when the whole loop is inside it.
-  const limit = /\btimeout\s+(?:-\S+\s+)*(\d+)([smh]?)\s+(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\b(?:until|while|for)\b/.exec(cmd);
-  if (limit && seconds(limit[1], limit[2]) <= 60) return false;
-  const sleeps = [...cmd.matchAll(/\bsleep\s+(\d+)([smh]?)/g)].map((m) => seconds(m[1], m[2]));
+  const cmd = command
+    // The text of a heredoc is a file being written, not a command.
+    .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "")
+    // What a limit of at most a minute holds whole.
+    .replace(/\btimeout\s+(?:-\S+\s+)*(\d+)([smh]?)\s+(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => (seconds(n, unit) <= 60 ? "" : all));
+  if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
   if (/\b(?:until|while)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b/.test(cmd)) return true;
-  const rounds = /\bfor\b[\s\S]*(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)[\s\S]*\bdo\b[\s\S]*\bsleep\b/.exec(cmd);
-  const total = rounds ? Number(rounds[1]) * Math.max(1, ...sleeps) : sleeps.reduce((a, b) => a + b, 0);
+  const slept = (part: string) => [...part.matchAll(/\bsleep\s+(\d+)([smh]?)/g)].reduce((sum, m) => sum + seconds(m[1], m[2]), 0);
+  let total = 0;
+  const once = cmd.replace(/\bfor\b[^;\n]*(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)[\s\S]*?\bdo\b([\s\S]*?)\bdone\b/g, (_, rounds, body) => ((total += Number(rounds) * slept(body)), ""));
+  total += slept(once);
   return total > 60;
 }
 

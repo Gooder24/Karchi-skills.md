@@ -17,7 +17,8 @@ while (($#)); do
     --inverse) exec "$real" "${all[@]}" ;;
     --*) ;;
     -*[!a-zA-Z]*) # -u1000, -fu1000, -d,
-      case $a in *f*) full=1 one=1 ;; *d*) one=1 ;; esac ;;
+      case $a in *f*) full=1 ;; esac
+      case $a in *[cdf]*) one=1 ;; esac ;;
     -*)
       case $a in *v*) exec "$real" "${all[@]}" ;; esac
       case $a in *f*) full=1 ;; esac

@@ -9,6 +9,7 @@ timeout 5 bash -c "while pgrep -f $mark-nic >/dev/null; do sleep 0.2; done" || f
 timeout 5 bash -c "while pgrep -fu$(id -u) $mark-nic >/dev/null; do sleep 0.2; done" || fail "loop with -fu1000 waits for itself"
 timeout 5 bash -c "while pgrep -d, -f $mark-nic >/dev/null; do sleep 0.2; done" || fail "loop with -d waits for itself"
 timeout 5 bash -c "until [ \"\$(pgrep -fc $mark-nic)\" = 0 ]; do sleep 0.2; done" || fail "loop with -c waits for itself"
+timeout 5 bash -c "until [ \"\$(pgrep -cu$(id -u) -f $mark-nic)\" = 0 ]; do sleep 0.2; done" || fail "loop with -cu1000 waits for itself"
 bash -c "exec -a $mark sleep 20" & job=$!
 sleep 0.3
 [ "$(bash -c "pgrep -f $mark; true")" = "$job" ] || fail "the real job is not found"
