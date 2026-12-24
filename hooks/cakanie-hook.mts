@@ -15,18 +15,19 @@ export function waitsForOwnTask(input: Input) {
   const { command, timeout, run_in_background } = input.tool_input ?? {};
   if (typeof command !== "string" || input.agent_id || run_in_background === true) return false;
   if (typeof timeout === "number" && timeout <= 60_000) return false;
-  const cmd = command
-    // The text of a heredoc is a file being written, not a command.
-    .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "")
-    // What a limit of at most a minute holds whole.
-    .replace(/\btimeout\s+(?:-\S+\s+)*(\d+)([smh]?)\s+(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => (seconds(n, unit) <= 60 ? "" : all));
+  let cmd = command.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "");
   if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
-  if (/\b(?:until|while)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b/.test(cmd)) return true;
-  const slept = (part: string) => [...part.matchAll(/\bsleep\s+(\d+)([smh]?)/g)].reduce((sum, m) => sum + seconds(m[1], m[2]), 0);
-  let total = 0;
-  const once = cmd.replace(/\bfor\b[^;\n]*(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)[\s\S]*?\bdo\b([\s\S]*?)\bdone\b/g, (_, rounds, body) => ((total += Number(rounds) * slept(body)), ""));
-  total += slept(once);
-  return total > 60;
+  cmd = cmd.replace(/\btimeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*(\d+)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => (seconds(n, unit) <= 60 ? "" : all));
+  const slept = (part: string) => [...part.matchAll(/\bsleep\s+(\d*\.?\d+)([smh]?)/g)].reduce((sum, m) => sum + seconds(m[1], m[2]), 0);
+  // The innermost loop first; it becomes one sleep of its whole length.
+  const loop = /(?<=^|[;&|\n({'"]|\bdo|\bthen|\belse)\s*(for|until|while)\b((?:(?![;\n]\s*do\b)[\s\S])*)[;\n]\s*do\b((?:(?![;\n]\s*do\b)[\s\S])*?)[;\n]\s*done\b/;
+  for (let m; (m = loop.exec(cmd)); ) {
+    const once = slept(m[2] + m[3]);
+    if (m[1] !== "for" && once) return true;
+    const rounds = Number(/(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)/.exec(m[2])?.[1] ?? 1);
+    cmd = cmd.slice(0, m.index) + ` sleep ${rounds * once} ` + cmd.slice(m.index + m[0].length);
+  }
+  return slept(cmd) > 60;
 }
 
 if (import.meta.main) {

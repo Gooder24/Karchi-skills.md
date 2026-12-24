@@ -73,6 +73,10 @@ run(World(t0 + timedelta(days=4), down={"x270", "e540"}, expires={"asus->e540": 
 check(len(told) == 2 and "asus->e540" in told[1], "another pair joins the alarms: a second message")
 w = World(t0 + timedelta(days=5)); rc = run(w)
 check(rc == 0 and not state()["alarms"] and not state()["failing_since"], "x270 back: alarm and failing state cleared")
+# the state of an older version kept only true or false
+json.dump({**state(), "told": True}, open(Path(m.STATE) / "state.json", "w"))
+run(World(t0 + timedelta(days=5)))
+check(state()["told"] == [], "an old state with told: true does not stop the run")
 # a known expiry close, target down
 fresh()
 w = World(t0, down={"e540"}, expires={"asus->e540": (t0 + timedelta(days=1)).isoformat()}); rc = run(w)

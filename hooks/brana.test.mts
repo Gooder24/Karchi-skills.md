@@ -12,6 +12,15 @@ assert(waits(`for i in $(seq 40); do [[ -s ${out} ]] && break; sleep 14; done`))
 assert(waits(`sleep 1; for i in $(seq 40); do grep -q x ${out} && break; sleep 14; done`));
 assert(waits(`timeout 30 bash -c 'until curl -s localhost:3000; do sleep 1; done'; until grep -q x ${out}; do sleep 10; done`));
 assert(!waits(`for i in $(seq 5); do curl -s localhost && break; sleep 2; done; sleep 30; tail ${out}`));
+// A loop counts whole: the word done inside it, a loop in a loop, a part of a second.
+assert(waits(`for i in $(seq 40); do grep -q done ${out} && break; sleep 14; done`));
+assert(waits(`for i in $(seq 40); do if grep -q x ${out}; then echo done; break; fi; sleep 14; done`));
+assert(waits(`for i in $(seq 60); do for f in ${out} b; do grep -q x $f || continue 2; done; sleep 10; done`));
+assert(waits(`for i in $(seq 600); do grep -q x ${out} && break; sleep 0.5; done`));
+assert(waits(`until timeout 5 bash -c "grep -q x ${out}"; do sleep 10; done`));
+assert(!waits(`while read -r l; do echo "$l"; done < ${out}; sleep 2; curl -s localhost`));
+assert(!waits(`timeout -k 5 30 bash -c 'until grep -q x ${out}; do sleep 1; done'`));
+assert(!waits(`git commit -m "agents wait while tests do not sleep"; tail ${out}`));
 assert(waits(`sleep 240; tail -5 ${out}`));
 assert(waits(`timeout 5 curl -s localhost; until grep -q x ${out}; do sleep 10; done`));
 assert(waits(`sleep 5m; tail ${out}`));
