@@ -20,7 +20,7 @@ export function waitsForOwnTask(input: Input) {
   cmd = cmd.replace(/\btimeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*(\d+)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => (seconds(n, unit) <= 60 ? "" : all));
   const slept = (part: string) => [...part.matchAll(/\bsleep\s+["']?(?:(\d*\.?\d+)([smh]?)|[^\s"'])/g)].reduce((sum, m) => sum + seconds(m[1] ?? "1", m[2]), 0);
   // The innermost loop first; it becomes one sleep of its whole length.
-  const loop = /(?<=^|[;&|\n({'"]|\bdo|\bthen|\belse)\s*(for|until|while)\b((?:(?![;\n)\]]\s*do\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n)]\s*done\b/;
+  const loop = /(?<=^|[;&|\n({'"]|\bdo|\bthen|\belse)\s*(for|until|while)\b((?:(?![;\n)\]]\s*do\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n]\s*done\b/;
   for (let m; (m = loop.exec(cmd)); ) {
     const once = slept(m[2] + m[3]);
     if (m[1] !== "for" && once) return true;

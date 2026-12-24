@@ -21,6 +21,7 @@ assert(waits(`until timeout 5 bash -c "grep -q x ${out}"; do sleep 10; done`));
 assert(waits(`D=15; until grep -q x ${out}; do sleep $D; done`));
 assert(waits(`until [[ -s ${out} ]] do sleep 5; done`));
 assert(waits(`until grep -q x ${out}; do for p in 1 2; do curl $p & done; sleep 14; done`));
+assert(waits(`until grep -q x ${out}; do echo "$(date) done"; sleep 10; done`));
 assert(!waits(`while read -r l; do echo "$l"; done < ${out}; sleep 2; curl -s localhost`));
 assert(!waits(`timeout -k 5 30 bash -c 'until grep -q x ${out}; do sleep 1; done'`));
 assert(!waits(`git commit -m "agents wait while tests do not sleep"; tail ${out}`));
