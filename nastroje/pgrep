@@ -10,15 +10,16 @@ for a in "$@"; do
   case $a in
     --full) full=1 ;;
     --count) count=1; continue ;;
-    --newest | --oldest) one=1 ;;
+    --newest | --oldest | --delimiter*) one=1 ;;
     --quiet) quiet=1; continue ;;
-    --delimiter* | --inverse) exec "$real" "$@" ;;
+    --inverse) exec "$real" "$@" ;;
     --*) ;;
-    -*[!a-zA-Z]*) ;; # -u1000, -P123
+    -*[!a-zA-Z]*) # -u1000, -fu1000, -d,
+      case $a in *f*) full=1 one=1 ;; *d*) one=1 ;; esac ;;
     -*)
-      case $a in *[dv]*) exec "$real" "$@" ;; esac
+      case $a in *v*) exec "$real" "$@" ;; esac
       case $a in *f*) full=1 ;; esac
-      case $a in *[no]*) one=1 ;; esac
+      case $a in *[dno]*) one=1 ;; esac
       case $a in *c*) count=1; a=${a//c/} ;; esac
       case $a in *q*) quiet=1; a=${a//q/} ;; esac
       [ "$a" = - ] && continue ;;
@@ -26,7 +27,8 @@ for a in "$@"; do
   args+=("$a")
 done
 [ -n "$full" ] || exec "$real" "$@"
-# The newest or oldest one has to be picked without the callers, so procps leaves them out itself.
+# The newest or oldest one has to be picked without the callers, and a line of joined numbers or a flag with its value
+# in it is not taken apart here, so procps leaves the callers out itself.
 [ -n "$one" ] && exec "$real" --ignore-ancestors "$@"
 
 found=$("$real" "${args[@]}")

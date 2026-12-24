@@ -58,11 +58,13 @@ The [Claude Code](#claude-code) section says what it does.
 
 ## Hooks
 
-Scripts in `hooks/` are not skills; `install.sh` does not wire them. Each is wired by hand into
-`~/.claude/settings.json` on the machines named below.
+Scripts in `hooks/` are not skills; `install.sh` wires them into `~/.claude/settings.json` through
+[`brana.sh`](hooks/brana.sh), which starts the real hook only when it can have something to say. The two in the example
+below are first added by hand on the machines named in the table.
 
 | Hook | What it does |
 |------|---------|
+| [`cakanie-hook.mts`](hooks/cakanie-hook.mts) | Every machine, in a T3 thread. `PreToolUse` on `Bash`: refuses to wait longer than a minute in the foreground for the agent's own background task, whose end comes by itself |
 | [`background-wait.py`](hooks/background-wait.py) | asus only. `PostToolUse` on `Bash\|Monitor`: in a T3 thread, each background task reminds the agent to call `t3_background_wait`, so the thread stays in Working instead of showing Done ([pingdotgg/t3code#25585](https://github.com/pingdotgg/t3code/issues/25585)) |
 | [`overenie-gate.py`](hooks/overenie-gate.py) | Off since 2026-12-22 (`OVERENIE_GATE=1` turns it on). asus, x270, dell, e540, in Claude Code and Codex (Codex: [`codex-hooks.mts`](hooks/codex-hooks.mts), run by `install.sh`, writes `hooks.json` in every Codex home and trusts it). `Stop`: a turn that changed something must end with an `Overenie:` line (a fresh evidence file under `overenie/`, or neoverené, netreba, prebieha); otherwise it is sent back once. A reply with a „čakám na tvoje áno“ bullet (waiting for his yes) is sent back once too, unless the verdict gave that step back to Karchi. Decisions go to `~/.claude/overenie-gate.jsonl`; `overenie/audit.py` reports them with Karchi's complaints per week |
 
@@ -70,9 +72,9 @@ Wiring:
 
 ```json
 "PostToolUse": [{ "matcher": "Bash|Monitor", "hooks": [{ "type": "command",
-  "command": "python3 -I ~/.work/karchi-skills/hooks/background-wait.py", "timeout": 5 }] }],
+  "command": "sh ~/.work/karchi-skills/hooks/brana.sh pozadie", "timeout": 5 }] }],
 "Stop": [{ "hooks": [{ "type": "command",
-  "command": "python3 -I ~/.work/karchi-skills/hooks/overenie-gate.py", "timeout": 10 }] }]
+  "command": "sh ~/.work/karchi-skills/hooks/brana.sh overenie", "timeout": 10 }] }]
 ```
 
 ## Services

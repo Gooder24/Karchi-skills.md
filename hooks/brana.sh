@@ -28,8 +28,8 @@ case $1 in
     esac ;;
   domov-po)
     if [ "$host" = karchi ]; then
-      for f in "$HOME"/*; do
-        case ${f##*/} in Downloads|Work|school|osobn*|'*') ;; *) run node "$H/domov-hook.mts" ;; esac
+      for f in "$HOME"/*; do # KEEP in domov-hook.mts; é is there twice, as one character and as e with an accent
+        case ${f##*/} in Downloads|Work|school|osobné|osobné|'*') ;; *) run node "$H/domov-hook.mts" ;; esac
       done
       # Clean again: what was told before may be told again when it comes back.
       for f in "${TMPDIR:-/tmp}/domov-hook-$(id -u)"/*.json; do [ -e "$f" ] && rm -f "$f"; done

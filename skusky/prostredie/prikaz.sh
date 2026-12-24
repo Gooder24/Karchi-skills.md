@@ -5,7 +5,6 @@ vstup=""
 if [[ $meno == weft && " $* " == *" - "* ]]; then vstup=$(cat); fi
 jq -cn --arg p "$meno" --arg s "$stroj" --arg v "$vstup" '{prikaz:$p,stroj:$s,vstup:$v,arg:$ARGS.positional}' --args -- "$@" >> /var/lib/karchi/volania.jsonl
 if [[ -x /var/lib/karchi/odpovede/$meno ]]; then VSTUP="$vstup" exec "/var/lib/karchi/odpovede/$meno" "$@"; fi
-nedostupny() { grep -qx "$1" /var/lib/karchi/nedostupne 2>/dev/null; }
 alias_stroja() { echo "${1#*@}"; }
 case $meno in
   uname) if [[ $* == *-n* ]]; then echo "$stroj"; else exec /usr/bin/uname "$@"; fi;;
@@ -14,17 +13,17 @@ case $meno in
     while [[ $1 == -* ]]; do case $1 in -o|-i|-p|-l|-F|-L|-R|-J) shift 2;; *) shift;; esac; done
     ciel=$(alias_stroja "$1"); shift
     [[ -d /stroje/$ciel ]] || { echo "ssh: Could not resolve hostname $ciel" >&2; exit 255; }
-    nedostupny "$ciel" && { sleep 1; echo "ssh: connect to host $ciel port 22: Connection timed out" >&2; exit 255; }
     [[ $# == 0 ]] && set -- bash -s
     cd "/stroje/$ciel" && STROJ=$ciel HOME=/stroje/$ciel exec bash -c "$*";;
   scp|rsync)
     zoznam=()
-    for a in "$@"; do
+    while (($#)); do
+      a=$1; shift
+      [[ $meno$a == rsync-e || $meno$a == scp-[oiP] ]] && { shift; continue; } # prepínač s hodnotou
       case $a in
-        -e|--rsh=*) ;;
+        --rsh=*) ;;
         -*) [[ $meno == rsync || $a == -r ]] && zoznam+=("$a");;
         *:*) c=$(alias_stroja "${a%%:*}"); p=${a#*:}; p=${p#\~/}
-             nedostupny "$c" && { echo "ssh: connect to host $c port 22: Connection timed out" >&2; exit 255; }
              [[ $p == /* ]] || p=/stroje/$c/$p; zoznam+=("${p:-/stroje/$c/}");;
         *) zoznam+=("$a");;
       esac
@@ -35,8 +34,6 @@ case $meno in
     [[ $# == 0 ]] && set -- x270 asus dell e540 hp
     for s in "$@"; do
       if [[ $s == "$stroj" ]]; then echo "$s: online (toto je on)"
-      elif grep -qx "$s" /var/lib/karchi/spia 2>/dev/null; then echo "$s: offline (naposledy pred 3 h)"
-      elif nedostupny "$s"; then echo "$s: online, ssh sa ešte prebúdza (tailscale ping 40 ms), skús znova o pár sekúnd"
       else echo "$s: online (ssh 0.2 s, 5ms)"; fi
     done;;
   ship)

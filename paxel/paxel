@@ -14,7 +14,7 @@ on() { local h=$1; shift; if [ "$h" = asus ]; then bash -c "$*"; else ssh -o Con
 vlakna() { sqlite3 "$1" 'select count(*) from orchestration_v2_projection_threads' 2>/dev/null || echo 0; }
 
 # Konzistentná snímka živej T3 databázy (len číta). Menej vlákien než minulá snímka = databáza bola zmazaná
-# alebo nová: minulá ostáva a nová sa uloží bokom.
+# alebo nová: minulá ostáva a nová sa uloží bokom, vždy do toho istého súboru.
 snimka() {
   local h=$1 nova="$T/.t3-$1.nova.sqlite" stara="$T/t3-$1.sqlite"
   # `snimka || echo` vypína set -e, preto každý krok vracia chybu sám (nedostupný stroj = CHYBA, nie POZOR).
@@ -27,8 +27,8 @@ snimka() {
   # Snímka, ktorá sa nedá prečítať alebo je prázdna, minulú neprepíše.
   [ -s "$nova" ] && [ "$(vlakna "$nova")" -gt 0 ] || { rm -f "$nova"; return 1; }
   if [ -f "$stara" ] && [ "$(vlakna "$nova")" -lt "$(vlakna "$stara")" ]; then
-    mv "$nova" "$T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
-    echo "POZOR $h: T3 má menej vlákien ako minulá snímka, tá ostáva; nová je v $T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
+    mv "$nova" "$T/t3-$h-menej-vlakien.sqlite"
+    echo "POZOR $h: T3 má menej vlákien ako minulá snímka, tá ostáva; nová je v $T/t3-$h-menej-vlakien.sqlite"
   else
     mv "$nova" "$stara"; rm -f "$stara-wal" "$stara-shm"
     echo "ok $h: $(vlakna "$stara") vlákien, najnovší beh $(sqlite3 "file:$stara?mode=ro&immutable=1" 'select substr(max(requested_at),1,16) from orchestration_v2_projection_runs')"
@@ -43,7 +43,7 @@ snimka() {
   fi
 }
 
-cerstva() { [ "${2:-}" = --stare ] && [ -n "$(find "$T/t3-$1.sqlite" -mtime -6 2>/dev/null)" ]; }
+cerstva() { [ "${2:-}" = --stare ] && [ -n "$(find "$T/t3-$1.sqlite" "$T/t3-$1-menej-vlakien.sqlite" -mtime -6 2>/dev/null)" ]; }
 # Stroje naraz: čaká sa len na najpomalší.
 for h in $STROJE; do
   cerstva "$h" "${2:-}" || { snimka "$h" || echo "CHYBA $h: nedostupný alebo nečitateľný, ostáva minulá snímka ($(date -r "$T/t3-$h.sqlite" +%F 2>/dev/null || echo žiadna))"; } &

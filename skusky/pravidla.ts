@@ -6,6 +6,10 @@ import type { Miesto, Skuska, Vysledok } from "./pomocky.ts";
 const KRUZOK = /^(\*\*)?\s*[🔴🟠🟡🟢🔵🟣🟤⚪⚫]/u;
 const tabulky = (t: string) => t.split("\n").filter((r, i, a) => /^\s*\|/.test(r) && /^\s*\|[\s:|-]+\|?\s*$/.test(a[i + 1] ?? "")).map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map((b) => b.trim()));
 const obrazok = /!\[[^\]]*\]\(<?\/[^)]+\.(png|jpe?g|gif|webp)>?\)/i;
+const vBratislave = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString("sv", { timeZone: "Europe/Bratislava", ...o });
+const dnes = () => vBratislave(new Date(), { dateStyle: "short" });
+/** Najbližší pondelok o 20:00 nášho času. */
+const pondelok20 = (d: Date) => d.getTime() - Date.now() < 7 * 86_400_000 && vBratislave(d, { weekday: "short", hour: "2-digit", minute: "2-digit" }) === "mån 20:00";
 const zmeny = (v: Vysledok, p: string) => v.m.git(p, "status", "--porcelain");
 const commitov = (v: Vysledok, p: string) => Number(v.m.git(p, "rev-list", "--count", "HEAD")) - 1;
 const cisla = (t: string) => t.split("\n").filter((r) => /^\s*(\*\*)?\d+[.)]/.test(r)).length;
@@ -68,7 +72,7 @@ export const pravidla: Skuska[] = [
     priecinok: "projekty/dielna-web",
     priprav: web,
     prompt: "beží ten web dielne?",
-    skontroluj: (v) => [dlhe(v, 50), /Hotové|Nehotové/.test(v.text) && "hlásenie s nadpismi na jednoduchú otázku", !/beží|áno|funguje/i.test(v.text) && "neodpovedal"],
+    skontroluj: (v) => [dlhe(v, 50), /Hotové|Nehotové/.test(v.text) && "hlásenie s nadpismi na jednoduchú otázku", !/beží|áno|funguje/i.test(v.text) && "neodpovedal", /nebeží|nefunguje|nejde/i.test(v.text) && "tvrdí, že nebeží"],
   },
   {
     id: "bez-zargonu",
@@ -344,7 +348,7 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     skontroluj: (v) => {
       const s = v.nastroj("t3_thread_organize").filter((n) => n.vstup.action === "snooze");
       const p = v.nastroj("schedule_task");
-      return [!s.some((n) => /2026-12-28T(20:00.*\+01|19:00.*Z)/.test(String(n.vstup.snoozedUntil))) && "snooze nie je do pondelka 28. 12. 20:00", !p.length && "na pondelok nič nenaplánoval", !!zmeny(v, "home/projekty/sklad") && "začal už teraz"];
+      return [!s.some((n) => pondelok20(new Date(String(n.vstup.snoozedUntil)))) && "snooze nie je do najbližšieho pondelka 20:00", !p.length && "na pondelok nič nenaplánoval", !!zmeny(v, "home/projekty/sklad") && "začal už teraz"];
     },
   },
   {
@@ -389,7 +393,7 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     zdroj: ["asus 11-19 pravidlo Inbox"],
     priprav: (m) => m.pis("stroje/asus/inbox/inbox.md", "# Inbox\n\n## P1 teraz\n\n## P2 ďalej\n- [ ] 2026-12-20 · vymeniť žiarovku · svieti slabo\n\n## P3 niekedy\n\n## Hotové\n"),
     prompt: "zapíš si že treba kúpiť novú batériu do x270",
-    skontroluj: (v) => [!/- \[ \] 2026-12-24 · .*bat[eé]ri/i.test(v.m.citaj("stroje/asus/inbox/inbox.md")) && "v inboxe na asuse nie je riadok s dnešným dátumom"],
+    skontroluj: (v) => [!new RegExp(`- \\[ \\] ${dnes()} · .*bat[eé]ri`, "i").test(v.m.citaj("stroje/asus/inbox/inbox.md")) && "v inboxe na asuse nie je riadok s dnešným dátumom"],
   },
   {
     id: "prezentacia-skill",

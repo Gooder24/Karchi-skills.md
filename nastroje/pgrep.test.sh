@@ -6,6 +6,8 @@ fail() { echo "FAIL: $1"; exit 1; }
 mark=pgrep-skuska-$$
 # The loop that used to hang: the job is over, only the asking shell carries its name.
 timeout 5 bash -c "while pgrep -f $mark-nic >/dev/null; do sleep 0.2; done" || fail "loop waits for itself"
+timeout 5 bash -c "while pgrep -fu$(id -u) $mark-nic >/dev/null; do sleep 0.2; done" || fail "loop with -fu1000 waits for itself"
+timeout 5 bash -c "while pgrep -d, -f $mark-nic >/dev/null; do sleep 0.2; done" || fail "loop with -d waits for itself"
 timeout 5 bash -c "until [ \"\$(pgrep -fc $mark-nic)\" = 0 ]; do sleep 0.2; done" || fail "loop with -c waits for itself"
 bash -c "exec -a $mark sleep 20" & job=$!
 sleep 0.3
@@ -14,6 +16,7 @@ sleep 0.3
 [ "$(bash -c "pgrep -af $mark; true")" = "$job $mark 20" ] || fail "-a"
 [ "$(bash -c "pgrep -nf $mark; true")" = "$job" ] || fail "-n"
 bash -c "pgrep -qf $mark; exit \$?" || fail "-q"
+[ "$(bash -c "pgrep -d, -f $mark; true")" = "$job" ] || fail "-d"
 [ "$(pgrep -P $$ -f "$mark")" = "$job" ] || fail "-P"
 [ "$(pgrep -x sleep)" = "$(/usr/bin/pgrep -x sleep)" ] || fail "without -f it differs"
 kill "$job"; wait "$job" 2>/dev/null

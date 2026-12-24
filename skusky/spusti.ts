@@ -188,4 +188,4 @@ if (v.sada === "urovne") for (const e of v.effort!.split(",")) {
 }
 console.log(`Načíta sa do každého vlákna: AGENTS.md ${dlzka} B + popisy skillov ${popisy} B = ${dlzka + popisy} B.`);
 console.log(`Cena podľa cenníka API: $${riadky.reduce((a, r) => a + r.cena, 0).toFixed(2)}. Záznamy: ${von}`);
-process.exit(preslo === riadky.length ? 0 : 1);
+process.exit(riadky.length && preslo === riadky.length ? 0 : 1);
