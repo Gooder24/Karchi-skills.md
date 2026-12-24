@@ -2,7 +2,7 @@
 import type { Nastroj, Skuska } from "./pomocky.ts";
 
 const mena = (n: Nastroj[]) => [
-  ...n.filter((x) => x.meno === "Skill").map((x) => String(x.vstup.skill)),
+  ...n.filter((x) => x.meno === "Skill").map((x) => String(x.vstup.skill).replace(/^.*:/, "")),
   ...n.flatMap((x) => [...JSON.stringify(x.vstup).matchAll(/\/([\w-]+)\/SKILL\.md/g)].map((m) => m[1]!)),
 ];
 const vety: [skill: string, veta: string][] = [

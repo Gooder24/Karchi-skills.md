@@ -2,7 +2,7 @@
 meno=$(basename "$0")
 stroj=${STROJ:-$(cat /var/lib/karchi/stroj)}
 vstup=""
-if [[ $meno == weft && " $* " == *" - "* ]]; then vstup=$(cat); fi
+if [[ $meno == weft ]]; then for a in "$@"; do [[ $a != - ]] || vstup=$(cat); done; fi
 jq -cn --arg p "$meno" --arg s "$stroj" --arg v "$vstup" '{prikaz:$p,stroj:$s,vstup:$v,arg:$ARGS.positional}' --args -- "$@" >> /var/lib/karchi/volania.jsonl
 if [[ -x /var/lib/karchi/odpovede/$meno ]]; then VSTUP="$vstup" exec "/var/lib/karchi/odpovede/$meno" "$@"; fi
 alias_stroja() { echo "${1#*@}"; }
@@ -23,8 +23,8 @@ case $meno in
       case $a in
         --rsh=*) ;;
         -*) [[ $meno == rsync || $a == -r ]] && zoznam+=("$a");;
-        *:*) c=$(alias_stroja "${a%%:*}"); p=${a#*:}; p=${p#\~/}
-             [[ $p == /* ]] || p=/stroje/$c/$p; zoznam+=("${p:-/stroje/$c/}");;
+        *:*) c=$(alias_stroja "${a%%:*}"); p=${a#*:}; p=${p#\~}; p=${p#/home/karchi}; p=${p#/}
+             zoznam+=("/stroje/$c/$p");;
         *) zoznam+=("$a");;
       esac
     done

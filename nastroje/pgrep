@@ -4,20 +4,22 @@
 # runs the loop. In 30 days agents hung on that 79 times, 52 of them until the 10 minute limit (2026-12-24).
 # With -f it leaves out shells, timeout, ssh, sudo and watch whose own command line contains the word pgrep.
 # Without -f it is the real pgrep. Test: nastroje/pgrep.test.sh
-real=/usr/bin/pgrep
+real=/usr/bin/pgrep all=("$@")
 full= count= quiet= one= args=()
-for a in "$@"; do
+while (($#)); do
+  a=$1; shift
   case $a in
+    --) args+=(-- "$@"); break ;;
     --full) full=1 ;;
     --count) count=1; continue ;;
     --newest | --oldest | --delimiter*) one=1 ;;
     --quiet) quiet=1; continue ;;
-    --inverse) exec "$real" "$@" ;;
+    --inverse) exec "$real" "${all[@]}" ;;
     --*) ;;
     -*[!a-zA-Z]*) # -u1000, -fu1000, -d,
       case $a in *f*) full=1 one=1 ;; *d*) one=1 ;; esac ;;
     -*)
-      case $a in *v*) exec "$real" "$@" ;; esac
+      case $a in *v*) exec "$real" "${all[@]}" ;; esac
       case $a in *f*) full=1 ;; esac
       case $a in *[dno]*) one=1 ;; esac
       case $a in *c*) count=1; a=${a//c/} ;; esac
@@ -26,10 +28,10 @@ for a in "$@"; do
   esac
   args+=("$a")
 done
-[ -n "$full" ] || exec "$real" "$@"
+[ -n "$full" ] || exec "$real" "${all[@]}"
 # The newest or oldest one has to be picked without the callers, and a line of joined numbers or a flag with its value
 # in it is not taken apart here, so procps leaves the callers out itself.
-[ -n "$one" ] && exec "$real" --ignore-ancestors "$@"
+[ -n "$one" ] && exec "$real" --ignore-ancestors "${all[@]}"
 
 found=$("$real" "${args[@]}")
 status=$?

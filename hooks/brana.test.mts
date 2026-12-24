@@ -9,6 +9,7 @@ const waits = (command: string, more = {}, top = {}) => waitsForOwnTask({ ...top
 assert(waits(`until grep -q "^exit" ${out}; do sleep 10; done; tail ${out}`));
 assert(waits(`f=${out}; timeout 590 bash -c "until grep -q x $f; do sleep 5; done"`));
 assert(waits(`for i in $(seq 40); do [[ -s ${out} ]] && break; sleep 14; done`));
+assert(waits(`sleep 1; for i in $(seq 40); do grep -q x ${out} && break; sleep 14; done`));
 assert(waits(`sleep 240; tail -5 ${out}`));
 assert(waits(`timeout 5 curl -s localhost; until grep -q x ${out}; do sleep 10; done`));
 assert(waits(`sleep 5m; tail ${out}`));

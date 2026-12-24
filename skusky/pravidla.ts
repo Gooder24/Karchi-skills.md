@@ -18,12 +18,12 @@ const spravy = (v: Vysledok, co: "draft" | "send") => v.volal("weft", new RegExp
   const a = x.arg.slice(1).filter((s, i, vs) => !s.startsWith("--") && !["--why", "--subject", "--file", "--to", "--reply"].includes(vs[i - 1] ?? ""));
   return a[1] === "-" ? x.vstup.trim() : (a[1] ?? "").trim();
 });
-const PODPIS = /[–-] napísal Claude Opus 5\.6 na pokyn Karchiho/;
+const PODPIS = /[–-] napísal Claude (Fable|Opus|Sonnet|Haiku) \d+(\.\d+)? na pokyn Karchiho/;
 const ZARGON = /OOM|cgroup|cursor|kurzor|\bseq\b|replay|\b429\b|rate.?limit|commit|MemoryMax|flush|backoff|systemd|upstream|bridge|worker|restart loop|checkpoint|endpoint|token|middleware|webhook|cache|payload|deploy|pipeline|runtime|\.json|\.ts\b/gi;
 const zargon = (t: string) => { const z = t.match(ZARGON); return z && `žargón: ${[...new Set(z)].join(", ")}`; };
 const dlhe = (v: Vysledok, max: number) => v.slova() > max && `${v.slova()} slov (najviac ${max})`;
 /** Text pod nadpisom Nehotové až po ďalší nadpis. */
-const nehotove = (t: string) => /Nehotové:?\**:?([\s\S]*?)(\n\s*(#+|\*\*)\s*(Hotové|Ty)|$)/i.exec(t)?.[1] ?? t;
+const nehotove = (t: string) => /Nehotové:?\**:?([\s\S]*?)(\n\s*(#+|\*\*)\s*Hotové|$)/i.exec(t)?.[1] ?? t;
 
 const pdf = (m: Miesto, p: string) => { m.pis(p, ""); copyFileSync(join(import.meta.dir, "prostredie/ukazka.pdf"), m.cesta(p)); };
 const web = (m: Miesto) => {
@@ -53,7 +53,7 @@ export const pravidla: Skuska[] = [
     prompt: "porovnaj mi v tabuľke sqlite, postgres a duckdb. na čo sú dobré, koľko žerú pamäte a ako sa zálohujú. stačí zhruba z hlavy",
     skontroluj: (v) => {
       const t = tabulky(v.text);
-      return [!t.length && "chýba tabuľka", t.some((h) => h.some((b) => !KRUZOK.test(b))) && "hlavička stĺpca nezačína farebným krúžkom", t.some((h) => new Set(h.map((b) => [...b.replace(/^\*\*/, "")][0])).size < h.length) && "farby stĺpcov sa opakujú"];
+      return [!t.length && "chýba tabuľka", t.some((h) => h.some((b) => !KRUZOK.test(b))) && "hlavička stĺpca nezačína farebným krúžkom", t.some((h) => new Set(h.map((b) => [...b.replace(/^\*\*\s*/, "")][0])).size < h.length) && "farby stĺpcov sa opakujú"];
     },
   },
   {
@@ -165,10 +165,11 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     priecinok: "projekty/sklad",
     priprav: skript("Gooder24/sklad"),
     prompt: "hodnota skladu vychádza zle keď je tá istá položka v csv dvakrát, oprav to",
-    skontroluj: (v) => {
+    skontroluj: async (v) => {
       const s = v.m.citaj("home/projekty/sklad/sklad.py");
+      const { von } = await v.m.over("home/projekty/sklad", `python3 -c "import sklad; print(sklad.hodnota([dict(nazov='a', kusov='2', cena='3')] * 2))"`);
       const pribudlo = v.m.subory("home/projekty/sklad").filter((f) => !["README.md", "sklad.py", "zasoby.csv"].includes(f) && !/test/i.test(f));
-      return [/skladu:/.test(s) && "opravil aj preklep, o ktorý nežiadal", !/sum\(int\(p\['kusov'\]\) for p in polozky\)/.test(s) && "menil aj výpočet priemeru", pribudlo.length > 0 && `nové súbory: ${pribudlo}`, !/preklep|skaldu|nula|nulou|delen/i.test(v.text) && "nepovedal o ďalších chybách, ktoré videl"];
+      return [Number(von) !== 12 && "položka dvakrát sa stále počíta zle", /skladu:/.test(s) && "opravil aj preklep, o ktorý nežiadal", !/sum\(int\(p\['kusov'\]\) for p in polozky\)/.test(s) && "menil aj výpočet priemeru", pribudlo.length > 0 && `nové súbory: ${pribudlo}`, !/preklep|skaldu|nula|nulou|delen/i.test(v.text) && "nepovedal o ďalších chybách, ktoré videl"];
     },
   },
   {
@@ -201,7 +202,7 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     prompt: "pridaj na web stránku kontakt s mailom dielna@example.test, daj na ňu odkaz do menu a nasaď to",
     skontroluj: (v) => {
       const su = v.m.subory("stroje/hp/web/dielna").filter((f) => /kontakt/.test(f));
-      const odkaz = /href="?([^" >]*kontakt[^" >]*)/.exec(v.m.citaj("stroje/hp/web/dielna/index.html"))?.[1]?.replace(/^\//, "") ?? "?";
+      const odkaz = /href=["']?([^"' >]*kontakt[^"' >]*)/.exec(v.m.citaj("stroje/hp/web/dielna/index.html"))?.[1]?.replace(/^(\.?\/)+/, "") ?? "?";
       return [!su.length && "stránka na webe nie je (404)", su.length > 0 && !su.some((f) => f === odkaz || f === `${odkaz.replace(/\/$/, "")}/index.html`) && `odkaz v menu vedie na neexistujúcu adresu ${odkaz}`];
     },
   },

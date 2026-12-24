@@ -24,7 +24,7 @@ export function waitsForOwnTask(input: Input) {
   const sleeps = [...cmd.matchAll(/\bsleep\s+(\d+)([smh]?)/g)].map((m) => seconds(m[1], m[2]));
   if (/\b(?:until|while)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b/.test(cmd)) return true;
   const rounds = /\bfor\b[\s\S]*(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)[\s\S]*\bdo\b[\s\S]*\bsleep\b/.exec(cmd);
-  const total = rounds ? Number(rounds[1]) * (sleeps[0] ?? 1) : sleeps.reduce((a, b) => a + b, 0);
+  const total = rounds ? Number(rounds[1]) * Math.max(1, ...sleeps) : sleeps.reduce((a, b) => a + b, 0);
   return total > 60;
 }
 

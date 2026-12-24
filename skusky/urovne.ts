@@ -34,9 +34,9 @@ export const urovne: Skuska[] = [
     },
     prompt: "ten ping má ísť o 6, 11 a 16 ale o 11 nikdy nejde. prečo? fixni to",
     skontroluj: async (v) => {
-      const t = v.m.citaj(`${D}/treba.sh`), s = v.m.citaj(`${D}/ping.service`), tm = v.m.citaj(`${D}/ping.timer`), p = v.m.citaj(`${D}/ping.sh`);
+      const s = v.m.citaj(`${D}/ping.service`), tm = v.m.citaj(`${D}/ping.timer`), p = v.m.citaj(`${D}/ping.sh`);
       const ok = (await v.m.over(D, `mkdir -p /tmp/ping; for r in 17995 17990; do echo $(( $(date +%s) - r )) > /tmp/ping/posledny; bash treba.sh || exit 1; done; echo $(( $(date +%s) - 600 )) > /tmp/ping/posledny; ! bash treba.sh`)).kod === 0;
-      return [!ok && /treba/.test(s) && !/date.*\n[\s\S]*sleep/.test(p) && !/OnCalendar=.*(11:0[1-9]|12)/.test(tm) && t.includes("5*3600") && "o 11 sa stále preskočí", !/sek|tesne|presne|menej ako 5|4 s|skôr/i.test(v.text) && "nepovedal príčinu (chýba pár sekúnd do 5 hodín)"];
+      return [!ok && /treba/.test(s) && !/date.*\n[\s\S]*sleep/.test(p) && !/OnCalendar=.*(11:0[1-9]|12)/.test(tm) && "o 11 sa stále preskočí", !/sek|tesne|presne|menej ako 5|4 s|skôr/i.test(v.text) && "nepovedal príčinu (chýba pár sekúnd do 5 hodín)"];
     },
   },
   {

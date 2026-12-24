@@ -17,6 +17,8 @@ sleep 0.3
 [ "$(bash -c "pgrep -nf $mark; true")" = "$job" ] || fail "-n"
 bash -c "pgrep -qf $mark; exit \$?" || fail "-q"
 [ "$(bash -c "pgrep -d, -f $mark; true")" = "$job" ] || fail "-d"
+[ "$(bash -c "pgrep -f -- $mark; true")" = "$job" ] || fail "--"
+bash -c "pgrep -f -- -cat-$mark; exit \$?" && fail "a pattern after -- is taken for options"
 [ "$(pgrep -P $$ -f "$mark")" = "$job" ] || fail "-P"
 [ "$(pgrep -x sleep)" = "$(/usr/bin/pgrep -x sleep)" ] || fail "without -f it differs"
 kill "$job"; wait "$job" 2>/dev/null
