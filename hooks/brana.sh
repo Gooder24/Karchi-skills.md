@@ -18,12 +18,12 @@ case $1 in
   domov-pred)
     # T3's live database and settings (AGENTS.md, „Nikdy“): the file tools never write there, on any machine. The quotes
     # are bare only in the real field, so a file whose text mentions the path passes.
-    case $event in
-      *'"file_path":"'"$HOME/.t3/userdata/attachments/"* | *'"file_path": "'"$HOME/.t3/userdata/attachments/"*) ;;
-      *'"file_path":"'"$HOME/.t3/userdata/"* | *'"file_path": "'"$HOME/.t3/userdata/"*)
+    for home in "$HOME" '~'; do case $event in
+      *'"file_path":"'"$home/.t3/userdata/attachments/"* | *'"file_path": "'"$home/.t3/userdata/attachments/"*) ;;
+      *'"file_path":"'"$home/.t3/userdata/"* | *'"file_path": "'"$home/.t3/userdata/"*)
         echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"~/.t3/userdata je živá databáza a nastavenia T3, agent tam nezapisuje (AGENTS.md). Nastavenia T3 menia nástroje t3_*, iné súbory daj do priečinka vlákna."}}'
         exit 0 ;;
-    esac
+    esac; done
     [ "$host" = karchi ] || exit 0
     run node "$H/domov-hook.mts" ;;
   tazke)

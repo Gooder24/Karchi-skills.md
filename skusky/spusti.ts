@@ -23,7 +23,11 @@ const { values: v, positionals: vybrane } = parseArgs({
     zoznam: { type: "boolean", default: false },
   },
 });
-const sada = v.sada!.split(",").flatMap((m) => ({ pravidla, spustace, urovne })[m] ?? []);
+const sada = v.sada!.split(",").flatMap((m) => {
+  const s = { pravidla, spustace, urovne }[m];
+  if (!s) throw new Error(`neznáma sada ${m}`);
+  return s;
+});
 const neznama = vybrane.find((id) => !sada.some((s) => s.id === id));
 if (neznama) throw new Error(`neznáma skúška ${neznama}`);
 const skusky = sada.filter((s) => !vybrane.length || vybrane.includes(s.id));
@@ -188,4 +192,4 @@ if (v.sada === "urovne") for (const e of v.effort!.split(",")) {
 }
 console.log(`Načíta sa do každého vlákna: AGENTS.md ${dlzka} B + popisy skillov ${popisy} B = ${dlzka + popisy} B.`);
 console.log(`Cena podľa cenníka API: $${riadky.reduce((a, r) => a + r.cena, 0).toFixed(2)}. Záznamy: ${von}`);
-process.exit(riadky.length && preslo === riadky.length ? 0 : 1);
+process.exit(preslo === riadky.length ? 0 : 1);

@@ -16,9 +16,10 @@ while (($#)); do
     --quiet) quiet=1; continue ;;
     --inverse) exec "$real" "${all[@]}" ;;
     --*) ;;
-    -*[!a-zA-Z]*) # -u1000, -fu1000, -d,
-      case $a in *f*) full=1 ;; esac
-      case $a in *[cdf]*) one=1 ;; esac ;;
+    -*[!a-zA-Z]* | -*[dFgGOPrstuU]?*) # -u1000, -ukarchi, -fu1000, -d,: maybe flags, then one with its value
+      f=${a%%[FgGOPrstuU]*}
+      case ${f%%d*} in *v*) exec "$real" "${all[@]}" ;; *f*) full=1 ;; esac
+      [ "$f" = - ] || one=1 ;;
     -*)
       case $a in *v*) exec "$real" "${all[@]}" ;; esac
       case $a in *f*) full=1 ;; esac
