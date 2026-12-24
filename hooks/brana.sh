@@ -10,12 +10,22 @@ case $1 in
   overenie)
     [ "${OVERENIE_GATE:-}" = 1 ] || exit 0
     shift; exec python3 -I "$H/overenie-gate.py" "$@" ;;
-  domov-pred) [ "$host" = karchi ] || exit 0; exec node "$H/domov-hook.mts" ;;
   pozadie) [ -n "${T3CODE_THREAD_ID:-}" ] || exit 0 ;;
 esac
 event=$(cat)
 run() { printf '%s\n' "$event" | "$@"; exit; }
 case $1 in
+  domov-pred)
+    # T3's live database and settings (AGENTS.md, „Nikdy“): the file tools never write there, on any machine. The quotes
+    # are bare only in the real field, so a file whose text mentions the path passes.
+    case $event in
+      *'"file_path":"'"$HOME/.t3/userdata/attachments/"* | *'"file_path": "'"$HOME/.t3/userdata/attachments/"*) ;;
+      *'"file_path":"'"$HOME/.t3/userdata/"* | *'"file_path": "'"$HOME/.t3/userdata/"*)
+        echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"~/.t3/userdata je živá databáza a nastavenia T3, agent tam nezapisuje (AGENTS.md). Nastavenia T3 menia nástroje t3_*, iné súbory daj do priečinka vlákna."}}'
+        exit 0 ;;
+    esac
+    [ "$host" = karchi ] || exit 0
+    run node "$H/domov-hook.mts" ;;
   tazke)
     # Waiting in the foreground for one's own background task is refused with the way to do it instead.
     case $event in *'/tasks/b'*'.output'*sleep* | *sleep*'/tasks/b'*'.output'*)
