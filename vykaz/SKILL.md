@@ -1,6 +1,6 @@
 ---
 name: vykaz
-description: Karchi's paid-work log for eSYST (duálne štúdium, plat), ~/Work/dual/1.plat/<mesiac>.xlsx on x270, filled by itself from his eSYST threads in T3 on every machine and from the time Outlook, Teams or an eSYST thread is the focused window on x270, with the `vykaz` command. Use when he asks about his hours or the výkaz/plat file, what he did for eSYST on a day, a row in it that is wrong, or a new month's file. The Tuesday school practice is the separate `dochadzka` tool on x270.
+description: Karchi's paid-work log for eSYST (duálne štúdium, plat, hodiny) with the `vykaz` command. Use for his hours, the výkaz or plat file, what he did for eSYST on a day, a wrong row, or a new month's file.
 ---
 
 # Výkaz práce pre eSYST

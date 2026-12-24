@@ -1,6 +1,6 @@
 ---
 name: omega
-description: KROS OMEGA, Karchi's accounting program (his school practice firm), in a Windows 11 VM on asus, driven with the `omega` command and shown on x270 in a window (`omega-okno`). Use whenever he mentions OMEGA, KROS, účtovníctvo, his cvičná firma, a doklad, peňažný denník or anything to do or check in that program, and when the VM, its window on x270 or the import of his data from the USB stick needs work.
+description: KROS OMEGA, Karchi's accounting program, in a Windows VM on asus, with the `omega` command. Use whenever he mentions OMEGA, KROS, účtovníctvo, cvičná firma, a doklad or peňažný denník, and for the VM or its window on x270.
 ---
 
 # OMEGA

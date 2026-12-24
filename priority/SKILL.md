@@ -1,6 +1,6 @@
 ---
 name: priority
-description: Karchi's inbox on asus (Hermes, which read it, is off since 2026-12-06). Use whenever he says inbox, zapíš si, zapíš do inboxu, nápad, úloha, hotové or done about an inbox item, when a scheduled task without a thread leaves him a step, and before writing anything to the inbox from a T3 thread (steps of an unsettled thread stay in the thread).
+description: Karchi's inbox on asus. Use whenever he says inbox, zapíš si, nápad, úloha, or hotové about an inbox item, when a scheduled task without a thread leaves him a step, and before writing anything to the inbox.
 ---
 
 # Inbox

@@ -1,6 +1,6 @@
 ---
 name: ucenie
-description: Karchi's learning app Učenie (Anki-style cards, maturita, sidequest decks like the rosary or Meitei numbers, notes, EduPage homework with agent drafts, the learn harness), with the `ucenie` command on every machine. Use when Karchi talks about his learning system or wants something in it: new cards or a pack for a subject, cards from homework material or a note, a homework draft, what is due, importing or exporting an Anki deck, the maturita quiz and its Telegram bot, or changing the app. Never for work on one existing deck or project that merely uses Anki, such as the Katolický atlas rosary deck itself.
+description: Karchi's learning app Učenie with the `ucenie` command. Use for new cards or a pack, a homework draft from EduPage, what is due, importing or exporting an Anki deck, the maturita quiz and its Telegram bot, or changing the app. Not for work on one existing deck that merely uses Anki.
 ---
 
 # Učenie

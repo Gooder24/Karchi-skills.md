@@ -1,6 +1,6 @@
 ---
 name: oss-prispevky
-description: How Karchi contributes to other people's open-source projects so maintainers see a careful developer and not AI slop - picking the project, its contribution and AI rules, reproducing the bug in a desktop VM, the fix, tests and measurements, a PR with evidence and a merge chance, following the replies, and a Slovak explanation he can defend. Use when he wants to contribute to an open-source project he does not own, choose one or an issue, prepare or file a PR or issue there, or when a maintainer replies to one, and before writing to another project's bug tracker by mail (Debian BTS). His own repos follow `github` alone.
+description: How Karchi contributes to other people's open-source projects - picking a project or issue, reproducing, the fix, the PR and the replies. Use for any project he does not own, also when a maintainer replies or before writing to its bug tracker. His own repos follow `github`.
 ---
 
 # Open-source contributions

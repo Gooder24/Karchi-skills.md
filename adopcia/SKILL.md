@@ -1,6 +1,6 @@
 ---
 name: adopcia
-description: Give away an idea or side project Karchi will not continue, so someone else can take it - written up in English in his public repo Gooder24/napady with its research, cleaned of personal data, where it waits until he names a place to send his ideas. Use when he says adopcia, daj na adopciu, tomuto sa už nebudem venovať, sidequest pre nikoho/pre niekoho iného, nech sa toho niekto ujme, asks where to put an idea so someone uses it, or names a place to send the collected ideas.
+description: Gives away an idea or side project Karchi will not continue - written up in English in his public repo Gooder24/napady. Use when he says adopcia, daj na adopciu, tomuto sa už nebudem venovať, nech sa toho niekto ujme, or asks where to put an idea so someone uses it.
 ---
 
 # Adopcia: an idea up for adoption

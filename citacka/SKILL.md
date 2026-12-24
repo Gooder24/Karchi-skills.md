@@ -1,6 +1,6 @@
 ---
 name: citacka
-description: A transcript of what a screen reader (Orca) says on a web page, a README or a command's output in a terminal, with the `citacka` command on every machine. Use for a screen reader check (an accessibility issue that asks someone to read a README, ACCESSIBILITY.md, a page or a CLI's output with a screen reader), to hear how headings, links and tables sound, and before closing such an issue.
+description: A transcript of what a screen reader (Orca) says on a web page, a README or a command's output, with the `citacka` command. Use for any screen reader check or accessibility issue, and before closing one.
 ---
 
 # citacka: what the screen reader says

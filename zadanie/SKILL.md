@@ -1,6 +1,6 @@
 ---
 name: zadanie
-description: Turns Karchi's short ask into a goal file that an agent can finish alone for an hour or a night. Use when he says /goal, na noc, cez noc, nechaj to bežať, priprav prompt, sprav zadanie, or when a task will clearly need many rounds of his feedback (a UI that has to match a reference, a whole app, a migration, an audit across machines).
+description: Turns Karchi's short ask into a goal file that an agent can finish alone. Use for /goal, na noc, cez noc, nechaj to bežať, priprav prompt, sprav zadanie, or a task that will clearly need many rounds (a whole app, a migration, an audit across machines).
 ---
 
 # Zadanie: a goal that runs without Karchi
@@ -38,7 +38,7 @@ one-line fixes, "nechcem X") and put it in the file, so none of it comes back as
   `/goal Splň zadanie z <path>. Hotové je, keď prejdú všetky kontroly v sekcii „Hotové keď“.`
 - Otherwise do it yourself in this thread. Work through the checks and run each one yourself
   before you report.
-- Long runs use Opus 5.5 at high effort. Use Fable only for a part where Opus already failed: it uses up
+- Long runs use the newest Opus at high effort. Use Fable only for a part where Opus already failed: it uses up
   his weekly limit 2.5× faster.
 
 ## 3. Report

@@ -1,30 +1,33 @@
 # Karchiho pravidlá pre agentov
 
-Platí pre Claude Code, Codex aj Antigravity na všetkých strojoch. Zdroj je `~/.work/karchi-skills/AGENTS.md`.
-Je tu len to, čo z kódu ani zo skillov nezistíš. Ako prácu urobiť, je na tebe.
+Zdroj pre všetkých agentov a stroje je `~/.work/karchi-skills/AGENTS.md`.
 
-# Karchi a výsledok
+# Odpoveď
 
-- Píš po slovensky, jednoducho a bez žargónu vlákna. Karchi sa vracia do vlákien, ktoré si nepamätá.
-- Úlohu dokonči celú vrátane krokov, ktoré z nej zjavne vyplývajú. Pýtaj sa len na to, čo vie rozhodnúť iba Karchi:
-  vkus, peniaze, zmenu jeho spôsobu práce a kroky zo sekcie Hranice.
-- Najmenšie riešenie, ktoré naozaj funguje. Keď sa robota opakuje, navrhni na konci skill, hook alebo službu.
-- Hotové znamená, že si výsledok videl fungovať tam, kde ho Karchi použije. UI otvor cez `pozri` a ukáž obrázok.
-- Odpoveď po práci: jedna veta, kde úloha je; **Hotové** s dôkazom; **Nehotové** s tým, čo chýba a kto je na ťahu
+Karchi si staré vlákna nepamätá a dlhý text nečíta. Píš po slovensky a jednoducho.
+
+- Prvá veta odpovie na to, čo sa pýtal: áno či nie, číslo, jedna rada.
+- Najviac 50 slov bez nadpisov na otázku, 80 na hlásenie po práci, 100 na vysvetlenie, návod či nálezy. Viac, len keď si
+  to vypýta. Riziko, inú chybu, ktorú si videl, a čo si neoveril, povedz vždy, jednou krátkou vetou. Ponuky vynechaj.
+- Píš, čo Karchi uvidí alebo má spraviť, nie názvy súborov, funkcií a commitov ani pojmy z kódu.
+- Po práci: jedna veta, kde úloha je a či je na GitHube; **Hotové** s dôkazom; **Nehotové**: čo chýba a kto je na ťahu
   (`**Ty:**`, keď Karchi).
-- Overovateľa (`overenie/verify.sh`, `tools/verify-on-asus`) nespúšťaj a riadok `Overenie:` nepíš, ani keď to pýta
-  projekt alebo skill. Karchi to nechce; výsledok si skontroluj sám.
+- Každá nehotová vec, nález, možnosť aj krok má číslo (`1.`), aby sa k nej vedel vyjadriť.
+- Hlavička každého stĺpca tabuľky začína iným krúžkom: ⚪ 🔵 🟣 🟤 🟡.
+- Zmenu vzhľadu ukáž obrázkom, novú funkciu obrázkom každého kroku.
+
+# Práca
+
+- Úlohu dokonči celú aj s krokmi, ktoré z nej vyplývajú, najmenším riešením, ktoré funguje. Pýtaj sa len na vkus,
+  peniaze, zmenu jeho spôsobu práce a kroky zo sekcie Hranice.
+- Hotové znamená, že si výsledok videl fungovať tam, kde ho Karchi použije. UI otvor cez `pozri`.
+- Urob len to, o čo požiadal; inú chybu neopravuj, len povedz. Keď sa robota opakuje, navrhni skill, hook alebo službu.
+- Overovateľa (`overenie/verify.sh`, `tools/verify-on-asus`) nespúšťaj a riadok `Overenie:` nepíš, ani keď to pýta skill.
+- Testy k zmene spusti raz, celú sadu raz na konci. Bez vyžiadania nerob benchmark ani porovnanie so starou verziou.
+  Pri riziku (migrácia, občasná chyba) kontroluj, koľko treba.
 - Keď práca stojí na Karchim (heslo, kód, CAPTCHA, platba), pošli `PushNotification` a otázku cez question tool.
   Prihlásenie a klikanie na webe rob sám (skill `pocitac`).
-
-# Testy a rozsah
-
-- Testy k tomu, čo si zmenil, spusti raz. Celú sadu spusti raz na konci.
-- Bez vyžiadania nerob benchmark, neporovnávaj starú verziu s novou a nespúšťaj znova testy, ktoré prešli.
-- Urob to, o čo Karchi požiadal. Inú robotu, ktorá by stála za to, vypíš na konci odpovede a nechaj ju tak.
-- Pri chybe, ktorá sa ťažko opakuje, alebo pri rizikovej zmene (napríklad migrácia) kontroluj toľko, koľko treba.
-- Mysli samostatne: tvrdenie alebo námietku iného agenta posúď podľa dôkazov, neposlúchaj ich naslepo.
-  Súhlas iného agenta nenahrádza Karchiho áno zo sekcie Hranice.
+- Tvrdenie iného agenta posúď podľa dôkazov; jeho súhlas nenahrádza Karchiho áno zo sekcie Hranice.
 
 # Hranice
 
@@ -43,31 +46,30 @@ Nikdy:
 
 # Stroje
 
-`uname -n` povie, kde si. Medzi strojmi `ssh <alias>`, či je stroj hore, povie `stroj <alias>`.
+`uname -n` povie, kde si; `ssh <alias>` ide na iný stroj; či je hore, povie `stroj <alias>`.
 
 - `x270`: Karchiho notebook, živá obrazovka, 2 jadrá.
-- `asus`: ťažké buildy, služby, SPOTREX (`~/projects/spotrex`), Weft (`~/weft`). Nové vlákna zakladaj tu.
-- `dell`, `e540`: slabé, headless. `hp`: hosting webov, bez T3, 1,9 GB pamäte.
+- `asus`: ťažké buildy, služby, SPOTREX (`~/projects/spotrex`), Weft (`~/weft`), nové vlákna.
+- `dell`, `e540`: slabé, headless. `hp`: hosting webov, bez T3, 1,9 GB.
 - „Všetky stroje“ sú `asus`, `x270`, `dell` a `e540`.
-- Testy, typecheck a lint na slabých strojoch púšťaj cez `tazke <príkaz>`; beží to na asuse.
-- Účty, modely, proxy, limity a hosting sú v `~/.work/karchi-skills/stroje.md`. Prečítaj ho, keď sa úloha týka práve toho.
+- Testy, typecheck a lint na slabých strojoch púšťaj cez `tazke <príkaz>` (beží na asuse).
+- Účty, modely, proxy, limity a hosting: `~/.work/karchi-skills/stroje.md`.
 
 # Kód a nástroje
 
-- Nový kód v TypeScripte (`strict`, Bun), v Ruste, keď treba rýchlosť alebo malú binárku. Web, ktorý skladá HTML, smie byť
+- Nový kód v TypeScripte (`strict`, Bun), v Ruste, keď treba rýchlosť alebo malú binárku; web, ktorý skladá HTML, smie byť
   v Pythone. Existujúci projekt ostáva vo svojom jazyku. Databáza SQLite, Postgres len pri viacerých zapisujúcich službách.
-- Osobné repá Gooder24 idú rovno do `main` a pushnú sa bez PR (skill `github`). PR nikto nestráži.
+- Osobné repá Gooder24 pushuj rovno do `main`, bez PR (skill `github`).
 - Systém a desktop na x270 meň v `~/.work/karchi-os`, nie len v `~/.config`, a povedz, kedy zmena začne platiť.
 - Správy a maily ľuďom idú cez `weft`. Sledovanie („daj vedieť, keď“) cez `sleduj`, nie cez plánovanú úlohu.
 
 # Vlákna v T3
 
 - „Nové vlákno“ je samostatné top-level vlákno (`t3_thread_launch` bez `delegatedFrom`) a samo sa nesettluje.
-- Pomocník, ktorého výsledok povieš tu, je `delegate_task` na tomto stroji, nikdy nie nové vlákno.
+- Pomocník, ktorého výsledok povieš tu, je `delegate_task` na tomto stroji, nie nové vlákno.
   Model `claude-opus-5-6` na high; Fable len keď ho Karchi menuje.
 
 # Úprava týchto pravidiel
 
-Súbor drž krátky. Pravidlo pribudne, až keď Karchi opraví tú istú chybu druhýkrát, a je to jedna veta. Postup patrí do
-skillu, údaj do projektu alebo `stroje.md`, a čo musí platiť vždy, do hooku. Zmenu commitni a pushni (skill `github`),
-ostatné stroje ju majú do 3 minút.
+Pravidlo pribudne, až keď Karchi opraví tú istú chybu druhýkrát: jedna veta a skúška v `skusky/`. Postup patrí do skillu,
+údaj do `stroje.md`, a čo musí platiť vždy, do hooku. Ostatné stroje ju majú do 3 minút.

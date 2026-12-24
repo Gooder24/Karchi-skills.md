@@ -1,6 +1,6 @@
 ---
 name: google
-description: Unified access to both of Karchi's personal Google accounts (karollupi6@gmail.com as `moj` and karelluptak@gmail.com as `karel`) via the `google` command on every machine - Drive, Docs, Sheets, Slides, Calendar, Tasks, Contacts/People, Gmail (official `gwscli`) and Google Keep notes (persistent headless Chromium profiles on asus). Use whenever Karchi asks about his Google Drive, Google Docs/Sheets/Slides, Google Keep notes, Google Tasks, Google Contacts, Google Calendar or his second Gmail account (karelluptak@gmail.com).
+description: Both of Karchi's personal Google accounts with the `google` command - Drive, Docs, Sheets, Slides, Calendar, Tasks, Contacts, Keep notes and his second Gmail (karelluptak@gmail.com). Use whenever he asks about any of these.
 ---
 
 # Google pre agentov (`google`)

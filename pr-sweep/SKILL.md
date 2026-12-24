@@ -1,6 +1,6 @@
 ---
 name: pr-sweep
-description: Trigger this if the user says 'pr sweep', 'pr-sweep' or 'prejdi moje PR'. Ranks many PRs by win and shipping risk separately using Karchi's council panel, merges only unanimous low-risk PRs where his repo rules allow it, and states what every remaining PR needs.
+description: Trigger this if the user says 'pr sweep', 'pr-sweep' or 'prejdi moje PR'. Ranks many PRs by win and risk and merges only what his repo rules allow.
 ---
 
 # PR Sweep

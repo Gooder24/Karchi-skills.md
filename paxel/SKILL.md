@@ -1,6 +1,6 @@
 ---
 name: paxel
-description: Paxel (Spotify Wrapped for how Karchi works with AI) from his whole AI conversation history on every machine and harness, with the `paxel` command, and where that history is kept. Use when he says paxel, wrapped, "ako pracujem s AI", asks for statistics of his conversations with AI, or asks where his AI conversation history is and whether it is being collected.
+description: Statistics of how Karchi works with AI from his whole conversation history on every machine, with the `paxel` command, and where that history is kept. Use for paxel, wrapped, „ako pracujem s AI“, or where his AI history is.
 ---
 
 # paxel

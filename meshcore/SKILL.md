@@ -1,6 +1,6 @@
 ---
 name: meshcore
-description: Karchi's MeshCore LoRa radios (Seeed XIAO nRF52840 + Wio-SX1262 on USB of asus and x270) and T3 Code over them, with the `mesh` command. Use when he talks about the mesh, MeshCore, LoRa, the radio or antenna on asus or x270, controlling T3 over the mesh, flashing or setting up a radio, or what the mesh can carry.
+description: Karchi's MeshCore LoRa radios on asus and x270 and T3 Code over them, with the `mesh` command. Use when he talks about the mesh, MeshCore, LoRa, the radio or antenna, or controlling T3 over the mesh.
 ---
 
 # MeshCore radios

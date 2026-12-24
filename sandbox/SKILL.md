@@ -1,6 +1,6 @@
 ---
 name: sandbox
-description: Run code in a throwaway microVM (smolvm on KVM) that cannot reach the machine, its keys, T3 or the tailnet, with the `sandbox` command on every machine. Use before running code nobody of ours wrote (a cloned foreign repo, its install or tests, a script or tool from the web, a package to try), for a project's clean-copy check before a push (`sandbox check`, Weft and Partsheet have a Smolfile), and when a project needs a Smolfile.
+description: Runs code in a throwaway microVM with the `sandbox` command. Use before running code nobody of ours wrote (a foreign repo, a script or tool from the web, a package to try), for `sandbox check` before a push, and to write a Smolfile.
 ---
 
 # sandbox

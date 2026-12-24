@@ -1,6 +1,6 @@
 ---
 name: postery
-description: Design and render a film, event or school poster using the 20 film-poster references Karchi chose from Gawx's “The Death Of The Movie Poster”. Seven families cover Polish School, Czechoslovak 60s, American cut paper, Japanese type and obi, Korean layers, Iranian illustration and modernist grids. Use when he asks for a plagát, poster, afiša or a poster using one of these references. Slides use prezentacie and app UI uses ukazka.
+description: Designs a film, event or school poster from the 20 references Karchi chose. Use for plagát, poster, afiša. Slides use prezentacie, app UI uses ukazka.
 ---
 
 # Postery

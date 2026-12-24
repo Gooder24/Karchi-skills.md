@@ -1,6 +1,6 @@
 ---
 name: prezentacie
-description: The entry point for EVERY presentation Karchi asks for, in any form (prezentácia, slajdy, deck, slides, Claude Slides artifact, PowerPoint, HTML, PDF), for school, SOČ, eSYST or himself, new or revised. Read it before any other slide skill or artifact type, and before writing the first slide. It says which GitHub skills design and structure the deck and how he chooses the look.
+description: The entry point for EVERY presentation Karchi asks for (prezentácia, slajdy, deck, PowerPoint, HTML, PDF), new or revised. Read it before any other slide skill and before the first slide.
 ---
 
 # Karchi's presentations

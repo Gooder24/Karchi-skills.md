@@ -1,6 +1,6 @@
 ---
 name: lakebed
-description: Put a small page or app online in seconds on a public *.lakebed.app address, free, with shared data, files and guest or Google sign-in, with the `lakebed` command on every machine. Use when Karchi only needs to show or try something quickly outside this thread - „rýchlo ukáž“, „pošli mi link“, „nech to otvorím na mobile“, a one-off poll, vote, sign-up list or form for a few people - and suggest it when he asks where to host such a throwaway thing. Not for a demo he looks at in the thread (skill ukazka), anything that should last (hp, dvoriste.xyz), or eSYST, customer or private data.
+description: Puts a small page or app online in seconds on a free public *.lakebed.app address, with shared data and sign-in. Use for „rýchlo ukáž“, „pošli mi link“, „nech to otvorím na mobile“, a one-off poll, vote or sign-up. Not for a demo in the thread (ukazka), lasting sites, or eSYST and private data.
 ---
 
 # Lakebed: a throwaway app with an address

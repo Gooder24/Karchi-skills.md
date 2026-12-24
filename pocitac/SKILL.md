@@ -1,6 +1,6 @@
 ---
 name: pocitac
-description: Doing a step yourself in a browser or on the x270 screen instead of handing it to Karchi - Claude in Chrome in his signed-in Helium (`helium` command, from any machine), your own Playwright browser that you sign in yourself, codes from his mail, keys and screenshots on x270. Use whenever he says computer use, chrome use, Claude in Chrome, prehliadač, browser, „som tam prihlásený“, „sprav to za mňa“, „klikni“, and before you write him any step like prihlás sa, klikni, vyplň, otvor nastavenia, skopíruj odtiaľ, or say a thing can only be done in a window or on a web page.
+description: Doing a step yourself in a browser or on the x270 screen, signed in as Karchi (`helium` command). Use for computer use, prehliadač, „som tam prihlásený“, „klikni“, „sprav to za mňa“, and before you write him any step like prihlás sa, klikni, vyplň or otvor nastavenia.
 ---
 
 # Počítač a prehliadač

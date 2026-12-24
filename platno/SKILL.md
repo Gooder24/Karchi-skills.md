@@ -1,6 +1,6 @@
 ---
 name: platno
-description: The eSYST design canvas in Paper (paper.design), file „eSYST – plátno“, where Karchi sees the SPOTREX redesign and today's look and measured design elements of the other eSYST systems (ENEX, QUANTIO, ProLex, TENDERnet, eVISIO, TRAFFEX) and of esyst.sk, and comments on them, instead of demos sent into the thread. Use before designing, restyling or showing any screen, page or design-language change of an eSYST system or of esyst.sk, when asked how a system looks or which fonts and colours it uses, when he says plátno, canvas, Paper, „daj to do Paperu“, „pozri môj komentár“, or refers to something he selected or commented on there.
+description: The eSYST design canvas in Paper, file „eSYST – plátno“, where Karchi sees and comments on designs of SPOTREX, ENEX, QUANTIO and the other eSYST systems and esyst.sk. Use before designing, restyling or showing any of their screens, when asked how one looks, and for plátno, Paper, „pozri môj komentár“.
 ---
 
 # eSYST plátno in Paper

@@ -30,7 +30,7 @@ unsettled and say what.
 ## 2B. CONTINUE
 
 Bring the work up to date (rebase onto fresh `main`, fix a stalled run) when it needs it, then answer in plain
-Slovak that he can read in 15 seconds:
+Slovak that he can read in 15 seconds, at most 100 words together. What you could not check is one short clause:
 
 - **Čo to je:** one or two sentences on what the thread is for and why it matters, as if he had never seen it.
   Use his words, not the thread's: no codenames (F3, kolo 45, plný beh), commit hashes, file or service names.

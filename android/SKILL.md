@@ -1,6 +1,6 @@
 ---
 name: android
-description: The Android emulator on asus (pixel8_api35, Android 15, Pixel 8 screen 1080x2400) that agents drive and Karchi watches in T3's Device panel. Use whenever a task needs an Android phone - testing a web page or PWA in mobile Chrome, offline behaviour, installing and trying an APK, a screenshot or recording from a phone - and to set the emulator up on another machine.
+description: The Android emulator on asus that agents drive and Karchi watches. Use whenever a task needs an Android phone - a web page or PWA in mobile Chrome, offline behaviour, trying an APK, a phone screenshot or recording.
 ---
 
 # Android emulator

@@ -1,6 +1,6 @@
 ---
 name: github
-description: How to write on GitHub for Karchi - commit messages, branches, pull requests, issues and comments. Use before any git commit or push, any gh pr or gh issue command, before writing a PR description or a reply to a review.
+description: How to write on GitHub for Karchi. Use before any git commit or push, any gh pr or gh issue command, a PR description or a reply to a review.
 ---
 
 # Writing on GitHub

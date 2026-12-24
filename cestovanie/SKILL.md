@@ -1,6 +1,6 @@
 ---
 name: cestovanie
-description: Internet for Karchi's x270 notebook and phone abroad. Use whenever he says he is going abroad (Amerika, USA, San Francisco, Ázia, do sveta, mimo EÚ, na výlet, dovolenka) with the x270 or asks about an eSIM, roaming or a SIM for a trip, and before he buys a SIM or a modem for travel.
+description: Internet for Karchi's x270 and phone abroad. Use whenever he goes abroad (Amerika, Ázia, mimo EÚ, výlet, dovolenka) with the x270, asks about an eSIM, roaming or a SIM, or wants to buy a SIM or modem for travel.
 ---
 
 # Cestovanie: internet for x270 and phone abroad

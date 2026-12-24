@@ -1,6 +1,6 @@
 ---
 name: weft
-description: Karchi's messages, mail and calendar - čo mi písal, kto čaká na odpoveď, čo je neprečítané, nájdi správu, odpíš, napíš mu, pošli mu, koncept, mail, napíš učiteľovi, čo mám v kalendári, pridaj udalosť; Messenger, Instagram, WhatsApp, Discord, Teams, EduPage, Gmail, Outlook.
+description: Karchi's messages, mail and calendar - čo mi písal, kto čaká na odpoveď, nájdi správu, odpíš, napíš mu, priprav správu, pošli mu, koncept, mail, čo mám v kalendári, pridaj udalosť; Messenger, Instagram, WhatsApp, Discord, Teams, EduPage, Gmail, Outlook.
 ---
 
 # weft
@@ -32,7 +32,8 @@ CHAT is the id a line ends with, or part of a name (Jana Nová, not Jane Novej).
     An order given ahead („keď odpíše, pošli mu…“) counts.
   - `– automaticky napísal a poslal <model>, bez pokynu Karchiho`: you decided to write it, also when he lets you
     answer a chat on your own. When unsure, this one.
-- **His own words go unsigned**, and so does a thing: „pošli mu X“ (a file, a link, a number) sends X alone, with no
+- „Odpíš jej, že prídem o desiatej“ is still your wording: sign it, also a one-line reply.
+- **His own words go unsigned** (a text after a colon or in quotes: „pošli mu: ok, idem“), and so does a thing: „pošli mu X“ (a file, a link, a number) sends X alone, with no
   sentence around it; a file is `weft send CHAT --file P` without text.
 - A mail's answer is a draft into its thread: `weft chats SUBJECT --net gmail --all`, then `weft draft THREAD TEXT`. Never
   use Gmail's own Drafts.

@@ -1,6 +1,6 @@
 ---
 name: disky
-description: What is on each of Karchi's disks (Ľuptákovci, Hitachi „Karčiho Záloha“, Seagate 500 GB, the old WD, asus ~/zaloha) and how to keep that current. Use when he asks which disk has what, where some photos or a backup are, what is on a disk, or when one of his external disks is connected to a machine (refresh its overview before or after any copy), and before planning any copy, wipe or rescue across his disks.
+description: What is on each of Karchi's disks and how to keep that current. Use when he asks which disk has what, where photos or a backup are, when an external disk is connected, and before any copy, wipe or rescue across disks.
 ---
 
 # Disky

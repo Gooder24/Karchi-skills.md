@@ -1,6 +1,6 @@
 ---
 name: stylizacia
-description: How to word a Slovak business text the way Karchi's business-correspondence teacher (OBK, Kubišová) corrects it, for eSYST customers and for school. Use before writing or rewriting any Slovak text a customer or business partner of eSYST will read (e-mail, letter, offer, order confirmation, reply to a complaint, payment reminder, apology), for OBK homework „štylizácia“ or „preštylizuj“, when he asks for pevné medzery or Ctrl+Shift+Space, and when he asks whether a word is right (správne a nesprávne slová).
+description: Wording a Slovak business text the way Karchi's teacher corrects it. Use before writing any Slovak text an eSYST customer or partner will read (e-mail, ponuka, reklamácia, upomienka), for OBK homework, „preštylizuj“, pevné medzery, and whether a word is right.
 ---
 
 # Štylizácia obchodného textu

@@ -1,6 +1,6 @@
 ---
 name: sledovanie
-description: Watching something for Karchi (a support ticket, a reply, a page, a price, a build, whether a commit is gone) so that the thread shows up only when it changes. Use whenever he says sleduj, sleduj to, daj vedieť keď, ozvi sa keď, strážiť, watch or keep an eye on, and before making any scheduled task that would only check something. Also when he wants a thread snoozed until something happens (kým neodpíše, kým nenaskočí, kým nevyjde).
+description: Watching something for Karchi (a ticket, a reply, a page, a price, a build) so the thread shows up only when it changes. Use for sleduj, daj vedieť keď, ozvi sa keď, strážiť, watch, a snooze until something happens (kým neodpíše), and before any scheduled task that would only check something.
 ---
 
 # Sledovanie
