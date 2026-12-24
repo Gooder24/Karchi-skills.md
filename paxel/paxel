@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # paxel: Paxel a Wrapped z celej histórie konverzácií s AI zo všetkých strojov (paxel/SKILL.md).
 #   paxel          snímky + štyri reporty → ~/konverzacie/paxel/<dátum>/ na asuse
-#   paxel snimky   len snímky T3 databáz a relácií Claude Code mimo T3 do ~/konverzacie/t3 (týždenný časovač)
+#   paxel snimky   len snímky T3 databáz a relácií Claude Code mimo T3 do ~/konverzacie/t3
+#   paxel snimky --stare   to isté, len stroje, ktorých snímka má aspoň 6 dní (denný časovač: x270 často spí)
 # Beží na asuse; z iného stroja ide cez ssh.
 set -euo pipefail
 [ "$(uname -n)" = asus-vivobook-x1504v ] || exec ssh asus "PATH=\$HOME/.local/bin:\$HOME/.bun/bin:\$PATH paxel $*"
@@ -18,14 +19,20 @@ snimka() {
   local h=$1 nova="$T/.t3-$1.nova.sqlite" stara="$T/t3-$1.sqlite"
   # `snimka || echo` vypína set -e, preto každý krok vracia chybu sám (nedostupný stroj = CHYBA, nie POZOR).
   rm -f "$nova"
-  on "$h" 'sqlite3 "file:$HOME/.t3/userdata/statev2.sqlite?mode=ro" ".backup /tmp/paxel-t3-snimka.sqlite"' || return 1
+  # BEGIN + čítanie: .backup kopíruje po kúskoch a bez otvorenej transakcie začne po každom zápise T3 odznova
+  # (24. 12. sa na asuse točil 10 minút a neskončil; takto je hotový na jeden raz).
+  on "$h" 'umask 077; rm -f /tmp/paxel-t3-snimka.sqlite*; timeout 900 sqlite3 "file:$HOME/.t3/userdata/statev2.sqlite?mode=ro" "BEGIN" "select 1 from orchestration_v2_projection_threads limit 1" ".backup /tmp/paxel-t3-snimka.sqlite" "COMMIT" >/dev/null' || return 1
   if [ "$h" = asus ]; then mv /tmp/paxel-t3-snimka.sqlite "$nova" || return 1
   else rsync -q "$h:/tmp/paxel-t3-snimka.sqlite" "$nova" || return 1; on "$h" 'rm -f /tmp/paxel-t3-snimka.sqlite' || true; fi
-  [ -s "$nova" ] || return 1
+  # Snímka, ktorá sa nedá prečítať alebo je prázdna, minulú neprepíše.
+  [ -s "$nova" ] && [ "$(vlakna "$nova")" -gt 0 ] || { rm -f "$nova"; return 1; }
   if [ -f "$stara" ] && [ "$(vlakna "$nova")" -lt "$(vlakna "$stara")" ]; then
     mv "$nova" "$T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
     echo "POZOR $h: T3 má menej vlákien ako minulá snímka, tá ostáva; nová je v $T/t3-$h-$(date +%F)-menej-vlakien.sqlite"
-  else mv "$nova" "$stara"; echo "ok $h: $(vlakna "$stara") vlákien"; fi
+  else
+    mv "$nova" "$stara"; rm -f "$stara-wal" "$stara-shm"
+    echo "ok $h: $(vlakna "$stara") vlákien, najnovší beh $(sqlite3 "file:$stara?mode=ro&immutable=1" 'select substr(max(requested_at),1,16) from orchestration_v2_projection_runs')"
+  fi
   # Relácie Claude Code mimo T3 (priamo v termináli); Claude Code ich po 30 dňoch maže, tu ostanú.
   local list
   list=$(on "$h" 'cd ~/.claude/projects 2>/dev/null && rg -l --max-count 1 -g "*.jsonl" -g "!**/subagents/**" "\"entrypoint\":\"(cli|claude-desktop|local-agent)\"" . || true')
@@ -36,7 +43,11 @@ snimka() {
   fi
 }
 
-for h in $STROJE; do snimka "$h" || echo "CHYBA $h: nedostupný, ostáva minulá snímka ($(date -r "$T/t3-$h.sqlite" +%F 2>/dev/null || echo žiadna))"; done
+cerstva() { [ "${2:-}" = --stare ] && [ -n "$(find "$T/t3-$1.sqlite" -mtime -6 2>/dev/null)" ]; }
+# Stroje naraz: čaká sa len na najpomalší.
+for h in $STROJE; do
+  cerstva "$h" "${2:-}" || { snimka "$h" || echo "CHYBA $h: nedostupný alebo nečitateľný, ostáva minulá snímka ($(date -r "$T/t3-$h.sqlite" +%F 2>/dev/null || echo žiadna))"; } &
+done; wait
 [ "${1:-}" = snimky ] && exit 0
 
 # Poradie je priorita pri duplikátoch: najprv súbory Claude Code (najviac podrobností), potom databázy.

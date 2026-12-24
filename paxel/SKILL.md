@@ -20,7 +20,7 @@ Porovnanie a čo ktorý zistí: `~/projects/paxel/porovnanie.md` na delli.
 ```
 paxel          snímky + štyri reporty → asus ~/konverzacie/paxel/<dátum>/ (zdroje.tsv, paxel-lite.html,
                paxel-local/profile.html, codewrapped/index.html, agents-wrapped/agents-wrapped-<rok>.html), asi 4 min
-paxel snimky   len snímky do ~/konverzacie/t3 (časovač konverzacie-snimky.timer na asuse, nedeľa 12:00)
+paxel snimky   len snímky do ~/konverzacie/t3 (časovač konverzacie-snimky.timer na asuse, denne 12:00; `--stare` obnoví len stroje so snímkou staršou ako 6 dní)
 ```
 
 Z iného stroja ide cez `ssh asus`. Reporty ukáž cez `html_preview` a daj ich Karchimu aj do x270 `~/Downloads`.

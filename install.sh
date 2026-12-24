@@ -98,6 +98,8 @@ ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 # tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
 ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
+# pgrep -f that does not match the shell asking (agents hung in `while pgrep -f …` on themselves; nastroje/pgrep).
+ln -sfn "$R/nastroje/pgrep" "$HOME/.local/bin/pgrep"
 # lakebed: a small page or app online on *.lakebed.app in seconds, its CLI in the sandbox on asus (lakebed/SKILL.md).
 ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
 # cliproxy: CLIProxyAPI on asus (asus:8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
@@ -149,29 +151,32 @@ if deny_changed: deny.remove("mcp__t3-code__delegate_task")
 # The Cowork plugin from claude.ai: its skills ignore skillOverrides, so the whole plugin goes off.
 e = s.setdefault("enabledPlugins", {}); new_plugin = "cowork-plugin-management@synced" not in e
 e.setdefault("cowork-plugin-management@synced", False)
-# The start gate of overenie (Karchi, 2026-12-07): the first file edit of a turn waits for overenie/plan.md.
-plan = "python3 -I ~/.work/karchi-skills/hooks/overenie-gate.py plan"
-pre = s.setdefault("hooks", {}).setdefault("PreToolUse", [])
-plan_new = not any(h.get("command") == plan for g in pre for h in g.get("hooks", []))
-if plan_new:
-    pre.append({"matcher": "Edit|Write|MultiEdit|NotebookEdit",
-                "hooks": [{"type": "command", "command": plan, "timeout": 10}]})
-# tazke (Karchi, 2026-12-15): on x270, dell and e540 the hook sends typecheck, tests and lint to asus.
-tazke = "node ~/.work/karchi-skills/hooks/tazke-hook.mts"
-tazke_new = not any(h.get("command") == tazke for g in pre for h in g.get("hooks", []))
-if tazke_new:
-    pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": tazke, "timeout": 10}]})
-# domov (Karchi, 2026-12-17): nothing but four folders in his home on x270; a file there is refused or told at once.
-domov = "node ~/.work/karchi-skills/hooks/domov-hook.mts"
-domov_new = False
-for event, matcher in (("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit"), ("PostToolUse", "Bash|Edit|Write|MultiEdit|NotebookEdit")):
-    groups = s["hooks"].setdefault(event, [])
-    if not any(h.get("command") == domov for g in groups for h in g.get("hooks", [])):
-        groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": domov, "timeout": 10}]})
-        domov_new = True
-if len(o) != n or new_plugin or compact_changed or deny_changed or plan_new or tazke_new or domov_new:
+# Claude Code deletes its transcripts after 30 days; Karchi's history of agents is kept for a year (2026-12-24).
+keep_changed = s.get("cleanupPeriodDays", 0) < 365
+if keep_changed: s["cleanupPeriodDays"] = 365
+# The hooks go through brana.sh, which starts node or python only when the event needs it (2026-12-24: 170 -> 13 ms a
+# Bash call). overenie (Karchi, 2026-12-07), tazke (2026-12-15: heavy commands of x270, dell and e540 run on asus),
+# domov (2026-12-17: nothing but four folders in his home on x270).
+hooks = s.setdefault("hooks", {}); hooks_old = json.dumps(hooks)
+D = "~/.work/karchi-skills/hooks/"; B = "sh " + D + "brana.sh "; F = "Edit|Write|MultiEdit|NotebookEdit"
+for event, groups in hooks.items():
+    for g in groups:
+        for h in g.get("hooks", []):
+            h["command"] = {"python3 -I " + D + "overenie-gate.py plan": B + "overenie plan",
+                            "python3 -I " + D + "overenie-gate.py": B + "overenie",
+                            "python3 -I " + D + "background-wait.py": B + "pozadie",
+                            "node " + D + "tazke-hook.mts": B + "tazke",
+                            "node " + D + "domov-hook.mts": B + ("domov-pred" if event == "PreToolUse" else "domov-po"),
+                            }.get(h.get("command"), h.get("command"))
+for event, matcher, what in (("PreToolUse", F, "overenie plan"), ("PreToolUse", "Bash", "tazke"),
+                             ("PreToolUse", F, "domov-pred"), ("PostToolUse", "Bash|" + F, "domov-po")):
+    groups = hooks.setdefault(event, [])
+    if not any(h.get("command") == B + what for g in groups for h in g.get("hooks", [])):
+        groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": B + what, "timeout": 10}]})
+hooks_new = json.dumps(hooks) != hooks_old
+if len(o) != n or new_plugin or compact_changed or deny_changed or keep_changed or hooks_new:
     json.dump(s, open(p + ".tmp", "w"), indent=2, ensure_ascii=False); os.replace(p + ".tmp", p)
-    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, overenie plan hook, tazke hook, domov hook")
+    print("ok Claude settings: auto-compact 350k, skillOverrides, delegate_task allowed, transcripts for a year, hooks")
 PY
 # Codex compacts at 350k too (T3's Codex accounts link their config.toml to this one).
 if [ -d "$HOME/.codex" ]; then

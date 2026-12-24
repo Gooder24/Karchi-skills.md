@@ -1,0 +1,38 @@
+// node hooks/brana.test.mts
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { hostname } from "node:os";
+import { waitsForOwnTask } from "./cakanie-hook.mts";
+
+const out = "/tmp/claude-1000/-home-x/0b1/tasks/b1p7k2qsj.output";
+const waits = (command: string, more = {}, top = {}) => waitsForOwnTask({ ...top, tool_input: { command, ...more } });
+assert(waits(`until grep -q "^exit" ${out}; do sleep 10; done; tail ${out}`));
+assert(waits(`f=${out}; timeout 590 bash -c "until grep -q x $f; do sleep 5; done"`));
+assert(waits(`for i in $(seq 40); do [[ -s ${out} ]] && break; sleep 14; done`));
+assert(waits(`sleep 240; tail -5 ${out}`));
+assert(!waits(`tail -5 ${out}`));
+assert(!waits(`sleep 20; tail -5 ${out}`));
+assert(!waits(`timeout 60 bash -c 'until grep -q ready ${out}; do sleep 1; done'`));
+assert(!waits(`until grep -q x ${out}; do sleep 1; done`, { timeout: 45_000 }));
+assert(!waits(`until grep -q x ${out}; do sleep 1; done`, { run_in_background: true }));
+assert(!waits(`until grep -q x ${out}; do sleep 1; done`, {}, { agent_id: "a1" }));
+assert(!waits(`cat > a.md <<'E'\nuntil grep -q x ${out}; do sleep 9; done\nE\nls`));
+assert(!waits(`until curl -s localhost:3000; do sleep 5; done`));
+
+const gate = (args: string[], event: object, env = {}) =>
+  spawnSync("sh", [`${import.meta.dirname}/brana.sh`, ...args], {
+    input: JSON.stringify(event), encoding: "utf8", env: { ...process.env, T3CODE_THREAD_ID: "t", ...env },
+  });
+const loop = { hook_event_name: "PreToolUse", tool_input: { command: `until grep -q x ${out}; do sleep 9; done` } };
+assert.match(gate(["tazke"], loop).stdout, /"deny"/);
+assert.equal(gate(["tazke"], loop, { T3CODE_THREAD_ID: "" }).stdout, "");
+const plain = gate(["tazke"], { tool_input: { command: "ls" } });
+assert.equal(plain.stdout + plain.stderr + plain.status, "0");
+const weak = ["karchi", "dell-latitude-e5440", "thinkpad-e540"].includes(hostname());
+assert.equal(gate(["tazke"], { tool_input: { command: "cd a && bun run typecheck" } }).stdout.includes("tazke"), weak);
+const started = { tool_name: "Bash", tool_response: { stdout: "a\\nb", backgroundTaskId: "b12345678" } };
+assert.match(gate(["pozadie"], started).stdout, /b12345678/);
+assert.equal(gate(["pozadie"], { tool_name: "Bash", tool_response: { stdout: "" } }).stdout, "");
+assert.equal(gate(["overenie", "plan"], {}, { OVERENIE_GATE: "" }).status, 0);
+assert.equal(gate(["domov-po"], { tool_input: { command: "ls" } }).status, 0);
+console.log("ok");

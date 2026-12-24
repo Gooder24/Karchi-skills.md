@@ -1,0 +1,48 @@
+#!/bin/bash
+# pgrep that does not find the shell asking the question (install.sh links it to ~/.local/bin, before /usr/bin).
+# `while pgrep -f 'build.sh'; do sleep 5; done` never ended: -f also matches the command line of the very shell that
+# runs the loop. In 30 days agents hung on that 79 times, 52 of them until the 10 minute limit (2026-12-24).
+# With -f it leaves out shells, timeout, ssh, sudo and watch whose own command line contains the word pgrep.
+# Without -f it is the real pgrep. Test: nastroje/pgrep.test.sh
+real=/usr/bin/pgrep
+full= count= quiet= one= args=()
+for a in "$@"; do
+  case $a in
+    --full) full=1 ;;
+    --count) count=1; continue ;;
+    --newest | --oldest) one=1 ;;
+    --quiet) quiet=1; continue ;;
+    --delimiter* | --inverse) exec "$real" "$@" ;;
+    --*) ;;
+    -*[!a-zA-Z]*) ;; # -u1000, -P123
+    -*)
+      case $a in *[dv]*) exec "$real" "$@" ;; esac
+      case $a in *f*) full=1 ;; esac
+      case $a in *[no]*) one=1 ;; esac
+      case $a in *c*) count=1; a=${a//c/} ;; esac
+      case $a in *q*) quiet=1; a=${a//q/} ;; esac
+      [ "$a" = - ] && continue ;;
+  esac
+  args+=("$a")
+done
+[ -n "$full" ] || exec "$real" "$@"
+# The newest or oldest one has to be picked without the callers, so procps leaves them out itself.
+[ -n "$one" ] && exec "$real" --ignore-ancestors "$@"
+
+found=$("$real" "${args[@]}")
+status=$?
+[ "$status" -gt 1 ] && exit "$status"
+n=0
+while read -r pid rest; do
+  [ -n "$pid" ] || continue
+  cmd=()
+  { mapfile -d '' cmd <"/proc/$pid/cmdline"; } 2>/dev/null
+  case ${cmd[0]##*/} in
+    bash | -bash | sh | dash | zsh | timeout | ssh | sudo | watch)
+      case "${cmd[*]}" in *pgrep*) continue ;; esac ;;
+  esac
+  n=$((n + 1))
+  [ -n "$count$quiet" ] || printf '%s\n' "$pid${rest:+ $rest}"
+done <<<"$found"
+[ -n "$count" ] && echo "$n"
+[ "$n" -gt 0 ]
