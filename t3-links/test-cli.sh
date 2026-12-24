@@ -6,7 +6,7 @@ cli=$(python3 -c "import importlib.machinery as m,sys;print(m.SourceFileLoader('
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=1; fi; }
 home() { local h; h=$(mktemp -d); mkdir -p "$h/.t3/userdata"; printf '{"serverVersion": "%s"}' "$1" > "$h/.t3/userdata/server-runtime.json"; echo "$h"; }
-V=0.1.11-nightly.20261119.4928
+V=${V:-0.1.18-nightly.20261223.6701}  # before December the archive had another folder: V=0.1.11-nightly.20261119.4928
 h=$(home "$V"); mkdir -p "$h/.local/share/t3-links/cli/0.1.0-old"
 out=$(HOME=$h bash -c "$cli" 2>&1); rc=$?
 check "missing CLI is downloaded, checked and kept" '[ $rc = 0 ] && [ "$out" = "$h/.local/share/t3-links/cli/$V/t3" ] && "$out" --version | grep -qxF "t3 v$V"'

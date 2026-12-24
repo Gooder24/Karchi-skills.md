@@ -9,7 +9,8 @@ is tried again at the next run.
 
 A pair that is fewer than WARN_DAYS from expiring, or failed WARN_DAYS + 1 days in a row with an unknown
 expiry, is an ALARM: the run exits 1, so t3-links.service shows as failed (`systemctl --user --failed`), and
-`t3-links status` lists it. Nothing goes to Karchi's inbox.
+`t3-links status` lists it. Karchi gets one Weft message (the Hermes chat, like disk-strazca) when alarms start, not
+one per run. Nothing goes to his inbox.
 
   t3-links           renew what is due (the timer)
   t3-links --all     link every pair again now
@@ -18,7 +19,7 @@ Needs on every machine: Tailscale Serve for T3 (T3CODE_TAILSCALE_SERVE=true in ~
 Settings → Connections → Tailscale HTTPS). Pairing codes never leave the commands that use them.
 State and log: ~/.local/state/t3-links/{state.json,log}
 """
-import json, os, re, shlex, subprocess, sys, time
+import json, os, re, shlex, subprocess, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 MACHINES = {  # alias: (node name, T3 address over Tailscale HTTPS)
@@ -51,9 +52,9 @@ curl -fsSL --retry 2 -o "$tmp/SHA256SUMS" "$u/SHA256SUMS"
 curl -fsSL --retry 2 -o "$tmp/$f" "$u/$f"
 sum=$(awk -v f="$f" '$2 == f {print $1}' "$tmp/SHA256SUMS")
 [ -n "$sum" ] && echo "$sum  $tmp/$f" | sha256sum -c --quiet || { echo "$f does not match SHA256SUMS of v$v" >&2; exit 1; }
-tar xzf "$tmp/$f" -C "$tmp"
-"$tmp/t3-$v-$a/t3" --version | grep -qxF "t3 v$v" || { echo "the downloaded t3 is not v$v" >&2; exit 1; }
-rm -rf "$d/$v"; mv "$tmp/t3-$v-$a" "$d/$v"
+mkdir "$tmp/cli"; tar xzf "$tmp/$f" -C "$tmp/cli" --strip-components=1  # its one folder is t3-<arch>, once t3-<version>-<arch>
+"$tmp/cli/t3" --version | grep -qxF "t3 v$v" || { echo "the downloaded t3 is not v$v" >&2; exit 1; }
+rm -rf "$d/$v"; mv "$tmp/cli" "$d/$v"
 echo "$d/$v/t3"
 """
 
@@ -82,6 +83,21 @@ def log(msg):
     with open(f"{STATE}/log", "a") as f:
         f.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} {msg}\n")
     print(msg)
+
+
+def tell(text):
+    """One Weft message to Karchi from Hermes; True when it went out."""
+    weft = os.path.expanduser("~/matrix-spike/homeserver")
+    try:
+        room, token = (open(f"{weft}/hermes.{n}").read().strip() for n in ("room_id", "access_token"))
+        urllib.request.urlopen(urllib.request.Request(
+            f"http://127.0.0.1:8008/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/send/m.room.message/"
+            f"t3-links-{time.time_ns()}", json.dumps({"msgtype": "m.text", "body": text}).encode(), method="PUT",
+            headers={"authorization": f"Bearer {token}", "content-type": "application/json"}), timeout=20)
+        return True
+    except OSError as e:
+        log(f"the Weft message did not go out ({e}); the next run tries again")
+        return False
 
 
 def parse(t):
@@ -204,6 +220,11 @@ def run(everything):
             alarms[pair] = (f"expires {parse(exp).astimezone():%Y-%m-%d %H:%M}" if exp else "not linked") + f": {error}"
             log(f"{pair} ALARM {alarms[pair]}")
     state["alarms"] = alarms
+    if not alarms:
+        state["told"] = False
+    elif not state.get("told"):
+        state["told"] = tell(f"Prepojenia strojov v T3 onedlho prestanú fungovať: {', '.join(alarms)}. "
+                             "Povedz agentovi na asuse, nech opraví t3-links.")
     if not failed:
         log(f"all {len(MACHINES) * (len(MACHINES) - 1)} links ok")
     state["last_run"] = now.isoformat(timespec="seconds")

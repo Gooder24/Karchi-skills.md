@@ -6,6 +6,8 @@ loader = importlib.machinery.SourceFileLoader("t3links", sys.argv[1])
 spec = importlib.util.spec_from_loader("t3links", loader); m = importlib.util.module_from_spec(spec); loader.exec_module(m)
 tmp = Path(tempfile.mkdtemp()); m.STATE = str(tmp / "state"); os.makedirs(m.STATE)
 m.time.sleep = lambda s: None
+told = []
+m.tell = lambda text: told.append(text) or True
 fails = []
 def check(c, what): print(("ok   " if c else "FAIL ") + what); c or fails.append(what)
 URL = {h: u for h, (_, u) in m.MACHINES.items()}
@@ -66,6 +68,7 @@ for day in range(5):
     w = World(t0 + timedelta(days=day), down={"x270"}); rc = run(w)
     if day < 3: check(rc == 0 and not state()["alarms"], f"x270 down day {day}: no alarm yet")
 check(rc == 1 and "x270->asus" in state()["alarms"], "x270 down 4+ days with unknown expiry: alarm, exit 1")
+check(len(told) == 1 and "x270->asus" in told[0], "two runs with alarms: one Weft message")
 w = World(t0 + timedelta(days=5)); rc = run(w)
 check(rc == 0 and not state()["alarms"] and not state()["failing_since"], "x270 back: alarm and failing state cleared")
 # a known expiry close, target down
