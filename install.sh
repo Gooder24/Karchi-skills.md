@@ -102,7 +102,7 @@ ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
 ln -sfn "$R/nastroje/pgrep" "$HOME/.local/bin/pgrep"
 # lakebed: a small page or app online on *.lakebed.app in seconds, its CLI in the sandbox on asus (lakebed/SKILL.md).
 ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
-# cliproxy: CLIProxyAPI on asus (asus:8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
+# cliproxy: CLIProxyAPI on asus (Tailscale, port 8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
 ln -sfn "$R/cliproxy/nastav.mts" "$HOME/.local/bin/cliproxy-nastav"
 ln -sfn "$R/cliproxy/cliproxy-tunel.mts" "$HOME/.local/bin/cliproxy-tunel"
 ln -sfn "$R/cliproxy/katalog.mts" "$HOME/.local/bin/cliproxy-katalog"

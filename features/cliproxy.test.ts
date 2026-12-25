@@ -81,7 +81,7 @@ function makeHome(name: string, withEnv = true) {
   symlinkSync(join(home, ".codex/config.toml"), join(home, ".codex-t3code/moj/config.toml"));
   writeFileSync(
     join(home, ".t3/userdata/settings.json"),
-    JSON.stringify({ usageLimitSources: { opencode: { kind: "http", url: "http://asus:3781/" } } }, null, 2),
+    JSON.stringify({ usageLimitSources: { opencode: { kind: "http", url: "http://100.64.0.1:3781/" } } }, null, 2),
   );
   writeFileSync(join(home, ".config/opencode/opencode.json"), JSON.stringify({ model: "opencode/deepseek-v4.1-flash-free" }));
 
@@ -143,7 +143,7 @@ test("configures Claude and T3 hub, leaves Codex untouched while no Codex accoun
     managementKey: "mgmt_test_secret",
     enabled: true,
   });
-  expect(t3.usageLimitSources.opencode.url).toBe("http://asus:3781/");
+  expect(t3.usageLimitSources.opencode.url).toBe("http://100.64.0.1:3781/");
   expect(readFileSync(join(home, ".config/opencode/opencode.json"), "utf8")).toBe(
     JSON.stringify({ model: "opencode/deepseek-v4.1-flash-free" }),
   );

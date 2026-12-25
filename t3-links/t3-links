@@ -22,11 +22,13 @@ State and log: ~/.local/state/t3-links/{state.json,log}
 import http.client, json, os, re, shlex, subprocess, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
+# The tailnet's DNS name comes from `tailscale status`, so it is not written in this public repo.
+TAILNET = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=20).stdout)["MagicDNSSuffix"]
 MACHINES = {  # alias: (node name, T3 address over Tailscale HTTPS)
-    "dell": ("dell-latitude-e5440", "https://dell-latitude-e5440.tailnet.ts.net"),
-    "asus": ("asus-vivobook-x1504v", "https://asus-vivobook-x1504v.tailnet.ts.net"),
-    "e540": ("thinkpad-e540", "https://thinkpad-e540.tailnet.ts.net"),
-    "x270": ("karchi", "https://karchi-1.tailnet.ts.net"),
+    "dell": ("dell-latitude-e5440", f"https://dell-latitude-e5440.{TAILNET}"),
+    "asus": ("asus-vivobook-x1504v", f"https://asus-vivobook-x1504v.{TAILNET}"),
+    "e540": ("thinkpad-e540", f"https://thinkpad-e540.{TAILNET}"),
+    "x270": ("karchi", f"https://karchi-1.{TAILNET}"),
 }
 RENEW_DAYS, WARN_DAYS = 7, 2
 TRIES, RETRY_WAIT = 3, 20  # per pair: a busy T3 database ("database is locked") passes within a minute

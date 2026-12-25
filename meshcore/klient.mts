@@ -1,5 +1,6 @@
 // The x270 side of T3 over the mesh: the asus gateway (mesh-t3) through this machine's radio, and whether asus is
 // in reach over the tailnet. Used by `mesh t3`, `mesh chat`, `mesh app` and `mesh auto`.
+import { spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { existsSync } from "node:fs";
 import { FILE, Store, keep } from "./kanaly.mts";
@@ -7,8 +8,11 @@ import { GATEWAY } from "./meter.mts";
 import { MAX_TEXT, PUSH, Radio, commandParts, radioCopies, type Message } from "./radio.mts";
 
 export { GATEWAY };
+// The Tailscale address of a machine by its Tailscale name; addresses are not written in this public repo.
+const tailnetIp = (name: string) =>
+  spawnSync("tailscale", ["ip", "-4", name], { encoding: "utf8", timeout: 10_000 }).stdout?.trim().split("\n")[0] || name;
 // T3 reaches asus by ssh, so its ssh port says whether asus is in reach (MESH_AUTO_PROBE=host:port).
-export const PROBE = process.env.MESH_AUTO_PROBE ?? "asus:22";
+export const PROBE = process.env.MESH_AUTO_PROBE ?? `${tailnetIp("asus-vivobook-x1504v")}:22`;
 
 // onText gets every piece of the gateway's replies as it comes (every piece of a reply but the first starts with »): the pieces of one reply joined give its text, a
 // status line ends with a line break, the reply's last piece with ■. send() sends one command and resolves to an

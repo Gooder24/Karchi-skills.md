@@ -1,5 +1,5 @@
 [Unit]
-Description=CLIProxyAPI proxy for Claude and ChatGPT/Codex (Tailscale asus:8317)
+Description=CLIProxyAPI proxy for Claude and ChatGPT/Codex (Tailscale only, port 8317)
 After=network-online.target
 StartLimitIntervalSec=0
 

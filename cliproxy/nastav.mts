@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // cliproxy-nastav: routes Claude Code (and Codex CLI once a Codex OAuth account is active in CLIProxyAPI)
-// through Karchi's CLIProxyAPI proxy on asus (asus:8317), and registers the CLIProxyAPI hub
+// through Karchi's CLIProxyAPI proxy on asus (its Tailscale address, port 8317), and registers the CLIProxyAPI hub
 // in T3 Code's usageLimitSources. OpenCode is never touched.
 //
 // Secrets live only in ~/.config/cliproxy/env (0600, outside git):
-//   CLIPROXY_URL=http://asus:8317
+//   CLIPROXY_URL=http://<asus's Tailscale address>:8317
 //   CLIPROXY_API_KEY=...
 //   CLIPROXY_MANAGEMENT_KEY=...
 //

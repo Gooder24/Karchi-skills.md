@@ -5,12 +5,16 @@
 //
 // BEST is the highest score on the Artificial Analysis Intelligence Index among the free models OpenCode offers
 // (2026-12-20, v5.1: DeepSeek V4.1 Flash 1214 38, Muse Ember 1.1 37; Hy4 flash and MiMo-V2.6 far lower).
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const BEST = "opencode/deepseek-v4.1-flash-free";
-const SOURCE = { kind: "http", label: "OpenCode", url: "http://asus:3781/", managementKey: "", enabled: true };
+// The Tailscale address of a machine by its Tailscale name; addresses are not written in this public repo.
+const tailnetIp = (name: string) =>
+  spawnSync("tailscale", ["ip", "-4", name], { encoding: "utf8", timeout: 10_000 }).stdout?.trim().split("\n")[0] || name;
+const SOURCE = { kind: "http", label: "OpenCode", url: `http://${tailnetIp("asus-vivobook-x1504v")}:3781/`, managementKey: "", enabled: true };
 
 const HOME = homedir();
 const SETTINGS = join(HOME, ".t3/userdata/settings.json");

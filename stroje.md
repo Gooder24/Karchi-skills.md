@@ -9,12 +9,12 @@ Karchi ti píše cez T3 Code. Každý stroj nižšie je samostatný T3 environme
 
 | Alias | Stroj | Login | Úloha |
 |---|---|---|---|
-| `x270` | ThinkPad X270, 2 jadrá / 4 vlákna, Arch + Hyprland | `karchi@x270` | Karchiho notebook s T3 appkou; živý desktop, často spí |
-| `asus` | ASUS Vivobook X1504V, 10 jadier / 12 vlákien, 15 GB | `asus-vivobook-x1504v@asus` | headless Debian 13, ťažké buildy |
-| `dell` | Dell Latitude E5440, 2 jadrá / 4 vlákna, 3,7 GB | `dell-latitude-e5440@dell` | headless Debian 13, repo KarchiOS |
-| `e540` | ThinkPad E540, 2 jadrá / 4 vlákna, 3,7 GB | `thinkpad-e540@e540` | headless Debian 13 |
-| `hp` | HP 620, 2 jadrá, 1,9 GB, bez batérie | `hp-620@hp` | headless Debian 13 bez T3: hosting webov (sekcia Hosting) |
-| `rodinnypcl` | rodinný PC, Windows 10 | `lupta@rodinnypcl` | len SSH ako `vps` (Karchi, 2026-11-30): bez T3 (úloha „T3 Code server“ v Plánovači úloh je vypnutá), SSH len kľúčom z asusu a x270; firewall pravidlo „Karchi: z Tailscale len SSH“ blokuje z tailnetu všetky ostatné porty Windowsu (otvorený ostáva len Taildrop samotného Tailscale) |
+| `x270` | ThinkPad X270, 2 jadrá / 4 vlákna, Arch + Hyprland | `karchi` (Tailscale) | Karchiho notebook s T3 appkou; živý desktop, často spí |
+| `asus` | ASUS Vivobook X1504V, 10 jadier / 12 vlákien, 15 GB | `asus-vivobook-x1504v` (Tailscale) | headless Debian 13, ťažké buildy |
+| `dell` | Dell Latitude E5440, 2 jadrá / 4 vlákna, 3,7 GB | `dell-latitude-e5440` (Tailscale) | headless Debian 13, repo KarchiOS |
+| `e540` | ThinkPad E540, 2 jadrá / 4 vlákna, 3,7 GB | `thinkpad-e540` (Tailscale) | headless Debian 13 |
+| `hp` | HP 620, 2 jadrá, 1,9 GB, bez batérie | `hp-620` (Tailscale) | headless Debian 13 bez T3: hosting webov (sekcia Hosting) |
+| `rodinnypcl` | rodinný PC, Windows 10 | `lupta` (Tailscale) | len SSH ako `vps` (Karchi, 2026-11-30): bez T3 (úloha „T3 Code server“ v Plánovači úloh je vypnutá), SSH len kľúčom z asusu a x270; firewall pravidlo „Karchi: z Tailscale len SSH“ blokuje z tailnetu všetky ostatné porty Windowsu (otvorený ostáva len Taildrop samotného Tailscale) |
 | `vps` | VPS „Hermes“, 4 vCPU, 7,8 GB | `root@81.2.239.39` | Ubuntu 24.04, ostrý SPOTREX a služby eSYST; agent len pri probléme so stránkou (sekcia SPOTREX) |
 
 Prvé štyri, `hp` a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` (`rodinnypcl` cez OpenSSH len z asusu a x270, Tailscale SSH na Windowse nie je). `vps` dosiahneš z `x270` a z `asus` (kľúč `~/.ssh/id_ed25519_vps`). Na inom stroji konaj iba na Karchiho pokyn; keď neodpovedá, povedz to. Či je stroj hore, zisti príkazom `stroj <alias>` (bez aliasu všetkých päť): jeden timeout `ssh` nie je dôkaz, že spí (23. 11. bol x270 hore, len sa cesta Tailscale prebúdzala). „Spí“, „offline“ či „nedostupný“ píš len podľa jeho výstupu.

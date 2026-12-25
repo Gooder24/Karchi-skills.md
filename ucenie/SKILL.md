@@ -8,7 +8,7 @@ description: Karchi's learning app Učenie with the `ucenie` command. Use for ne
 Karchi's one place for learning (built 17. 11. 2026, plan and history in the e540 thread
 [celý systém ako budem mať svoje učenie pod kontrol...](t3-thread://v2/93bab4d1-e3e8-41f6-a853-20b3b844f477/c183bd0d-b31a-4c8b-87eb-88715762d123),
 goal `GOAL-ucenie.md`). Code: github.com/Gooder24/ucenie, checkout e540 `~/.t3/projects/ucenie`; it runs on asus
-(unit `ucenie`, data `~/ucenie/data`, https://asus-vivobook-x1504v.tailnet.ts.net:8451/), x270 opens it from the
+(unit `ucenie`, data `~/ucenie/data`, https://asus-vivobook-x1504v.<tailnet>.ts.net:8451/), x270 opens it from the
 launcher (karchi-os `karchi-ucenie`, a Helium app window). A change to the app goes into that repo and out with its
 `tools/deploy`; never start a second learning app or plan beside it.
 

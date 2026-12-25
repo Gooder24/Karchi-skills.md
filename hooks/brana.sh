@@ -44,7 +44,7 @@ case $1 in
       # Clean again: what was told before may be told again when it comes back.
       for f in "${TMPDIR:-/tmp}/domov-hook-$(id -u)"/*.json; do [ -e "$f" ] && rm -f "$f"; done
     else
-      case $event in *x270*|*x270*|*karchi@*) run node "$H/domov-hook.mts" ;; esac
+      case $event in *x270*|*karchi@*) run node "$H/domov-hook.mts" ;; esac
     fi ;;
   pozadie)
     case $event in *'"backgroundTaskId"'*|*'"Monitor"'*) run python3 -I "$H/background-wait.py" ;; esac ;;

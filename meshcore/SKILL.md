@@ -125,7 +125,7 @@ writes there goes to `mesh-t3`, which answers in the same chat (Karchi, 2026-12-
 the modem (`ww*`, `ppp*`) `mesh auto` fetches neither the copies of threads (3 MB) nor the list of nodes (60 MB).
 
 Without internet it switches by itself (Karchi, 2026-12-11): `karchi-mesh-auto.service` in KarchiOS (karchi-x270)
-runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes `asus:22` every 20 s. Out of reach three
+runs `mesh auto` on x270. T3 reaches asus by ssh, so it probes asus's Tailscale address, port 22, every 20 s. Out of reach three
 times in a row (about 40 s awake; a suspend starts the count anew) with the radio plugged in: a notification
 „Bez internetu – T3 ide cez mesh“ and the window „T3 cez mesh“ (`mesh okno`, also in the app launcher),
 once per outage and again when the radio is plugged back in. Back in reach: „T3 je späť cez internet“; the window

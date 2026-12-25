@@ -9,7 +9,8 @@
 import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
 
-const MACHINES = { x270: "x270", asus: "asus", dell: "dell", e540: "e540", hp: "hp" } as const;
+// Tailscale host names: the addresses come from `tailscale status`, so none is written in this public repo.
+const MACHINES = { x270: "karchi", asus: "asus-vivobook-x1504v", dell: "dell-latitude-e5440", e540: "thinkpad-e540", hp: "hp-620" } as const;
 type Alias = keyof typeof MACHINES;
 const isAlias = (a: string): a is Alias => a in MACHINES;
 
@@ -19,7 +20,7 @@ const run = (cmd: string, args: string[], timeoutMs: number) => {
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim(), s: ((Date.now() - t0) / 1000).toFixed(1) };
 };
 
-type Peer = { Online?: boolean; LastSeen?: string; TailscaleIPs?: string[] };
+type Peer = { HostName?: string; Online?: boolean; LastSeen?: string; TailscaleIPs?: string[] };
 const peers = (): Peer[] => {
   const r = run("tailscale", ["status", "--json"], 10_000);
   if (!r.ok) return [];
@@ -34,8 +35,8 @@ const ago = (iso: string) => {
 
 const check = (alias: Alias, all: Peer[]) => {
   if (hostname().startsWith({ x270: "karchi", asus: "asus", dell: "dell", e540: "thinkpad-e540", hp: "hp-620" }[alias])) return `${alias}: online (toto je on)`;
-  const ip = MACHINES[alias];
-  const peer = all.find((p) => p.TailscaleIPs?.includes(ip));
+  const peer = all.find((p) => p.HostName === MACHINES[alias]);
+  const ip = peer?.TailscaleIPs?.[0] ?? MACHINES[alias];
   const ping = run("tailscale", ["ping", "-c", "3", "--timeout", "5s", ip], 25_000);
   const pong = ping.out.match(/pong from .* via (\S+) in (\S+)/);
   for (let i = 0; i < 2; i++) {

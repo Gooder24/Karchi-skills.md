@@ -2,7 +2,7 @@
 
 What runs on Karchi's machines on a schedule or all the time, which of it calls AI and on what
 subscription, and what is waiting for an update. Served on asus by the user unit `prehlad.service` at https://rerun.dvoriste.xyz/prehlad/ (behind
-Cloudflare Access) and on Tailscale at https://asus:3443/prehlad/.
+Cloudflare Access) and on Tailscale at https://<asus>:3443/prehlad/ (asus's Tailscale address).
 
 - `inventory.py`: every recurring or always-on process on asus, dell, e540, x270 and the VPS (read-only).
 - `updates.py`: system updates per machine and the hand-installed tools on asus against their newest release.

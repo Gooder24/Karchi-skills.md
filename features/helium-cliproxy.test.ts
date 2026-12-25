@@ -45,7 +45,7 @@ if (process.argv.includes("--resume")) {
       HELIUM_LOCAL: "1",
       HELIUM_CLAUDE: fakeClaude,
       HELIUM_TEST_KEEP: "ok",
-      ANTHROPIC_BASE_URL: "http://asus:8317",
+      ANTHROPIC_BASE_URL: "http://100.64.0.1:8317",
       ANTHROPIC_AUTH_TOKEN: "cpa_dummy_token",
       ANTHROPIC_API_KEY: "sk-ant-dummy",
     },

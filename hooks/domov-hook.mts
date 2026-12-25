@@ -24,7 +24,7 @@ export function strayOf(path: string, home: string, cwd: string) {
   return full.startsWith(`${home}/`) ? strays([full.slice(home.length + 1).split("/")[0] ?? ""])[0] : undefined;
 }
 
-export const namesX270 = (command: string) => /\bx270\b|100\.96\.23\.116|\bkarchi@/.test(command);
+export const namesX270 = (command: string) => /\bx270\b|\bkarchi@/.test(command);
 
 type Input = {
   hook_event_name?: string;
