@@ -36,6 +36,8 @@ if (v.zoznam) {
   process.exit(0);
 }
 
+for (const p of ["n", "naraz"] as const) if (!/^[1-9]\d*$/.test(v[p]!)) throw new Error(`--${p} ${v[p]}: čakám celé číslo od 1`);
+
 const TU = import.meta.dir;
 const REPO = resolve(TU, "..");
 const von = resolve(v.von ?? join(homedir(), ".cache/karchi-skusky", new Date().toISOString().slice(0, 19).replaceAll(":", "")));

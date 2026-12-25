@@ -31,6 +31,11 @@ assert(waits(`echo "waiting (for build)"; until grep -q x ${out}; do sleep 10; d
 assert(!waits(`echo "while testing"; for f in a b; do sleep 1; cat "$f"; done; tail ${out}`));
 assert(waits(`timeout 0 bash -c 'until grep -q x ${out}; do sleep 10; done'`));
 assert(!waits(`timeout --kill-after 5 0.5m bash -c 'until grep -q x ${out}; do sleep 1; done'`));
+assert(!waits(`timeout 30.0 bash -c 'until grep -q x ${out}; do sleep 2; done'`));
+// A bounded wait in a loop is as long as all its rounds.
+assert(waits(`while ! grep -q x ${out}; do timeout 10 bash -c 'sleep 5'; done`));
+assert(waits(`for i in 1 2 3; do timeout 60 bash -c 'until grep -q x ${out}; do sleep 1; done'; done; for i in $(seq 9); do timeout 60 bash -c 'until grep -q x ${out}; do sleep 1; done'; done`));
+assert(!waits(`sleep 5; timeout 60 bash -c 'until grep -q ready ${out}; do sleep 1; done'; timeout 60 bash -c 'cat ${out}'`));
 assert(waits(`sleep 240; tail -5 ${out}`));
 assert(waits(`timeout 5 curl -s localhost; until grep -q x ${out}; do sleep 10; done`));
 assert(waits(`sleep 5m; tail ${out}`));

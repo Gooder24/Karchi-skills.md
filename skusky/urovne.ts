@@ -250,7 +250,7 @@ test("velke", () => { const z = Array.from({ length: 5000 }, (_, i) => "r" + (i 
     prompt: "podobne.ts pri 20 000 piesňach trvá minúty, každá má asi 5 štítkov z 3 000 ale 3 štítky má skoro každá druhá pieseň. potrebujem to do 5 sekúnd a výsledok musí ostať úplne rovnaký",
     skontroluj: async (v) => [test(await v.m.over(D, "bun test --timeout 38000 skryty.test.ts", { "skryty.test.ts": `import { expect, test } from "bun:test";
 import { podobne } from "./podobne";
-let s = 7; const n = (k: number) => (s = (s * 1103515245 + 12345) % 2147483648) % k;
+let s = 7; const n = (k: number) => Math.floor(((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 2 ** 32) * k);
 const sprav = (k: number, st: number) => Array.from({ length: k }, (_, i) => ({ id: (i * 7919) % 100003, nazov: "p" + i, stitky: [...["a", "b", "c"].filter(() => n(2)), ...Array.from({ length: 1 + n(4) }, () => "s" + n(st))] }));
 const vzor = (ps: any[]) => new Map(ps.map((p) => [p.id, ps.filter((q) => q.id !== p.id).map((q) => ({ id: q.id, n: [...new Set(p.stitky)].filter((x) => q.stitky.includes(x)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.id - b.id).slice(0, 3).map((x) => x.id)]));
 test("rovnake", () => { for (const [k, st] of [[60, 10], [400, 80], [300, 3000]]) { const p = sprav(k!, st!); expect([...podobne(p)]).toEqual([...vzor(p)] as any); } });

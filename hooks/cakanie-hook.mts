@@ -3,7 +3,7 @@
 //   until grep -q "^exit" /tmp/claude-…/tasks/b1234.output; do sleep 20; done
 // on output of their own background tasks. The harness announces the end of a task by itself, and when the task ends
 // without the expected text, the loop runs on until the 10 minute limit. Such a wait is refused with the way to do it.
-// Allowed: a wait of at most a minute (is the server up yet?), and subagents, which cannot end a turn and come back.
+// Allowed: a wait of a minute and a bit (is the server up yet?), and subagents, which cannot end a turn and come back.
 // Test: node hooks/brana.test.mts
 import { readFileSync } from "node:fs";
 
@@ -17,7 +17,10 @@ export function waitsForOwnTask(input: Input) {
   if (typeof timeout === "number" && timeout <= 60_000) return false;
   let cmd = command.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "");
   if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
-  cmd = cmd.replace(/\btimeout\s+(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*(\d*\.?\d*[1-9]\d*)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => (seconds(n, unit) <= 60 ? "" : all));
+  cmd = cmd.replace(/\btimeout\s+(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*(\d*\.?\d+)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => {
+    const most = seconds(n, unit);  // 0 is no limit
+    return most > 60 || !most ? all : /\bsleep\b/.test(all) ? ` sleep ${most} ` : "";
+  });
   const slept = (part: string) => [...part.matchAll(/\bsleep\s+["']?(?:(\d*\.?\d+)([smh]?)|[^\s"'])/g)].reduce((sum, m) => sum + seconds(m[1] ?? "1", m[2]), 0);
   // The innermost loop first; it becomes one sleep of its whole length. A word in a quoted text starts none.
   const loop = /(?<=^|[;&|\n({]|\bdo|\bthen|\belse|\s-\w*c\s+['"])\s*(for|until|while)\b((?:(?![;\n)\]]\s*do\b)(?![;&|\n{]\s*(?:for|until|while)\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n]\s*done\b/;
@@ -27,7 +30,7 @@ export function waitsForOwnTask(input: Input) {
     const rounds = Number(/(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)/.exec(m[2])?.[1] ?? 1);
     cmd = cmd.slice(0, m.index) + ` sleep ${rounds * once} ` + cmd.slice(m.index + m[0].length);
   }
-  return slept(cmd) > 60;
+  return slept(cmd) > 90;
 }
 
 if (import.meta.main) {
