@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const ALLOWED = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-pro-orchestrator-neon"];
+const ALLOWED = ["gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-pro-orchestrator-neon"];
 const REAL_AGY = process.env.AGY_GUARD_REAL ?? join(homedir(), ".local/bin/agy");
 
 const allowed = (id: unknown) =>

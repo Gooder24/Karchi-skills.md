@@ -21,7 +21,7 @@ Prvé štyri, `hp` a `rodinnypcl` sú na Tailscale a vidia sa cez `ssh <alias>` 
 
 „Na všetky stroje“ (nástroj, prihlásenie, nastavenie) znamená `asus`, `x270`, `dell` a `e540` (Karchi, 2026-11-23). `rodinnypcl` ostáva bokom, Karchi ho potrebuje len keď nastane problém; `vps` je ostrá stránka. Na tieto dva len na jeho výslovný pokyn. `hp` je bez T3 a nepatrí medzi „všetky stroje“; agent naň ide len kvôli webom, ktoré hostí.
 
-Antigravity (Karchi, 2026-11-23): len modely Gemini 4 Neon, Gemini 4 Hydrogen a Orchestrator (Neon). T3 ho na
+Antigravity (Karchi, 2026-11-23): len modely Gemini 4 Neon, Gemini Helium (od 2026-12-25), Gemini 4 Hydrogen a Orchestrator (Neon). T3 ho na
 každom stroji spúšťa cez `~/.work/karchi-skills/antigravity/bin/agy` (agy-guard), ktorý iné modely skryje aj odmietne;
 povolené modely sa menia len v `ALLOWED` v `antigravity/agy-guard.mts`. Na každom zo štyroch strojov má
 T3 dve inštancie, každú pre iný Google účet: „Môj“ (`antigravity_m_j`) a „Môj (Karel)“ (`antigravity_karel`, Karchi, 2026-11-30;
