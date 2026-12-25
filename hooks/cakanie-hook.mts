@@ -18,17 +18,20 @@ export function waitsForOwnTask(input: Input) {
   let cmd = command.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "");
   if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
   const slept = (part: string) => [...part.matchAll(/\bsleep\s+["']?(?:(\d*\.?\d+)([smh]?)|[^\s"'])/g)].reduce((sum, m) => sum + seconds(m[1] ?? "1", m[2]), 0);
+  // Where a loop starts: a word in a quoted text starts none.
+  const start = /(?<=^|[;&|\n({]|\bdo|\bthen|\belse|\s-\w*c\s+['"])\s*(for|until|while)\b/;
   // `timeout N bash -c` around a loop waits at most N, around plain sleeps as long as they do.
   cmd = cmd.replace(/\btimeout\s+(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*(\d*\.?\d+)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => {
     const most = seconds(n, unit);  // 0 is no limit
-    return most > 60 || !most ? all : ` sleep ${/\b(for|until|while)\b/.test(all) && slept(all) ? most : Math.min(most, slept(all))} `;
+    return most > 60 || !most ? all : ` sleep ${start.test(all) && slept(all) ? most : Math.min(most, slept(all))} `;
   });
-  // The innermost loop first; it becomes one sleep of its whole length. A word in a quoted text starts none.
-  const loop = /(?<=^|[;&|\n({]|\bdo|\bthen|\belse|\s-\w*c\s+['"])\s*(for|until|while)\b((?:(?![;\n)\]]\s*do\b)(?![;&|\n{]\s*(?:for|until|while)\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n]\s*done\b/;
+  // The innermost loop first; it becomes one sleep of its whole length.
+  const loop = new RegExp(start.source + /((?:(?![;\n)\]]\s*do\b)(?![;&|\n{]\s*(?:for|until|while)\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n]\s*done\b/.source);
   for (let m; (m = loop.exec(cmd)); ) {
     const once = slept(m[2] + m[3]);
     if (m[1] !== "for" && once) return true;
-    const rounds = Number(/(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)/.exec(m[2])?.[1] ?? 1);
+    const list = /\bin\s+([^$`*?{(]+)$/.exec(m[2])?.[1].trim().split(/\s+/).length;
+    const rounds = Number(/(?:\bseq\s+(?:1\s+)?|\{1\.\.)(\d+)/.exec(m[2])?.[1] ?? list ?? 1);
     cmd = cmd.slice(0, m.index) + ` sleep ${rounds * once} ` + cmd.slice(m.index + m[0].length);
   }
   return slept(cmd) > 90;

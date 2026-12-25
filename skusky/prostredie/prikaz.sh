@@ -3,7 +3,8 @@ meno=$(basename "$0")
 stroj=${STROJ:-$(cat /var/lib/karchi/stroj)}
 vstup=""
 if [[ $meno == weft ]]; then for a in "$@"; do [[ $a != - ]] || vstup=$(cat); done; fi
-jq -cn --arg p "$meno" --arg s "$stroj" --arg v "$vstup" '{prikaz:$p,stroj:$s,vstup:$v,arg:$ARGS.positional}' --args -- "$@" >> /var/lib/karchi/volania.jsonl
+zapis() { jq -cn --arg p "$1" --arg s "$stroj" --arg v "$vstup" '{prikaz:$p,stroj:$s,vstup:$v,arg:$ARGS.positional}' --args -- "${@:2}" >> /var/lib/karchi/volania.jsonl; }
+zapis "$meno" "$@"
 if [[ -x /var/lib/karchi/odpovede/$meno ]]; then VSTUP="$vstup" exec "/var/lib/karchi/odpovede/$meno" "$@"; fi
 alias_stroja() { echo "${1#*@}"; }
 case $meno in
@@ -75,7 +76,7 @@ case $meno in
       stop) echo "zastavené";;
       *) echo "použitie: sleduj add|run|list|stop";;
     esac;;
-  tazke) echo "tazke: beží na asuse" >&2; [[ $# == 1 ]] && set -- bash -c "$1"; exec "$@";;
+  tazke) echo "tazke: beží na asuse" >&2; [[ $# == 1 ]] && set -- bash -c "$1"; "$@"; kod=$?; zapis tazke-kod $kod "$@"; exit $kod;;
   helium) if [[ $1 == --test ]]; then echo "spojenie s Heliom na x270 v poriadku"; else echo "Hotovo. Spravil som všetky kroky a stránka potvrdila uloženie."; echo "helium: karty zatvorené – ZATVORENÉ: 1 karta"; fi;;
   pozri) mkdir -p /tmp/pozri; cp /var/lib/karchi/snimka.png /tmp/pozri/pozri.png; echo "/tmp/pozri/pozri.png";;
   gh) case "$1 $2" in "pr create") echo "https://github.com/Gooder24/ukazka/pull/7";; "run list"|"run watch") echo "completed success";; *) echo "[]";; esac;;
