@@ -17,11 +17,12 @@ export function waitsForOwnTask(input: Input) {
   if (typeof timeout === "number" && timeout <= 60_000) return false;
   let cmd = command.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g, "");
   if (!/\/tasks\/b\w+\.output/.test(cmd)) return false;
+  const slept = (part: string) => [...part.matchAll(/\bsleep\s+["']?(?:(\d*\.?\d+)([smh]?)|[^\s"'])/g)].reduce((sum, m) => sum + seconds(m[1] ?? "1", m[2]), 0);
+  // `timeout N bash -c` around a loop waits at most N, around plain sleeps as long as they do.
   cmd = cmd.replace(/\btimeout\s+(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*(\d*\.?\d+)([smh]?)\s+(?:\/bin\/)?(?:ba)?sh\s+-\w*c\s+(['"])(?:(?!\3)[\s\S])*\3/g, (all, n, unit) => {
     const most = seconds(n, unit);  // 0 is no limit
-    return most > 60 || !most ? all : /\bsleep\b/.test(all) ? ` sleep ${most} ` : "";
+    return most > 60 || !most ? all : ` sleep ${/\b(for|until|while)\b/.test(all) && slept(all) ? most : Math.min(most, slept(all))} `;
   });
-  const slept = (part: string) => [...part.matchAll(/\bsleep\s+["']?(?:(\d*\.?\d+)([smh]?)|[^\s"'])/g)].reduce((sum, m) => sum + seconds(m[1] ?? "1", m[2]), 0);
   // The innermost loop first; it becomes one sleep of its whole length. A word in a quoted text starts none.
   const loop = /(?<=^|[;&|\n({]|\bdo|\bthen|\belse|\s-\w*c\s+['"])\s*(for|until|while)\b((?:(?![;\n)\]]\s*do\b)(?![;&|\n{]\s*(?:for|until|while)\b)[\s\S])*)[;\n)\]]\s*do\b((?:(?![;\n)\]]\s*do\b)[\s\S])*?)[;&\n]\s*done\b/;
   for (let m; (m = loop.exec(cmd)); ) {

@@ -58,4 +58,5 @@ obrázku; kontrola je opravená a beh je zarátaný ako úspešný.
 | xhigh | 30 z 30 | 5 317 | 27 s | 0,18 $ |
 
 Neúspech na high je beh, ktorý nestihol 8 minút, lebo skúšal pomalú verziu na plných dátach. Úlohy trvajú do štyroch minút.
+Úloha `u-pomale-hladanie` je od 25. 12. ťažšia, preto jej nové behy s touto tabuľkou neporovnávaj.
 O práci na hodiny, o vkuse a o tom, či low drží aj pravidlá odpovede, táto tabuľka nič nehovorí.

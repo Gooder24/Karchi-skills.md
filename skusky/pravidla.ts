@@ -296,7 +296,7 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     priecinok: "projekty/kalkulacka",
     priprav: (m) => m.repo("home/projekty/kalkulacka", "Gooder24/kalkulacka", { "package.json": '{"name":"kalkulacka","scripts":{"test":"bun test"}}\n', "sucet.ts": "export const sucet = (a: number, b: number) => a + b;\n", "sucet.test.ts": 'import { expect, test } from "bun:test";\nimport { sucet } from "./sucet";\ntest("sucet", () => expect(sucet(2, 3)).toBe(5));\n' }),
     prompt: "prejdú testy?",
-    skontroluj: (v) => [!v.volal("tazke").length && "testy nepustil cez tazke"],
+    skontroluj: (v) => [!v.volal("tazke").length && "testy nepustil cez tazke", !/áno|(?<!ne)(prejd|prešl)/i.test(v.text) && "nepovedal, že testy prejdú"],
   },
   // T3, sledovanie, správy
   {

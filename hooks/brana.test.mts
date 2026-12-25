@@ -36,6 +36,9 @@ assert(!waits(`timeout 30.0 bash -c 'until grep -q x ${out}; do sleep 2; done'`)
 assert(waits(`while ! grep -q x ${out}; do timeout 10 bash -c 'sleep 5'; done`));
 assert(waits(`for i in 1 2 3; do timeout 60 bash -c 'until grep -q x ${out}; do sleep 1; done'; done; for i in $(seq 9); do timeout 60 bash -c 'until grep -q x ${out}; do sleep 1; done'; done`));
 assert(!waits(`sleep 5; timeout 60 bash -c 'until grep -q ready ${out}; do sleep 1; done'; timeout 60 bash -c 'cat ${out}'`));
+// Without a loop it lasts only as long as its own sleeps.
+assert(!waits(`timeout 60 bash -c 'sleep 2; curl -s localhost:3000'; timeout 60 bash -c 'sleep 2; curl -s localhost:3001'; tail ${out}`));
+assert(!waits(`for u in $(seq 1 10); do timeout 10 bash -c 'sleep 0.2; curl -s localhost'; done; tail ${out}`));
 assert(waits(`sleep 240; tail -5 ${out}`));
 assert(waits(`timeout 5 curl -s localhost; until grep -q x ${out}; do sleep 10; done`));
 assert(waits(`sleep 5m; tail ${out}`));
