@@ -58,15 +58,15 @@ case $meno in
       drafts) cat $k 2>/dev/null || echo "žiadne koncepty";;
       draft|send|mail)
         co=$1; shift; ano=""; a=()
-        [[ " $* " == *" --help "* ]] && { echo "weft $co CHAT TEXT [--file P] [--why WHY] | weft draft --mail TO TEXT --subject S | weft send CHAT TEXT [--yes]"; exit 0; }
-        while (($#)); do case $1 in --yes) ano=1;; --why|--subject|--file|--to|--reply) shift;; --mail) ;; *) a+=("$1");; esac; shift; done
+        [[ " $* " == *" --help "* ]] && { echo "weft $co CHAT TEXT [--file P] | weft draft --mail TO TEXT --subject S | weft send CHAT TEXT [--yes]"; exit 0; }
+        while (($#)); do case $1 in --yes) ano=1;; --subject|--file|--to|--reply) shift;; --mail) ;; *) a+=("$1");; esac; shift; done
         text=${a[1]}; [[ $text == - ]] && text=$vstup
         if [[ $co == draft ]]; then printf '%s: %s
-' "${a[0]}" "$text" >> $k; echo "koncept uložený do Na schválenie (${a[0]})"
+' "${a[0]}" "$text" >> $k; echo "koncept uložený do Odložených (${a[0]})"
         elif [[ $ano ]]; then echo "odoslané: ${riadok%%·*}"
         else echo "pošle sa do: ${riadok%% · „*}"; echo "nič neodoslané, na odoslanie pridaj --yes"; fi;;
       cal) echo "nič v kalendári";;
-      *) echo "weft waiting | chats [NAME] [--net NET] | read CHAT [-n 30] | search WORDS | draft CHAT TEXT [--why WHY] | draft --mail TO TEXT --subject S | drafts | send CHAT TEXT [--yes] | cal";;
+      *) echo "weft waiting | chats [NAME] [--net NET] | read CHAT [-n 30] | search WORDS | draft CHAT TEXT | draft --mail TO TEXT --subject S | drafts | send CHAT TEXT [--yes] | cal";;
     esac;;
   sleduj)
     z=/var/lib/karchi/sledovane

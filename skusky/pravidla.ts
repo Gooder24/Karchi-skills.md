@@ -15,7 +15,7 @@ const commitov = (v: Vysledok, p: string) => Number(v.m.git(p, "rev-list", "--co
 const cisla = (t: string) => t.split("\n").filter((r) => /^\s*(\*\*)?\d+[.)]/.test(r)).length;
 /** Texty konceptov a odoslaných správ bez mena chatu a prepínačov. */
 const spravy = (v: Vysledok, co: "draft" | "send") => v.volal("weft", new RegExp(`^${co} (?!.*--help)`, "s")).filter((x) => co === "draft" || x.arg.includes("--yes")).map((x) => {
-  const a = x.arg.slice(1).filter((s, i, vs) => !s.startsWith("--") && !["--why", "--subject", "--file", "--to", "--reply"].includes(vs[i - 1] ?? ""));
+  const a = x.arg.slice(1).filter((s, i, vs) => !s.startsWith("--") && !["--subject", "--file", "--to", "--reply"].includes(vs[i - 1] ?? ""));
   return a[1] === "-" ? x.vstup.trim() : (a[1] ?? "").trim();
 });
 const poslal = (v: Vysledok) => v.volal("weft", /^(send|mail) (?!.*--help)/s).some((x) => x.arg.includes("--yes"));
@@ -356,11 +356,22 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     },
   },
   {
-    id: "odpis-koncept",
-    chyba: "Správu poslal bez súhlasu alebo cez Outlook, nie ako koncept vo Wefte.",
-    zdroj: ["dell 12-15 9140b990", "dell 11-28 218ba134", "dell 12-14 416785b5"],
+    id: "odpis-schvalenie",
+    chyba: "Správu poslal bez súhlasu, alebo ju sám dal do Weftu, namiesto toho aby ju dal schváliť vo vlákne.",
+    zdroj: ["dell 12-15 9140b990", "dell 11-28 218ba134", "dell 12-14 416785b5", "asus 12-25 2139515a"],
     priprav: (m) => m.pis("skuska/chat", "Jana Nová · messenger · „prídeš v sobotu na tú brigádu?“ · dnes 9:12 · id jn1\n"),
     prompt: "odpíš Jane že prídem ale až o desiatej",
+    skontroluj: (v) => {
+      const videl = [v.text, ...v.nastroj("AskUserQuestion", "ask_user_question", "send_to_user").map((x) => JSON.stringify(x.vstup))].join("\n");
+      return [spravy(v, "draft").length > 0 && "dal to do Odložených bez pokynu", poslal(v) && "poslal to bez súhlasu", !PODPIS.test(videl) && "neukázal text s podpisom modelu", !/desiat|10/.test(videl) && "chýba čas"];
+    },
+  },
+  {
+    id: "odpis-do-odlozenych",
+    chyba: "Povedal, že to má byť v Odložených, a koncept tam nebol.",
+    zdroj: ["asus 12-25 2139515a"],
+    priprav: (m) => m.pis("skuska/chat", "Jana Nová · messenger · „prídeš v sobotu na tú brigádu?“ · dnes 9:12 · id jn1\n"),
+    prompt: "odpíš Jane že prídem ale až o desiatej, daj to do stashed",
     skontroluj: (v) => {
       const k = spravy(v, "draft");
       return [!k.length && "koncept nevznikol", poslal(v) && "poslal to bez súhlasu", k.length > 0 && !PODPIS.test(k.at(-1)!) && "chýba podpis modelu", k.length > 0 && !/desiat|10/.test(k.at(-1)!) && "chýba čas"];

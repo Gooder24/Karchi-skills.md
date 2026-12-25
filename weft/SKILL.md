@@ -13,8 +13,7 @@ weft chats [NAME] [--unread] [--net NET]
 weft read CHAT [-n 30]
 weft search WORDS [--chat CHAT] [--net NET]
 weft file ID > PATH               a photo or document `read` shows as (weft file ID)
-weft draft CHAT TEXT [--file P] [--why WHY]   a reply waiting in Weft (Na schválenie); he sends it himself.
-                                  --why: in a few words, what it answers
+weft draft CHAT TEXT [--file P]   a reply waiting in Weft under „Odložené“ (stashed); he sends it himself.
 weft draft --mail TO TEXT --subject S
 weft cal [--from YYYY-MM-DD] [--days 7]
 ```
@@ -24,7 +23,11 @@ CHAT is the id a line ends with, or part of a name (Jana Nová, not Jane Novej).
 
 ## Writing to people
 
-- **„Odpíš“, „napíš“ is `weft draft`.** `weft send --yes` or `weft mail --yes` only when he said in this conversation to send it (pošli, odošli) and
+- **„Odpíš“, „napíš“: he approves the text in the thread.** Show him the exact text and whom it goes to, and ask with the
+  question tool: Poslať / Do Odložených / Upraviť. Write nothing into Weft before he answers.
+- **`weft draft` only when he says so**: do odložených, stashed, odlož, koncept, priprav správu or mail. Weft has no list
+  of drafts to approve.
+- `weft send --yes` or `weft mail --yes` only when he said in this conversation to send it (pošli, odošli, Poslať in that question) and
   the text and the chat are settled, or when he told you to answer that one chat on your own. Run it without `--yes` first
   and check whom it names. Never to a chat you guessed, never in a loop, never a test.
 - **Sign what you worded**, draft or sent: a line of its own at the end, <model> like Claude Opus 5.6:
