@@ -82,6 +82,10 @@ SSE4.2), služby tam sú v Node 24. Ťažké výpočty (demucs, Whisper, modely)
 (nahrávky pre import v Partsheete, `:8767`) ostáva na asuse. Živé dáta webov zálohuje každú noc `zaloha-weby` na hp do asus `~/zaloha/hp-weby/<dátum>/`
 (14 dní, postup obnovy v `README.txt`).
 
+Záloha za hp (Karchi, 2026-12-25): keď Cloudflare stratí hp, weby na čítanie prevezme do minúty `e540` a po návrate hp sám
+skončí (`zastup.service`, zdroj a návod Gooder24/dvoriste `zastup/`; dáta kopíruje každých 30 minút, `esyst-social` nie). Nový web
+na hp so službou `systemctl --user` a `PORT` pribudne do zálohy sám. Reštart alebo odstávka hp na pár minút teda weby nezhodí.
+
 # Weft (Karchi, 2026-11-20 a 2026-11-25)
 
 Weft (`Gooder24/weft`) má T3 projekt „Weft“ na troch strojoch, aby sa práca nehromadila na jednom: asus `~/weft`
