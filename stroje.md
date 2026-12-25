@@ -73,7 +73,7 @@ Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Clo
 DNS záznamy nie, tie len Karchi v Cloudflare) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
 Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora a ich súbory (zber `subory.timer` na asuse); heslo nastaví Karchi z tailnetu na `http://hp:8088/stroje/heslo`) a na
 ostatných cestách spevník (začína `/index.php`; Apache + MariaDB, `/srv/spevnik`; `beta` a `import` sú od 2026-12-07
-vypnuté, import piesní je v Partsheete), `partsheet` a `parodie` (Node, `~/partsheet`, `~/dvoriste-parodie`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
+vypnuté, import piesní je v Partsheete), `partsheet`, `parodie` a `general` (bežné piesne mimo duchovných a paródií, aj Miro Jaroš; Node, `~/partsheet`, `~/dvoriste-parodie`, `~/general`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
 `esyst-social` (Docker, `~/projects/esyst-social-brightbean`). `streak` (Node, `~/streak`, zdroj `~/projects/streak`; osobné odkazy na vstup `http://hp:8102/` z tailnetu). `rerun` ostáva na asuse s Weftom. `weft.dvoriste.xyz` ide od 2026-12-22 tým istým
 tunelom do Caddy na asuse (`asus:3482`): na `/` predstavenie Weftu, pozvaní cez `/app`, Prehľad sietí z `hp:8100` na `/prehlad/`. Nový web pridaj aj
 do `src/sites.ts` v dvoriste. Vývoj ostáva tam, kde bol (spevník a Partsheet na delli, SPOTREX demo a dvoriste na
