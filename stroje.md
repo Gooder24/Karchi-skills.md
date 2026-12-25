@@ -69,8 +69,8 @@ SPOTREX (eSYST, `e-SYST/spotrex`) sa vyvíja na asuse: T3 projekt „SPOTREX“ 
 # Hosting (Karchi, 2026-12-05)
 
 Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Cloudflare `dell-spevnik` (systémová
-`cloudflared`, smerovanie v Cloudflare; smerovanie a Access mení token v `~/.config/rozvrh/cloudflare.env` na asuse,
-DNS záznamy nie, tie len Karchi v Cloudflare) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
+`cloudflared`, smerovanie v Cloudflare; smerovanie, Access aj DNS záznamy dvoriste.xyz mení agent sám
+tokenom v `~/.config/rozvrh/cloudflare.env` na asuse, Karchi, 2026-12-25) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
 Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora a ich súbory (zber `subory.timer` na asuse); heslo nastaví Karchi z tailnetu na `http://hp:8088/stroje/heslo`) a na
 ostatných cestách spevník (začína `/index.php`; Apache + MariaDB, `/srv/spevnik`; `beta` a `import` sú od 2026-12-07
 vypnuté, import piesní je v Partsheete), `partsheet`, `parodie` a `general` (bežné piesne mimo duchovných a paródií, aj Miro Jaroš; Node, `~/partsheet`, `~/dvoriste-parodie`, `~/general`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
