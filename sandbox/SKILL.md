@@ -30,8 +30,8 @@ sandbox shell [same options]               interactive, /bin/sh
 
 ## When to use it
 
-- **Foreign code** (skill `oss-prispevky`, a repo from an issue, a tool from the web): its install, build and tests
-  run only in `sandbox run`, never on the host. Desktop and GUI repros stay in `oss-prispevky/desktop-vm`.
+- **Foreign code** (a repo from an issue, a tool from the web): its install, build and tests
+  run only in `sandbox run`, never on the host.
 - **Before a push to a project with a Smolfile**: `sandbox check` runs the same checks as its CI, on the files git
   tracks plus new unignored ones, uncommitted changes included (commit or stash what should not go). It catches a
   missing dependency, a test that leans on an untracked file and a tool that only this machine has. It finishes in

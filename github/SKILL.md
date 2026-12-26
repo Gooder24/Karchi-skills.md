@@ -29,6 +29,13 @@ Before leaving any comment (a reply to a review, a comment on a PR or an issue),
   merge button: it merges only when CI passed on the PR's current head. On a private repo without
   GitHub Pro nothing else stops a merge on red CI.
 
+## Someone else's repo
+
+Karchi does not plan to contribute to other people's projects (2026-12-26), so never suggest it. When he asks for it: every issue,
+comment and PR waits for his „podaj“ in the thread, only their maintainers merge, and you read their CONTRIBUTING and AI
+policy whole first, because several projects ban AI-written code or text. One problem per PR, with a test or a run that proves it,
+and the AI help disclosed at the top.
+
 ## ship and land (Karchi, 2026-11-21)
 
 The routine steps are commands, not hand-typed git and gh calls (each hand step costs a model round trip):
@@ -167,10 +174,10 @@ place they show up, plus a phone width when the app has one.
 After opening (in work projects, ask before each push, as above):
 
 - Read every bot finding (CodeRabbit, Macroscope), including the security and risk sections. Fix real
-  ones with a push and a short reply (T3 Code: a reply only, see `oss-prispevky`), dismiss false ones
+  ones with a push and a short reply, dismiss false ones
   with a reason. Never close your own PR to
   dodge feedback.
-- Keep it mergeable (rebase on conflicts; T3 Code: only on `needs-rebase` and never during its maintainers' takeover, see `oss-prispevky`)
+- Keep it mergeable (rebase on conflicts)
   and under the repo's open-PR limit.
 
 ## Issues

@@ -6,7 +6,7 @@ description: Trigger this if the user says 'pr sweep', 'pr-sweep' or 'prejdi moj
 # PR Sweep
 
 Adapted from Theo Browne's `pr-sweep` workflow (shown in `/swarm is amazing (kinda)`, 19. 12. 2026) for Karchi's
-machines and GitHub rules (`github`, `council`, `oss-prispevky`).
+machines and GitHub rules (`github`, `council`).
 
 This is not a replacement for `council`: use it to triage and land a batch of ready PRs, not to iterate deeply on one
 design. It runs once on demand and never starts background babysitting (Hermes PR watching is off since 2026-12-06).
@@ -79,7 +79,7 @@ Repo ownership strictly limits what `pr-sweep` may merge:
 - **eSYST work repos** (`e-SYST/*`, `enex-crz-email-mvp`): never merge without Karchi's explicit yes in the thread.
   Prepare the unanimous list and ask once — unless he already authorized merging in the sweep prompt (in SPOTREX, only
   when he explicitly said `full send` or authorized merge).
-- **Other people's open-source repos** (`oss-prispevky`): never merge, not even when he asks; only the maintainers
+- **Other people's open-source repos**: never merge, not even when he asks; only the maintainers
   merge there. Never close or comment without his explicit yes. Report live status and ranking only.
 - **Closed PRs**: never reopen or merge; audit and rank only.
 

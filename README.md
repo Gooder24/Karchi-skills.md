@@ -42,7 +42,6 @@ The [Claude Code](#claude-code) section says what it does.
 | [`lakebed`](lakebed/SKILL.md) | The `lakebed` command: a throwaway page or small app with shared data on a public `*.lakebed.app` address in seconds, for showing something quickly outside the thread |
 | [`prezentacie`](prezentacie/SKILL.md) | Every presentation: outline, three style previews he picks from, checks before showing; the look from `frontend-slides`, the content from `academic-pptx`, both vendored inside it |
 | [`github`](github/SKILL.md) | How to write commits, pull requests and comments on GitHub |
-| [`oss-prispevky`](oss-prispevky/SKILL.md) | Contributing to other people's open-source projects: project choice by measured merge rates, AI policies, bugs reproduced in desktop VMs (`desktop-vm/dvm.sh`), PRs with proof and a merge chance, a Slovak explanation he defends himself |
 | [`skusky`](skusky/README.md) | Not a skill: evals of `AGENTS.md` and the skills. Small tasks from mistakes Karchi had to correct, run in a closed sandbox with one command, checked by code; run them after changing a rule or a description |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
 | [`overenie`](overenie/SKILL.md) | Off since 2026-12-22, `install.sh` does not link it. Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
@@ -88,6 +87,7 @@ Wiring:
 | [`limit-ping`](limit-ping/limit-ping) | asus only: one tiny request per 5-hour window keeps the Claude and Codex usage windows back to back at planned times |
 | [`t3-links`](t3-links/t3-links) | asus only, five times a day: links again each pair of T3 environments whose 30-day token has 7 days or less left or that is broken |
 | [`disk-strazca`](disk-strazca/disk-strazca.ts) | asus only, daily at 6:45: room left on `/` and where it goes (`~/.t3/scratch`, `~/.t3`, `~/.cache`, `~/.local/share`, allocated blocks), into `~/.local/state/disk-strazca/`; on WARN (below 20 G or 10 % free) or FAIL (below 5 G or 5 %) one inbox line. Deletes nothing. `disk-strazca riadok` is the line "disk" in `karchi-doctor` on every machine |
+| [`konverzacie`](konverzacie/snimky.sh) | asus only, daily at 12:00: keeps a copy of each machine's T3 history, and of the Claude Code sessions outside T3 (Claude Code deletes them after 30 days), in `~/konverzacie/t3`; a machine's copy is renewed once it is 6 days old |
 | [`codex-unlock`](codex-unlock/t3-codex-unlock) | Every 3 s: when a Codex turn fails (usually the usage limit), stops that account's idle app-server so the thread can switch to another Codex account without "open in another Codex client". `journalctl --user -u t3-codex-unlock` shows each stop; `t3-codex-unlock --dry-run` shows what it would stop |
 
 ## Commands and pages

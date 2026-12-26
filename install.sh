@@ -100,8 +100,6 @@ odkaz "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 odkaz "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
 # stroj: is x270/asus/dell/e540/hp up, and if not, why (agents run it before saying a machine is asleep).
 odkaz "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
-# paxel: Paxel z celej histórie konverzácií s AI (runs on asus, elsewhere over ssh; see paxel/SKILL.md).
-odkaz "$R/paxel/paxel" "$HOME/.local/bin/paxel"
 # agy-limit: how much of the Antigravity limits is left (T3 no longer shows them).
 odkaz "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"
 # ship and land: commit+push+CI and merge-on-green in one call (see github/SKILL.md).
@@ -344,12 +342,12 @@ if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; t
       echo "$v" > "$HOME/.config/dvor-ci.verzia" && echo "ok dvor-ci.service"
   fi
 fi
-# konverzacie-snimky: len na asuse raz za týždeň snímky T3 databáz všetkých strojov do ~/konverzacie/t3 (paxel/SKILL.md).
+# konverzacie-snimky: len na asuse raz za týždeň snímky T3 databáz všetkých strojov do ~/konverzacie/t3 (konverzacie/snimky.sh).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.config/systemd/user"
-  if ! cmp -s "$R/paxel/konverzacie-snimky.service" "$HOME/.config/systemd/user/konverzacie-snimky.service" ||
-     ! cmp -s "$R/paxel/konverzacie-snimky.timer" "$HOME/.config/systemd/user/konverzacie-snimky.timer"; then
-    cp "$R"/paxel/konverzacie-snimky.{service,timer} "$HOME/.config/systemd/user/"
+  if ! cmp -s "$R/konverzacie/konverzacie-snimky.service" "$HOME/.config/systemd/user/konverzacie-snimky.service" ||
+     ! cmp -s "$R/konverzacie/konverzacie-snimky.timer" "$HOME/.config/systemd/user/konverzacie-snimky.timer"; then
+    cp "$R"/konverzacie/konverzacie-snimky.{service,timer} "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now konverzacie-snimky.timer && echo "ok konverzacie-snimky.timer"
   fi
 fi

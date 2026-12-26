@@ -1,6 +1,6 @@
 ---
 name: sledovanie
-description: Watching something for Karchi (a ticket, a reply, a page, a price, a build) so the thread shows up only when it changes. Use for sleduj, daj vedieť keď, ozvi sa keď, strážiť, watch, a snooze until something happens (kým neodpíše), and before any scheduled task that would only check something.
+description: Watching something for Karchi (a ticket, a reply, a page, a price, a build) so the thread shows up only when it changes. Use for babysittuj (an issue, a PR, a thread, a conversation), sleduj, daj vedieť keď, ozvi sa keď, strážiť, watch, a snooze until something happens (kým neodpíše), and before any scheduled task that would only check something.
 ---
 
 # Sledovanie
@@ -35,4 +35,15 @@ the output even at night, so a watch added at 23:00 still sees a reply that come
 
 `sleduj list` shows every watch and its last output; `sleduj stop <meno>` ends one. Tests: `bun run check` here.
 
-A watch on a PR is not this: nobody watches his PRs (AGENTS.md, Babysitting).
+## „Babysittuj“
+
+He says it often (22 times by December 2026), about an issue, a PR, a thread or a conversation, and means: take care of it to the
+end, act when it moves, and show up only for a major change („oznám iba keď sa nejaký major update stane“). An agent
+that sits and waits is too expensive for him, so:
+
+- **An issue, a thread, a reply, a PR that waits on other people**: a watch with `sleduj` as above, with a check of its state,
+  comments and reviews, and the thread snoozed with no time. What needs no decision of his (a red check, a bot's finding, a conflict on
+  his own PR) you fix when the message comes, and snooze again.
+- **A PR you are working on now**, whose checks finish in minutes: [babysit-pr.md](../full-send/babysit-pr.md).
+- What an agent answered to people by itself says so, and in a repo that is not his nothing is posted without his yes.
+- „Nebabysittuj už“: `sleduj stop <meno>`.

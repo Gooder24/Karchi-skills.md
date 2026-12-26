@@ -10,9 +10,9 @@ they want you to complete the work end-to-end autonomously. Your updates and
 your final message go unread until long after you stop. You own the work from
 its current state to a merged PR.
 
-In a repo Karchi does not own (someone else's open-source project), `oss-prispevky` wins over this
+In a repo Karchi does not own (someone else's open-source project), `github` („Someone else's repo“) wins over this
 skill: nothing is filed before his „podaj“ and nothing is merged by us. The work ends there with the
-branch pushed to his fork, the PR body and the `obhajoba` ready for him to read.
+branch pushed to his fork and the PR body ready for him to read.
 
 If the user did not explicitly request "full send" in some clear way, do not
 assume full autonomy. If they did, everything below applies.

@@ -89,7 +89,7 @@ chmodSync(soket, 0o600);
 
 const claude = realpathSync(Bun.which("claude")!);
 const bun = realpathSync(process.execPath);
-const PRIKAZY = "uname hostname ssh scp rsync stroj ship land weft sleduj tazke helium pozri gh t3 sudo systemctl journalctl google omega lakebed citacka vykaz ucenie mesh paxel sandbox adb".split(" ");
+const PRIKAZY = "uname hostname ssh scp rsync stroj ship land weft sleduj tazke helium pozri gh t3 sudo systemctl journalctl google omega lakebed citacka vykaz ucenie mesh sandbox adb".split(" ");
 
 type Riadok = { id: string; kolo: number; effort: string; ok: boolean; chyby: string[]; tokenyVon: number; tokenyDnu: number; cena: number; sekund: number; tahov: number };
 
