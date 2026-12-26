@@ -40,7 +40,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`skusky`](skusky/README.md) | Not a skill: evals of `AGENTS.md` and the skills. Small tasks from mistakes Karchi had to correct, run in a closed sandbox with one command, checked by code; run them after changing a rule or a description |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
 | [`overenie`](overenie/SKILL.md) | Off since 2026-12-22, `install.sh` does not link it. Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
-| [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, the learn harness, Anki import and export; points to the e540 thread that built it |
+| [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, Anki import and export; and where his maturita folder is |
 | [`weft`](weft/SKILL.md) | The `weft` command on every machine: Karchi's chats, search, drafts, sending and calendar in Weft on asus |
 | [`stylizacia`](stylizacia/SKILL.md) | Slovak business texts the way his OBK teacher corrects them, for eSYST customers and school, and `pevne-medzery.ts`, which puts in the non-breaking spaces (Ctrl+Shift+Space) |
 | [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |

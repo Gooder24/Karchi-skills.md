@@ -1,6 +1,6 @@
 ---
 name: ucenie
-description: Karchi's learning app Učenie with the `ucenie` command. Use for new cards or a pack, a homework draft from EduPage, what is due, importing or exporting an Anki deck, the maturita quiz and its Telegram bot, or changing the app. Not for work on one existing deck that merely uses Anki.
+description: Karchi's learning app Učenie with the `ucenie` command. Use for new cards or a pack, a homework draft from EduPage, what is due, importing or exporting an Anki deck, the maturita quiz and its Telegram bot, studying for the maturita or a school test (písomka), or changing the app. Not for work on one existing deck that merely uses Anki.
 ---
 
 # Učenie
@@ -11,6 +11,15 @@ goal `GOAL-ucenie.md`). Code: github.com/Gooder24/ucenie, checkout e540 `~/.t3/p
 (unit `ucenie`, data `~/ucenie/data`, https://asus-vivobook-x1504v.<tailnet>.ts.net:8451/), x270 opens it from the
 launcher (karchi-os `karchi-ucenie`, a Helium app window). A change to the app goes into that repo and out with its
 `tools/deploy`; never start a second learning app or plan beside it.
+
+## Maturita
+
+Karchi's place to study for the maturita is a folder, not this app: `~/school/maturita` on x270 (start page `Zacni-tu.html`;
+since 26. 12. 2026). It has the official tests with keys and recordings, a mock exam, the 25 oral topics, accounting practice
+and his teachers' tests under `pisomky/`. New study material goes there; Učenie holds only the cards (pack `maturita-sjl`).
+Pages for him there use `_vzhlad/styl.css`. Teaching content comes from his photographed notes or a named source, never
+from memory, and a guess about a teacher's test is marked as a guess. He does not use the app much and keeps the sidequests: leave them.
+The older quiz with its never started Telegram bot is `_nastroje/maturita-prep` in that folder.
 
 ## For agents: `ucenie`
 
@@ -41,7 +50,8 @@ with `ucenie pridaj-balik`; it waits in Balíky for him to accept.
   cards is filled in EduPage's own player. Neither is automated, by decision: it stays his click.
 - The answer log is his progress: tests run against a throwaway instance (`overenie/test-server.sh` in the repo),
   never against `~/ucenie/data`.
-- The learn harness drafts new homework by itself only 7:00–22:00, a few a day, each homework once.
+- The learn harness no longer drafts homework by itself: off since 26. 12. 2026 (`harness_drafts_per_day: 0` in the app's
+  settings), since without the photographed notes its drafts were empty. `ucenie koncept ULOHA` still writes one on request.
 
 ## Decisions (Karchi let the agent decide, 20. 11. 2026)
 
