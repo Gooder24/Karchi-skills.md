@@ -3,7 +3,7 @@
 //
 //   disk-strazca          the daily run (disk-strazca.timer on asus): measures / and the folders in MIESTA, writes
 //                         ~/.local/state/disk-strazca/ (posledny.json, posledny.txt, historia.tsv) and on WARN or FAIL
-//                         one line in ~/inbox/inbox.md (skill priority), never a second one while the first is open,
+//                         one line in ~/inbox/inbox.md, never a second one while the first is open,
 //                         and one message to Karchi in Weft (the Hermes chat; x270 shows only Weft's notifications),
 //                         again only when the state gets worse (ok → WARN → FAIL) or after it was ok again
 //   disk-strazca riadok   the line "disk" for karchi-doctor: / right now, and on WARN or FAIL where the space went at
@@ -178,7 +178,7 @@ function text(v: Vysledok): string {
   return r.join("\n") + "\n";
 }
 
-/** One open inbox line per job (skill priority): P1 on FAIL, P2 on WARN; nothing when one is open already. */
+/** One open inbox line per job: P1 on FAIL, P2 on WARN; nothing when one is open already. */
 function doInboxu(v: Vysledok): string | null {
   if (!INBOX || !existsSync(INBOX)) return null;
   // agents edit the inbox too and nothing locks it: write only when it did not change meanwhile.
@@ -204,7 +204,7 @@ function rmTmp(tmp: string) {
   } catch {}
 }
 
-/** The inbox with this run's line, or null when nothing changes: one open line per job (skill priority). */
+/** The inbox with this run's line, or null when nothing changes: one open line per job. */
 export function upravInbox(text: string, v: Vysledok): { text: string; riadok: string } | null {
   const riadky = text.split("\n");
   const znacka = `úloha „${JOB}“`;

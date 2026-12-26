@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
-// Wires the overenie-gate hooks (Stop, and PreToolUse on apply_patch for the plan before the first edit) and domov-hook
-// (PostToolUse: nothing new in Karchi's home on x270) into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
+// Wires domov-hook (PostToolUse: nothing new in Karchi's home on x270) into every Codex home on this machine (~/.codex and T3's ~/.codex-t3code/<account>)
 // and trusts it, since Codex skips a user hook until it is trusted. install.sh runs this; safe to run again: a home whose
 // hooks.json already holds the hook and whose config.toml already trusts it costs one file read.
 // Usage: codex-hooks.mts [codex home …]     (default: every home on this machine)
@@ -11,19 +10,14 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 
 const HOME = process.env.HOME ?? "";
 const BRANA = `sh ${HOME}/.work/karchi-skills/hooks/brana.sh`;
-const OLD_COMMAND = `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`;
-const OLD_PLAN = `${OLD_COMMAND} plan`;
 const OLD_DOMOV = `node ${HOME}/.work/karchi-skills/hooks/domov-hook.mts`;
-const COMMAND = `${BRANA} overenie`;
-const HANDLER = { type: "command", command: COMMAND, timeout: 10 };
-const PLAN = { type: "command", command: `${BRANA} overenie plan`, timeout: 10 };
+// The overenie hooks are gone (Karchi, 2026-12-26); a home that still has them loses them.
+const OFF = [`${BRANA} overenie`, `python3 -I ${HOME}/.work/karchi-skills/hooks/overenie-gate.py`].flatMap((c) => [c, `${c} plan`]);
 const DOMOV = { type: "command", command: `${BRANA} domov-po`, timeout: 10 };
 const MIGRATE: Record<string, string> = {
-  [OLD_COMMAND]: HANDLER.command,
-  [OLD_PLAN]: PLAN.command,
   [OLD_DOMOV]: DOMOV.command,
 };
-const OURS = [HANDLER.command, PLAN.command, DOMOV.command];
+const OURS = [DOMOV.command];
 const warn = (msg: string) => console.error(`<4>codex-hooks: ${msg}`);
 type Handler = { type: string; command?: string; timeout?: number };
 type HookEntry = { key: string; command?: string; currentHash: string; trustStatus: string };
@@ -41,6 +35,13 @@ function wire(home: string) {
   const path = `${home}/hooks.json`;
   const config: Hooks = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   let changed = false;
+  for (const [event, groups] of Object.entries(config.hooks ?? {})) {
+    if (!groups.some((g) => g.hooks?.some((h) => OFF.includes(h.command ?? "")))) continue;
+    for (const g of groups) g.hooks = (g.hooks ?? []).filter((h) => !OFF.includes(h.command ?? ""));
+    config.hooks![event] = groups.filter((g) => g.hooks.length);
+    if (!config.hooks![event].length) delete config.hooks![event];
+    changed = true;
+  }
   // Migrate legacy direct python3/node commands in place so hooks never duplicate and config.toml keys stay aligned.
   for (const groups of Object.values(config.hooks ?? {})) {
     for (const g of groups) {
@@ -52,12 +53,12 @@ function wire(home: string) {
       }
     }
   }
-  for (const [event, handler, matcher] of [["Stop", HANDLER, undefined], ["PreToolUse", PLAN, "apply_patch"], ["PostToolUse", DOMOV, "Bash|apply_patch"]] as const) {
+  for (const [event, handler, matcher] of [["PostToolUse", DOMOV, "Bash|apply_patch"]] as const) {
     const groups = ((config.hooks ??= {})[event] ??= []);
     const ours = groups.flatMap((g) => g.hooks).find((h) => h.command === handler.command);
     if (ours && ours.type === handler.type && ours.timeout === handler.timeout) continue;
     if (ours) Object.assign(ours, handler);
-    else groups.push({ ...(matcher ? { matcher } : {}), hooks: [{ ...handler }] });
+    else groups.push({ matcher, hooks: [{ ...handler }] });
     changed = true;
   }
   if (changed) writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
@@ -163,8 +164,6 @@ const parseState = (toml: string): Record<string, { trusted_hash?: string }> => 
 const ourSuffixes = (home: string): string[] => {
   const cfg: Hooks = JSON.parse(readFileSync(`${home}/hooks.json`, "utf8"));
   const want = [
-    ["Stop", "stop", HANDLER.command],
-    ["PreToolUse", "pre_tool_use", PLAN.command],
     ["PostToolUse", "post_tool_use", DOMOV.command],
   ] as const;
   return want.map(([ev, keyEv, cmd]) => {

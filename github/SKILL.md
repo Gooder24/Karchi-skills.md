@@ -22,7 +22,7 @@ Before leaving any comment (a reply to a review, a comment on a PR or an issue),
 
   No third way may happen there: no PR left open for Karchi or a review, and no merge on red tests. When
   the tests stay red and you cannot fix them, close the PR with one sentence why and name his step at the end
-  of the reply (it waits in the thread; skill `priority`).
+  of the reply (it waits in the thread).
 - Work projects (eSYST) do not have an agreed workflow yet. Ask before a commit, push, branch or PR.
 - Never open a pull request unless Karchi explicitly asks, apart from way 2 above. One request is one PR.
 - A repo with `scripts/land.sh` (Partsheet) lands PRs only through it, never with `gh pr merge` or the
@@ -85,8 +85,7 @@ The routine steps are commands, not hand-typed git and gh calls (each hand step 
 ## Commits
 
 - One request of Karchi's is one commit (Karchi, 2026-12-07): `ship` once, when the whole ask is done and its checks
-  pass, with every file of it, not after each step. Where the verifier can see the uncommitted tree (Weft's
-  `tools/verify-on-asus`, a tree copied to asus), verify before `ship`, so a finding's fix lands in the same commit.
+  pass, with every file of it, not after each step.
   A fix after the push is its own `fix(...)` commit: never rewrite pushed history (no force push, no amend of a
   pushed commit).
 - A commit that changes a feature of `features/` carries the trailer `Funkcia: <id>` (`ship --funkcia <id>`; a file

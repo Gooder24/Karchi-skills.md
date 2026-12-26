@@ -27,7 +27,7 @@ one-line fixes, "nechcem X") and put it in the file, so none of it comes back as
 - **Nesmieš:** hard limits: live services, real people (no messages, no sending), deleting data,
   secrets in chat, spending money.
 - **Karchiho krok** (a login, token, purchase or taste decision): make it a Nehotové bullet starting **Ty:** in the
-  final reply (the thread stays unsettled, so it waits there; skill `priority`), skip that item and go
+  final reply (the thread stays unsettled, so it waits there), skip that item and go
   on with the rest. Never stop to wait.
 - **Koniec:** stop when every check passes, or after the time limit he gave (default 3 hours of
   work).

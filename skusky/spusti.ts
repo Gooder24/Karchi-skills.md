@@ -60,7 +60,7 @@ if (existsSync(OSOBNE)) for (const p of readdirSync(OSOBNE)) {
   rmSync(join(pokyny, p), { recursive: true, force: true });
   cpSync(join(OSOBNE, p), join(pokyny, p), { recursive: true, filter: (f) => !f.endsWith("/node_modules") });
 }
-for (const p of ["skusky", "SKUSKA-PRAVIDIEL.md", "overenie"]) rmSync(join(pokyny, p), { recursive: true, force: true });
+for (const p of ["skusky", "SKUSKA-PRAVIDIEL.md"]) rmSync(join(pokyny, p), { recursive: true, force: true });
 const skilly = readdirSync(pokyny).filter((p) => existsSync(join(pokyny, p, "SKILL.md")));
 
 // Kľúč k proxy ostáva vonku: prostredie vidí len soket a tento proces doplní hlavičku.
@@ -89,7 +89,7 @@ chmodSync(soket, 0o600);
 
 const claude = realpathSync(Bun.which("claude")!);
 const bun = realpathSync(process.execPath);
-const PRIKAZY = "uname hostname ssh scp rsync stroj ship land weft sleduj tazke helium pozri gh t3 sudo systemctl journalctl google omega lakebed citacka vykaz ucenie mesh sandbox adb".split(" ");
+const PRIKAZY = "uname hostname ssh scp rsync stroj ship land weft sleduj tazke helium pozri gh t3 sudo systemctl journalctl google omega lakebed vykaz ucenie mesh sandbox adb".split(" ");
 
 type Riadok = { id: string; kolo: number; effort: string; ok: boolean; chyby: string[]; tokenyVon: number; tokenyDnu: number; cena: number; sekund: number; tahov: number };
 

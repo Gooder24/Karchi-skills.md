@@ -1,11 +1,1 @@
-# install.sh puts overenie/ in the global gitignore; here it is the skill itself, so keep it,
-# but not what verifying a change to this repo leaves in it.
-!/overenie/
-/overenie/*
-!/overenie/SKILL.md
-!/overenie/audit.py
-!/overenie/pozri.ts
-!/overenie/usage.py
-!/overenie/verifier-agents.md
-!/overenie/verify.sh
 __pycache__/

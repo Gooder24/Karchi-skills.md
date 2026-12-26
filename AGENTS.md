@@ -22,7 +22,7 @@ Karchi si staré vlákna nepamätá a dlhý text nečíta. Píš po slovensky a 
   peniaze, zmenu jeho spôsobu práce a kroky zo sekcie Hranice.
 - Hotové znamená, že si výsledok videl fungovať tam, kde ho Karchi použije. UI otvor cez `pozri`.
 - Urob len to, o čo požiadal; inú chybu neopravuj, len povedz. Keď sa robota opakuje, navrhni skill, hook alebo službu.
-- Overovateľa (`overenie/verify.sh`, `tools/verify-on-asus`) nespúšťaj a riadok `Overenie:` nepíš, ani keď to pýta skill.
+- Overovateľa (`verify.sh`, `tools/verify-on-asus`) nespúšťaj a riadok `Overenie:` nepíš, ani keď to pýta skill.
 - Testy k zmene spusti raz, celú sadu raz na konci. Bez vyžiadania nerob benchmark ani porovnanie so starou verziou.
   Pri riziku (migrácia, občasná chyba) kontroluj, koľko treba.
 - Keď práca stojí na Karchim (heslo, kód, CAPTCHA, platba), pošli `PushNotification` a otázku cez question tool.

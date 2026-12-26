@@ -42,14 +42,9 @@ for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skil
     [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$R"/*) rm "$l" && echo "rm $l";; esac
   done
 done
-# overenie is not offered to agents (Karchi, 2026-12-22: „overenie nechcem používať“); its files stay for `pozri`.
-for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
-  [ "$(readlink "$t/overenie")" = "$R/overenie" ] && rm "$t/overenie" && echo "rm $t/overenie"
-done
 for d in "$R"/*/; do
   [ -f "$d/SKILL.md" ] || continue
   n=$(basename "$d")
-  [ "$n" = overenie ] && continue
   for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     [ -d "$(dirname "$t")" ] || continue
     mkdir -p "$t"
@@ -94,8 +89,6 @@ fi
 [ -f "$P/install.sh" ] && . "$P/install.sh"
 # skilly-stav: are these skills the same and saved on all four machines (self-update/uloz.sh).
 mkdir -p "$HOME/.local/bin" && odkaz "$R/self-update/uloz.sh" "$HOME/.local/bin/skilly-stav"
-# citacka: what the Orca screen reader says on a page or in a terminal (runs on e540 when Orca is not here).
-odkaz "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 # sandbox: foreign code and a project's clean check in a throwaway microVM (see sandbox/SKILL.md).
 odkaz "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
 # stroj: is x270/asus/dell/e540/hp up, and if not, why (agents run it before saying a machine is asleep).
@@ -106,8 +99,8 @@ odkaz "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"
 odkaz "$R/github/ship.mts" "$HOME/.local/bin/ship"
 odkaz "$R/github/land.mts" "$HOME/.local/bin/land"
 odkaz "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
-# pozri: the first look at a page, a phone view or the x270 screen before saying it works (overenie/SKILL.md).
-odkaz "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
+# pozri: the first look at a page, a phone view or the x270 screen before saying it works.
+odkaz "$R/pozri/pozri.ts" "$HOME/.local/bin/pozri"
 # sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
 odkaz "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 # tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
@@ -169,20 +162,23 @@ e.setdefault("cowork-plugin-management@synced", False)
 keep_changed = s.get("cleanupPeriodDays", 0) < 365
 if keep_changed: s["cleanupPeriodDays"] = 365
 # The hooks go through brana.sh, which starts node or python only when the event needs it (2026-12-24: 170 -> 13 ms a
-# Bash call). overenie (Karchi, 2026-12-07), tazke (2026-12-15: heavy commands of x270, dell and e540 run on asus),
+# Bash call). tazke (2026-12-15: heavy commands of x270, dell and e540 run on asus),
 # domov (2026-12-17: nothing but four folders in his home on x270).
 hooks = s.setdefault("hooks", {}); hooks_old = json.dumps(hooks)
 D = "~/.work/karchi-skills/hooks/"; B = "sh " + D + "brana.sh "; F = "Edit|Write|MultiEdit|NotebookEdit"
-for event, groups in hooks.items():
+# overenie: its hooks are gone (Karchi, 2026-12-26).
+OFF = [c + a for c in (B + "overenie", "python3 -I " + D + "overenie-gate.py") for a in ("", " plan")]
+for event, groups in list(hooks.items()):
+    for g in groups: g["hooks"] = [h for h in g.get("hooks", []) if h.get("command") not in OFF]
+    hooks[event] = groups = [g for g in groups if g["hooks"]]
+    if not groups: del hooks[event]
     for g in groups:
         for h in g.get("hooks", []):
-            h["command"] = {"python3 -I " + D + "overenie-gate.py plan": B + "overenie plan",
-                            "python3 -I " + D + "overenie-gate.py": B + "overenie",
-                            "python3 -I " + D + "background-wait.py": B + "pozadie",
+            h["command"] = {"python3 -I " + D + "background-wait.py": B + "pozadie",
                             "node " + D + "tazke-hook.mts": B + "tazke",
                             "node " + D + "domov-hook.mts": B + ("domov-pred" if event == "PreToolUse" else "domov-po"),
                             }.get(h.get("command"), h.get("command"))
-for event, matcher, what in (("PreToolUse", F, "overenie plan"), ("PreToolUse", "Bash", "tazke"),
+for event, matcher, what in (("PreToolUse", "Bash", "tazke"),
                              ("PreToolUse", F, "domov-pred"), ("PostToolUse", "Bash|" + F, "domov-po")):
     groups = hooks.setdefault(event, [])
     if not any(h.get("command") == B + what for g in groups for h in g.get("hooks", [])):
@@ -225,7 +221,7 @@ if any(r not in allow for r in need):
     print("ok Antigravity settings: skills readable")
 PY
 fi
-# Verification files (skill overenie) stay out of every repo, so they never show in T3's changed files or in a commit.
+# What `pozri` saves (overenie/) stays out of every repo, so it never shows in T3's changed files or in a commit.
 ign=$(git config --global --get core.excludesFile || true); ign=${ign/#\~/$HOME}
 ign=${ign:-${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore}
 if ! grep -qx 'overenie/' "$ign" 2>/dev/null; then
@@ -351,7 +347,7 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now konverzacie-snimky.timer && echo "ok konverzacie-snimky.timer"
   fi
 fi
-# Codex: the overenie-gate Stop hook in every Codex home, trusted (hooks/codex-hooks.mts). A login shell, because bun
+# Codex: domov-hook in every Codex home, trusted (hooks/codex-hooks.mts). A login shell, because bun
 # and codex live in mise or vite-plus paths that the timer's PATH lacks.
 bash -lc 'command -v bun >/dev/null && command -v codex >/dev/null || exit 0; bun "$0"' "$R/hooks/codex-hooks.mts" ||
   echo "<4>codex-hooks failed: run bun $R/hooks/codex-hooks.mts" >&2

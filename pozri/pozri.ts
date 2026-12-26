@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// pozri: look at a change the way Karchi first looks at it, before saying it works (skill overenie).
+// pozri: look at a change the way Karchi first looks at it, before saying it works.
 //
 //   pozri web <url> [--mobil] [--okno 1366x768] [--cakaj 15] [-o DIR]
 //   pozri x270 [-o DIR]

@@ -44,14 +44,13 @@ The [Claude Code](#claude-code) section says what it does.
 | [`github`](github/SKILL.md) | How to write commits, pull requests and comments on GitHub |
 | [`skusky`](skusky/README.md) | Not a skill: evals of `AGENTS.md` and the skills. Small tasks from mistakes Karchi had to correct, run in a closed sandbox with one command, checked by code; run them after changing a rule or a description |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
-| [`overenie`](overenie/SKILL.md) | Off since 2026-12-22, `install.sh` does not link it. Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
+| [`pozri`](pozri/pozri.ts) | Not a skill: the `pozri` command, the first look at a page (`pozri web <url>`) or the x270 screen (`pozri x270`) before saying a change works |
 | [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |
-| [`citacka`](citacka/SKILL.md) | The `citacka` command: a transcript of what the Orca screen reader says on a page, a README or a command's output, for screen reader checks |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
 | [`frontend-design`](frontend-design/SKILL.md) | Anthropic's guide to distinctive UI: subject, type and colour decided before code |
 | [`avoid-ai-design`](avoid-ai-design/SKILL.md) | Catalog of AI-design tells and `scripts/detect.mjs`, which finds them in code; `taste` runs it on every user interface (UI) before Karchi sees it |
 | [`council`](council/SKILL.md) | Review by Opus 5.5, Sol 6.2 (high), DeepSeek V4.1 Flash (OpenCode, free first) and Gemini 4 Neon (medium), on another machine when this one cannot run a member |
-| [`full-send`](full-send/SKILL.md), [`full-stop`](full-stop/SKILL.md), [`catch-up`](catch-up/SKILL.md) | From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapted to his rules (full-send verifies with `overenie`, full-stop adds screenshots, babysit-pr defers to AGENTS.md (Hermes, which watched his PRs, is off since 2026-12-06), catch-up answers in plain words for someone who forgot the thread) |
+| [`full-send`](full-send/SKILL.md), [`full-stop`](full-stop/SKILL.md), [`catch-up`](catch-up/SKILL.md) | From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapted to his rules (full-stop adds screenshots, babysit-pr defers to AGENTS.md (Hermes, which watched his PRs, is off since 2026-12-06), catch-up answers in plain words for someone who forgot the thread) |
 | [`pr-sweep`](pr-sweep/SKILL.md) | Batch PR triage adapted from Theo's `pr-sweep`: scores win and shipping risk separately via the `council` panel, merges unanimous low-risk PRs only where Karchi's repo rules allow it (`--match-head-commit`), and audits closed or foreign PRs rank-only |
 
 ## Hooks
@@ -64,15 +63,12 @@ below are first added by hand on the machines named in the table.
 |------|---------|
 | [`cakanie-hook.mts`](hooks/cakanie-hook.mts) | Every machine, in a T3 thread. `PreToolUse` on `Bash`: refuses to wait longer than a minute in the foreground for the agent's own background task, whose end comes by itself |
 | [`background-wait.py`](hooks/background-wait.py) | asus only. `PostToolUse` on `Bash\|Monitor`: in a T3 thread, each background task reminds the agent to call `t3_background_wait`, so the thread stays in Working instead of showing Done ([pingdotgg/t3code#25585](https://github.com/pingdotgg/t3code/issues/25585)) |
-| [`overenie-gate.py`](hooks/overenie-gate.py) | Off since 2026-12-22 (`OVERENIE_GATE=1` turns it on). asus, x270, dell, e540, in Claude Code and Codex (Codex: [`codex-hooks.mts`](hooks/codex-hooks.mts), run by `install.sh`, writes `hooks.json` in every Codex home and trusts it). `Stop`: a turn that changed something must end with an `Overenie:` line (a fresh evidence file under `overenie/`, or neoverené, netreba, prebieha); otherwise it is sent back once. A reply with a „čakám na tvoje áno“ bullet (waiting for his yes) is sent back once too, unless the verdict gave that step back to Karchi. Decisions go to `~/.claude/overenie-gate.jsonl`; `overenie/audit.py` reports them with Karchi's complaints per week |
 
 Wiring:
 
 ```json
 "PostToolUse": [{ "matcher": "Bash|Monitor", "hooks": [{ "type": "command",
-  "command": "sh ~/.work/karchi-skills/hooks/brana.sh pozadie", "timeout": 5 }] }],
-"Stop": [{ "hooks": [{ "type": "command",
-  "command": "sh ~/.work/karchi-skills/hooks/brana.sh overenie", "timeout": 10 }] }]
+  "command": "sh ~/.work/karchi-skills/hooks/brana.sh pozadie", "timeout": 5 }] }]
 ```
 
 ## Services
@@ -144,7 +140,7 @@ published unread. `skilly-stav` prints the state of all four machines, `skilly-s
 A
 `SessionStart` hook in `~/.claude/settings.json` runs it too, but asynchronously, after the session has read
 AGENTS.md. It also puts `overenie/` in the global
-gitignore, so verification files never show in T3's changed files or in a commit:
+gitignore, so what `pozri` saves never shows in T3's changed files or in a commit:
 
 ```json
 "SessionStart": [{ "hooks": [{ "type": "command", "async": true, "timeout": 30,

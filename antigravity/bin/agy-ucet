@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: agy-ucet <moj|karel> <agy args…>
 # agy (through agy-guard) signed in as one of T3's Antigravity accounts, Môj (antigravity_m_j) or Karel
-# (antigravity_karel), for a run from the command line: a verifier (overenie/verify.sh) or a council member when the
+# (antigravity_karel), for a run from the command line: a council member when the
 # other account has no Neon or is at its limit (Karchi, 2026-12-16).
 # T3 keeps each account's sign-in in ~/.t3/userdata/providers/antigravity/<sha256 of the instance id>/, agy reads its
 # own from the keyring (that is Môj on x270), or from ~/.gemini/antigravity-cli with AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1.

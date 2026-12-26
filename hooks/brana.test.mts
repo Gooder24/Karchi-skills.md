@@ -68,7 +68,6 @@ assert.equal(gate(["tazke"], { tool_input: { command: "cd a && bun run typecheck
 const started = { tool_name: "Bash", tool_response: { stdout: "a\\nb", backgroundTaskId: "b12345678" } };
 assert.match(gate(["pozadie"], started).stdout, /b12345678/);
 assert.equal(gate(["pozadie"], { tool_name: "Bash", tool_response: { stdout: "" } }).stdout, "");
-assert.equal(gate(["overenie", "plan"], {}, { OVERENIE_GATE: "" }).status, 0);
 assert.equal(gate(["domov-po"], { tool_input: { command: "ls" } }).status, 0);
 const write = (file_path: string, content = "") => gate(["domov-pred"], { tool_name: "Write", tool_input: { file_path, content } }).stdout;
 const t3 = `${process.env.HOME}/.t3`;
