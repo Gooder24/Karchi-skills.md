@@ -73,3 +73,4 @@ Nikdy:
 
 Pravidlo pribudne, až keď Karchi opraví tú istú chybu druhýkrát: jedna veta a skúška v `skusky/`. Postup patrí do skillu,
 údaj do `stroje.md`, a čo musí platiť vždy, do hooku. Ostatné stroje ju majú do 3 minút.
+`karchi-skills` je verejné: osobné patrí do súkromného `~/.work/karchi-skills-osobne`, firemné do `~/.work/esyst-skills`.

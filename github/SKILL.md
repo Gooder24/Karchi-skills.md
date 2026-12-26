@@ -5,6 +5,8 @@ description: How to write on GitHub for Karchi. Use before any git commit or pus
 
 # Writing on GitHub
 
+Before leaving any comment (a reply to a review, a comment on a PR or an issue), read [komentare.md](komentare.md).
+
 ## Where changes go
 
 - Karchi's personal repos are full send: every repo of Gooder24's own except forks and the eSYST work repos

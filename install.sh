@@ -16,6 +16,24 @@ else mkdir -p "$HOME/.work" && git clone -q https://github.com/Gooder24/Karchi-s
 # A link that is already right stays: `ln -sfn` rewrote every one each run, and a run cut short left its temporary
 # names (CuKedmFs) among the skills.
 odkaz() { [ "$(readlink "$2")" = "$1" ] || ln -sfn "$1" "$2"; }
+# The private half (Karchi, 2026-12-26: what is his or the firm's leaves the public repo): cloned beside this one and
+# each of its folders linked in here, so every path stays ~/.work/karchi-skills/<folder>. git of this repo ignores the links.
+P="$HOME/.work/karchi-skills-osobne"
+if [ -d "$P/.git" ]; then bash "$R/self-update/uloz.sh" "$P"
+else GIT_TERMINAL_PROMPT=0 timeout 60 git clone -q https://github.com/Gooder24/karchi-skills-osobne.git "$P" 2>/dev/null || echo "karchi-skills-osobne: no access"; fi
+if [ -d "$P/.git" ]; then
+  for d in "$P"/*/ "$P/stroje.md"; do
+    d="${d%/}"; n=$(basename "$d")
+    [ "$n" = features ] && continue
+    [ -n "$(git -C "$R" ls-files "$n" | head -1)" ] && { echo "<4>karchi-skills: $n is in both repos" >&2; continue; }
+    grep -qxF "/$n" "$R/.git/info/exclude" 2>/dev/null || { mkdir -p "$R/.git/info"; echo "/$n" >> "$R/.git/info/exclude"; }
+    # What git left of the folder that used to be here (__pycache__, old notes) goes aside, not away.
+    if [ -e "$R/$n" ] && [ ! -L "$R/$n" ]; then
+      mkdir -p "$HOME/.cache/karchi-skills-stare" && mv "$R/$n" "$HOME/.cache/karchi-skills-stare/$n-$(date +%s)"
+    fi
+    odkaz "$d" "$R/$n"
+  done
+fi
 # Antigravity reads its skills from ~/.gemini/config/skills, also before agy has made ~/.gemini/config.
 if [ -d "$HOME/.gemini/antigravity-cli" ]; then mkdir -p "$HOME/.gemini/config"; fi
 # A skill deleted or moved in the repo leaves a dead link; it goes too.
@@ -73,12 +91,9 @@ if [ -d "$E/.git" ]; then
     done
   done
 fi
+[ -f "$P/install.sh" ] && . "$P/install.sh"
 # skilly-stav: are these skills the same and saved on all four machines (self-update/uloz.sh).
 mkdir -p "$HOME/.local/bin" && odkaz "$R/self-update/uloz.sh" "$HOME/.local/bin/skilly-stav"
-# weft: Karchi's Weft inbox for agents, on every machine (runs on asus, elsewhere over ssh; see weft/SKILL.md).
-mkdir -p "$HOME/.local/bin" && odkaz "$R/weft/weft" "$HOME/.local/bin/weft"
-# ucenie: Karchi's learning app Učenie for agents (runs on asus, elsewhere over ssh; see ucenie/SKILL.md).
-odkaz "$R/ucenie/ucenie" "$HOME/.local/bin/ucenie"
 # citacka: what the Orca screen reader says on a page or in a terminal (runs on e540 when Orca is not here).
 odkaz "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 # sandbox: foreign code and a project's clean check in a throwaway microVM (see sandbox/SKILL.md).
@@ -95,14 +110,8 @@ odkaz "$R/github/land.mts" "$HOME/.local/bin/land"
 odkaz "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 # pozri: the first look at a page, a phone view or the x270 screen before saying it works (overenie/SKILL.md).
 odkaz "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
-# helium: Claude in Chrome does a task in Karchi's signed-in Helium on x270, from any machine (pocitac/SKILL.md).
-odkaz "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
-# google: Karchi's two personal Google accounts (official gwscli + Keep via headless Chromium on asus; google/SKILL.md).
-odkaz "$R/google/google.mts" "$HOME/.local/bin/google"
 # sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
 odkaz "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
-# mesh: the MeshCore radio on USB, and T3 Code over it from x270 (meshcore/SKILL.md).
-odkaz "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 # tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
 odkaz "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
 # pgrep -f that does not match the shell asking (agents hung in `while pgrep -f …` on themselves; nastroje/pgrep).
@@ -311,25 +320,6 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now disk-strazca.timer && echo "ok disk-strazca.timer"
   fi
 fi
-# mesh-t3: len na asuse odpovedá T3 Code cez rádio MeshCore rádiu z x270 (meshcore/SKILL.md).
-if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
-  mkdir -p "$HOME/.config/systemd/user"
-  v=$(cat "$R"/meshcore/{mesh-t3.mts,radio.mts,zrkadlo.mts,modely.mts,mesh-t3.service} | sha256sum)
-  if [ "$v" != "$(cat "$HOME/.config/mesh-t3.verzia" 2>/dev/null)" ] ||
-     ! systemctl --user is-enabled -q mesh-t3.service 2>/dev/null; then
-    cp "$R/meshcore/mesh-t3.service" "$HOME/.config/systemd/user/"
-    systemctl --user daemon-reload && systemctl --user enable mesh-t3.service && systemctl --user restart mesh-t3.service &&
-      echo "$v" > "$HOME/.config/mesh-t3.verzia" && echo "ok mesh-t3.service"
-  fi
-fi
-# mesh auto (karchi-mesh-auto.service z KarchiOS) na x270: nový kód meshcore začne platiť reštartom služby; okno
-# T3 cez mesh spúšťa Hyprland, takže reštart ho nezavrie.
-if [ "$(uname -n)" = karchi ] && systemctl --user is-active -q karchi-mesh-auto.service 2>/dev/null; then
-  v=$(cat "$R"/meshcore/*.mts | sha256sum)
-  if [ "$v" != "$(cat "$HOME/.config/mesh-auto.verzia" 2>/dev/null)" ]; then
-    systemctl --user restart karchi-mesh-auto.service && echo "$v" > "$HOME/.config/mesh-auto.verzia" && echo "ok karchi-mesh-auto.service"
-  fi
-fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
@@ -361,26 +351,6 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
      ! cmp -s "$R/paxel/konverzacie-snimky.timer" "$HOME/.config/systemd/user/konverzacie-snimky.timer"; then
     cp "$R"/paxel/konverzacie-snimky.{service,timer} "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now konverzacie-snimky.timer && echo "ok konverzacie-snimky.timer"
-  fi
-fi
-# vykaz: výkaz práce pre eSYST z T3 vlákien a okien Outlook/Teams; súbory a okná sú na x270, inde len príkaz cez ssh.
-odkaz "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
-if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
-  [ -x "$HOME/.local/share/vykaz/venv/bin/python" ] || python3 -m venv "$HOME/.local/share/vykaz/venv"
-  "$HOME/.local/share/vykaz/venv/bin/python" -c 'import openpyxl' 2>/dev/null ||
-    "$HOME/.local/share/vykaz/venv/bin/pip" -q install openpyxl || true
-  mkdir -p "$HOME/.config/systemd/user"
-  if ! cmp -s "$R/vykaz/vykaz.timer" "$HOME/.config/systemd/user/vykaz.timer" ||
-     ! cmp -s "$R/vykaz/vykaz.service" "$HOME/.config/systemd/user/vykaz.service" ||
-     ! cmp -s "$R/vykaz/vykaz-okna.service" "$HOME/.config/systemd/user/vykaz-okna.service" ||
-     ! cmp -s "$R/vykaz/vykaz-poslat.timer" "$HOME/.config/systemd/user/vykaz-poslat.timer" ||
-     ! cmp -s "$R/vykaz/vykaz-poslat.service" "$HOME/.config/systemd/user/vykaz-poslat.service" ||
-     ! cmp -s "$R/vykaz/okna.py" "$HOME/.local/share/vykaz/okna.py.bezi"; then
-    cp "$R"/vykaz/vykaz{.service,.timer,-okna.service,-poslat.service,-poslat.timer} "$HOME/.config/systemd/user/"
-    systemctl --user daemon-reload
-    systemctl --user enable --now vykaz.timer vykaz-poslat.timer && echo "ok vykaz.timer vykaz-poslat.timer"
-    systemctl --user enable vykaz-okna.service && systemctl --user restart vykaz-okna.service &&
-      cp "$R/vykaz/okna.py" "$HOME/.local/share/vykaz/okna.py.bezi" && echo "ok vykaz-okna.service"
   fi
 fi
 # Codex: the overenie-gate Stop hook in every Codex home, trusted (hooks/codex-hooks.mts). A login shell, because bun

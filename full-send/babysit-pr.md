@@ -1,8 +1,3 @@
----
-name: babysit-pr
-description: Monitors a pull request through review and CI when another skill (full-send) needs it.
----
-
 # Babysit PR
 
 Many repos have AI review bots. They're helpful, even if they are not always
@@ -87,7 +82,7 @@ CodeRabbit is advisory. Treat its findings like any other finding, but never
 wait for it and never hold a merge for it.
 
 If a review bot leaves feedback you believe is not worth addressing, reply with
-a written reason and resolve the comment. Use the `leaving-pr-comments` skill
+a written reason and resolve the comment. Use the comment format in the `github` skill's `komentare.md`
 for every comment posted on the user's behalf.
 
 Screenshots and videos help as well, when you have a way to upload them.

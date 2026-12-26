@@ -20,8 +20,8 @@ function svet() {
   writeFileSync(join(d, "a/skill.md"), "jedna\n"); git("a", "add", "-A"); git("a", "commit", "-qm", "x"); git("a", "push", "-q", "origin", "HEAD:main");
   git(".", "clone", "-q", "hub", "b");
   const uloz = (kde: string, extra: Record<string, string> = {}) =>
-    spawnSync("bash", [SKRIPT], { encoding: "utf8", env: { ...env, KS_REPO: join(d, kde), KS_HOST: kde, XDG_STATE_HOME: join(d, `stav-${kde}`), KS_KLUD: "0", KS_WEB_KOD: "404", ...extra } });
-  const problem = (kde: string) => { const f = join(d, `stav-${kde}/karchi-skills/problem`); return existsSync(f) ? readFileSync(f, "utf8").trim() : ""; };
+    spawnSync("bash", [SKRIPT, join(d, kde)], { encoding: "utf8", env: { ...env, KS_HOST: kde, XDG_STATE_HOME: join(d, `stav-${kde}`), KS_KLUD: "0", KS_WEB_KOD: "404", ...extra } });
+  const problem = (kde: string) => { const f = join(d, `stav-${kde}/karchi-skills/problem-${kde}`); return existsSync(f) ? readFileSync(f, "utf8").trim() : ""; };
   const pis = (f: string, t: string) => writeFileSync(join(d, f), t);
   const citaj = (f: string) => readFileSync(join(d, f), "utf8");
   return { d, git, uloz, problem, pis, citaj };

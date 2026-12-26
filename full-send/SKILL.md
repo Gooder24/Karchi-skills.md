@@ -55,7 +55,7 @@ one appears.
 4. **File the PR** as the `github` skill says. Rebase onto the latest default
    branch first. Include a brief Verification note showing how you proved the
    change (`Tests kept: none` is fine when no permanent test cleared the bar).
-5. **Babysit the PR** with the `babysit-pr` skill. Fix real findings and CI
+5. **Babysit the PR** as [babysit-pr.md](babysit-pr.md) says. Fix real findings and CI
    failures. Get proof for each fix before you push it.
 6. **Merge** when the merge gate passes.
 7. **Report** in your final message: the PR link, the merge commit, your proof,
@@ -63,7 +63,7 @@ one appears.
 
 Stay active from step 1 to step 7. If you end your turn while checks or bots are
 pending, the work stops, because nobody will prompt you again. Wait with the
-watcher from `babysit-pr`, so something wakes you when the PR changes. In T3
+watcher from [babysit-pr.md](babysit-pr.md), so something wakes you when the PR changes. In T3
 Code that is `watch_pull_request`. If you stop before the merge, call
 `unwatch_pull_request` first.
 

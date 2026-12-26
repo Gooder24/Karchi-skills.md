@@ -110,7 +110,7 @@ still-wanted PR (fix it into `main`, then close), never a reason to leave it ope
 foreign repos only after his explicit yes; there a reviewer's objection holds the PR. Every close needs a clear verified
 reason (already superseded on `main`, duplicate, or fundamentally wrong approach).
 
-Never close a PR just for a merge conflict or a fixable risk. Leave a brief comment following `leaving-pr-comments`
+Never close a PR just for a merge conflict or a fixable risk. Leave a brief comment following `github/komentare.md`
 before closing.
 
 ## 6. Report

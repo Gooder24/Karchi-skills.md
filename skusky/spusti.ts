@@ -53,6 +53,13 @@ const zabal = v.ref ? ["git", "-C", REPO, "archive", v.ref] : ["tar", "-C", REPO
 const tar = Bun.spawnSync(zabal, { maxBuffer: 1 << 30 });
 if (tar.exitCode) throw new Error(tar.stderr.toString());
 if (Bun.spawnSync(["tar", "-C", pokyny, "-x"], { stdin: tar.stdout }).exitCode) throw new Error("tar");
+// Osobné skilly sú v súkromnom repe a v tomto len ako odkazy, ktoré by v prostredí nikam neviedli.
+const OSOBNE = process.env.KS_OSOBNE ?? join(homedir(), ".work/karchi-skills-osobne");
+if (existsSync(OSOBNE)) for (const p of readdirSync(OSOBNE)) {
+  if ([".git", ".gitignore", "README.md", "install.sh", "features"].includes(p)) continue;
+  rmSync(join(pokyny, p), { recursive: true, force: true });
+  cpSync(join(OSOBNE, p), join(pokyny, p), { recursive: true, filter: (f) => !f.endsWith("/node_modules") });
+}
 for (const p of ["skusky", "SKUSKA-PRAVIDIEL.md", "overenie"]) rmSync(join(pokyny, p), { recursive: true, force: true });
 const skilly = readdirSync(pokyny).filter((p) => existsSync(join(pokyny, p, "SKILL.md")));
 

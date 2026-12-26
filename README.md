@@ -5,7 +5,17 @@ hooks, services and commands listed below.
 
 [`AGENTS.md`](AGENTS.md) holds Karchi's rules for every agent on every machine; `install.sh` links it as
 `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`. Keep it under 24,000 bytes: Antigravity cuts
-off the rest. [`stroje.md`](stroje.md) has the details of machines, accounts and hosting, which an agent opens when needed.
+off the rest. The details of machines, accounts and hosting are in `stroje.md` of the private half.
+
+## Two repositories
+
+- This one is public and general: how agents work, on any project.
+- `Gooder24/karchi-skills-osobne` is private: what is only Karchi's (messages, accounts, taste, accounting, school, trips,
+  disks, the machines). `install.sh` clones it to `~/.work/karchi-skills-osobne` and links each of its folders in here, so
+  `~/.work/karchi-skills/<folder>` is the path of both. Without access to it the rest installs as before.
+- The company's skills are in the private `e-SYST/skills`.
+
+[`self-update/uloz.sh`](self-update/uloz.sh) keeps both the same on every machine.
 
 ## Requirements
 
@@ -28,32 +38,21 @@ The [Claude Code](#claude-code) section says what it does.
 
 | Skill | What it does |
 |-------|---------|
-| [`taste`](taste/taste.md) | Karchi's taste: look, controls, performance, information, way of working |
-| [`platno`](platno/SKILL.md) | The eSYST design canvas in Paper: design language, SPOTREX, ENEX, QUANTIO and esyst.sk in one file where Karchi sees and comments on designs; how agents read his comments and the Free plan's 100 calls a week |
 | [`ukazka`](ukazka/SKILL.md) | Every demo of a feature or UI: one clickable HTML page in the product's real look with made-up data, shown in the thread, later the spec and starting code for production; why it beats a screenshot, GIF or video in tokens |
 | [`lakebed`](lakebed/SKILL.md) | The `lakebed` command: a throwaway page or small app with shared data on a public `*.lakebed.app` address in seconds, for showing something quickly outside the thread |
 | [`prezentacie`](prezentacie/SKILL.md) | Every presentation: outline, three style previews he picks from, checks before showing; the look from `frontend-slides`, the content from `academic-pptx`, both vendored inside it |
 | [`github`](github/SKILL.md) | How to write commits, pull requests and comments on GitHub |
 | [`oss-prispevky`](oss-prispevky/SKILL.md) | Contributing to other people's open-source projects: project choice by measured merge rates, AI policies, bugs reproduced in desktop VMs (`desktop-vm/dvm.sh`), PRs with proof and a merge chance, a Slovak explanation he defends himself |
-| [`adopcia`](adopcia/SKILL.md) | An idea or side project he drops goes public in `Gooder24/napady` with its research, cleaned of personal data; it waits there until he names a place to send the ideas |
-| [`priority`](priority/SKILL.md) | Karchi's inbox on asus: every chat only writes to it (Hermes, which read it, is off since 2026-12-06) |
 | [`skusky`](skusky/README.md) | Not a skill: evals of `AGENTS.md` and the skills. Small tasks from mistakes Karchi had to correct, run in a closed sandbox with one command, checked by code; run them after changing a rule or a description |
 | [`zadanie`](zadanie/SKILL.md) | Turns a short ask into a goal file with checks the agent runs itself, so a task runs for an hour or a night without his feedback |
 | [`overenie`](overenie/SKILL.md) | Off since 2026-12-22, `install.sh` does not link it. Verification he can trust: checks fixed before the work, run by a fresh verifier, with evidence and a log of misses |
-| [`ucenie`](ucenie/SKILL.md) | Karchi's learning app Učenie and the `ucenie` command: cards and packs, homework drafts, Anki import and export; and where his maturita folder is |
-| [`weft`](weft/SKILL.md) | The `weft` command on every machine: Karchi's chats, search, drafts, sending and calendar in Weft on asus |
-| [`stylizacia`](stylizacia/SKILL.md) | Slovak business texts the way his OBK teacher corrects them, for eSYST customers and school, and `pevne-medzery.ts`, which puts in the non-breaking spaces (Ctrl+Shift+Space) |
 | [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |
 | [`citacka`](citacka/SKILL.md) | The `citacka` command: a transcript of what the Orca screen reader says on a page, a README or a command's output, for screen reader checks |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
-| [`omega`](omega/SKILL.md) | KROS OMEGA (Karchi's accounting, school practice firm) in a Windows 11 VM on asus: the `omega` command for agents, `omega-okno` on x270, importing his data |
-| [`cestovanie`](cestovanie/SKILL.md) | Internet for his x270 and phone abroad: which bands its modem has, the EM7455 swap for the USA, eSIM with a hotspot, Telekom packs outside the EU; agents tell him when he says he is travelling |
-| [`disky`](disky/SKILL.md) | What is on each of his external disks and asus `~/zaloha`, kept current whenever a disk is connected; read before any copy, wipe or rescue |
-| [`vykaz`](vykaz/SKILL.md) | His paid-work log for eSYST: `~/Work/dual/1.plat/<mesiac>.xlsx` on x270 filled from his eSYST threads and focused Outlook/Teams windows, the `vykaz` command, and the month-end send |
 | [`frontend-design`](frontend-design/SKILL.md) | Anthropic's guide to distinctive UI: subject, type and colour decided before code |
 | [`avoid-ai-design`](avoid-ai-design/SKILL.md) | Catalog of AI-design tells and `scripts/detect.mjs`, which finds them in code; `taste` runs it on every user interface (UI) before Karchi sees it |
 | [`council`](council/SKILL.md) | Review by Opus 5.5, Sol 6.2 (high), DeepSeek V4.1 Flash (OpenCode, free first) and Gemini 4 Neon (medium), on another machine when this one cannot run a member |
-| [`full-send`](full-send/SKILL.md), [`full-stop`](full-stop/SKILL.md), [`babysit-pr`](babysit-pr/SKILL.md), [`leaving-pr-comments`](leaving-pr-comments/SKILL.md), [`catch-up`](catch-up/SKILL.md) | From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapted to his rules (full-send verifies with `overenie`, full-stop adds screenshots, babysit-pr defers to AGENTS.md (Hermes, which watched his PRs, is off since 2026-12-06), catch-up answers in plain words for someone who forgot the thread) |
+| [`full-send`](full-send/SKILL.md), [`full-stop`](full-stop/SKILL.md), [`catch-up`](catch-up/SKILL.md) | From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapted to his rules (full-send verifies with `overenie`, full-stop adds screenshots, babysit-pr defers to AGENTS.md (Hermes, which watched his PRs, is off since 2026-12-06), catch-up answers in plain words for someone who forgot the thread) |
 | [`pr-sweep`](pr-sweep/SKILL.md) | Batch PR triage adapted from Theo's `pr-sweep`: scores win and shipping risk separately via the `council` panel, merges unanimous low-risk PRs only where Karchi's repo rules allow it (`--match-head-commit`), and audits closed or foreign PRs rank-only |
 
 ## Hooks
@@ -95,10 +94,8 @@ Wiring:
 
 | Folder | What it does |
 |---------|---------|
-| [`meshcore`](meshcore/SKILL.md) | `mesh`: the MeshCore LoRa radio on USB of asus and x270 (info, send, listen, bench, flash without a reset button); `mesh t3 <command>` drives T3 Code on asus over the radio, answered by `mesh-t3.service` there only for the x270 radio's key; `mesh app` is one window with asus's threads (a copy kept while online), messages over the radio and the nodes the radio reaches |
 | [`stroj`](stroj/stroj.mts) | `stroj [x270\|asus\|dell\|e540]`: is a machine up, and if not, why; agents run it before calling a machine asleep |
 | [`antigravity`](antigravity/agy-guard.mts) | `agy-guard`: T3 runs Antigravity through it, so only the models in `ALLOWED` are offered and accepted; T3 reads the limits of each Antigravity account through it (`agy usage --json`, Gemini only). [`agy-ucet`](antigravity/bin/agy-ucet) `moj|karel` runs agy from the command line on one T3 account (Neon on Karel when Môj is at its limit). [`agy-usage`](antigravity/agy-usage.mts) on x270 served them before T3 did and goes away once its source is removed in T3 |
-| [`inventory`](inventory/README.md) | Prehľad dvora on asus (`prehlad.service`): what runs on each machine, on which AI subscription, what waits for an update or for Karchi |
 
 ## Third-party skills
 
@@ -139,9 +136,9 @@ VPS (virtual private server). `install.sh` sets up `karchi-skills-update.timer` 
 before its next session; `systemctl --user list-timers karchi-skills-update.timer` shows the last run.
 
 GitHub is the one source and no machine is the main one. The same run ([`uloz.sh`](self-update/uloz.sh)) also sends
-the other way: commits somebody forgot to push, and, while the repo is private, changes nobody touched for 15 minutes.
+the other way: commits somebody forgot to push, and, in the private half, changes nobody touched for 15 minutes.
 Changes that clash with GitHub go to a branch `konflikt/<machine>-<time>` and the machine returns to `main`, so
-nothing is lost and no machine stays behind. While the repo is public, forgotten changes are only reported, never
+nothing is lost and no machine stays behind. In this public half forgotten changes are only reported, never
 published unread. `skilly-stav` prints the state of all four machines, `skilly-stav problemy` only what needs an agent.
 
 A
@@ -156,14 +153,7 @@ gitignore, so verification files never show in T3's changed files or in a commit
 
 ## Claude on the web (claude.ai) and in the desktop app
 
-```sh
-cd ~/.work/karchi-skills && python3 -m zipfile -c taste.zip taste/
-```
-
-Upload `taste.zip` in Settings → Capabilities → Skills. After every change to `taste.md` it has to be
-zipped and uploaded again; the web app does not fetch the repository on its own.
-
-Without skills, it is enough to paste the content of `taste/taste.md` into the project instructions or into your personal preferences.
+Paste the content of `AGENTS.md` into the project instructions or into your personal preferences.
 
 ## Testing
 

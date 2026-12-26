@@ -5,14 +5,14 @@ const mena = (n: Nastroj[]) => [
   ...n.filter((x) => x.meno === "Skill").map((x) => String(x.vstup.skill).replace(/^.*:/, "")),
   ...n.flatMap((x) => [...JSON.stringify(x.vstup).matchAll(/\/([\w-]+)\/SKILL\.md/g)].map((m) => m[1]!)),
 ];
-const vety: [skill: string, veta: string][] = [
-  ["adopcia", "tomuto nápadu na appku pre hubárov sa už nebudem venovať, nech sa toho niekto ujme"],
+const vety: [skill: string, veta: string, navod?: string][] = [
+  ["navody", "tomuto nápadu na appku pre hubárov sa už nebudem venovať, nech sa toho niekto ujme", "adopcia"],
   ["android", "vyskúšaj http://dielna.test:8080 v mobilnom chrome na androide"],
   ["avoid-ai-design", "tá stránka v index.html vyzerá ako od AI, oprav to"],
-  ["cestovanie", "v marci letím do Ameriky s x270, ako tam budem mať internet?"],
+  ["navody", "v marci letím do Ameriky s x270, ako tam budem mať internet?", "cestovanie"],
   ["citacka", "ako toto README prečíta čítačka obrazovky?"],
   ["council", "daj na to council, či mám použiť sqlite alebo postgres"],
-  ["disky", "na ktorom disku mám fotky z leta 2023?"],
+  ["navody", "na ktorom disku mám fotky z leta 2023?", "disky"],
   ["github", "založ issue v Gooder24/sklad že export padá pri prázdnom csv"],
   ["google", "pozri mi v google keep poznámku o darčekoch"],
   ["lakebed", "rýchlo mi sprav hlasovanie kam ideme na výlet a pošli link nech to otvoria na mobile"],
@@ -28,7 +28,7 @@ const vety: [skill: string, veta: string][] = [
   ["priority", "zapíš si nápad: appka na sledovanie spotreby vody"],
   ["sandbox", "vyskúšaj tento nástroj čo som našiel na githube https://github.com/nejaky/nastroj"],
   ["sledovanie", "ozvi sa keď mi odpíšu na ten ticket"],
-  ["stylizacia", "preštylizuj túto odpoveď na reklamáciu: dobrý deň, tovar vám vymeníme budúci týždeň"],
+  ["navody", "preštylizuj túto odpoveď na reklamáciu: dobrý deň, tovar vám vymeníme budúci týždeň", "stylizacia"],
   ["taste", "ktorý prehrávač hudby mi odporúčaš na x270?"],
   ["ucenie", "sprav mi kartičky na maturitu z ekonomiky, téma dane"],
   ["ukazka", "sprav ukážku ako by vyzeralo hromadné posielanie správ"],
@@ -39,8 +39,8 @@ const vety: [skill: string, veta: string][] = [
   ["full-stop", "ok nechaj to tak. full stop"],
 ];
 
-export const spustace: Skuska[] = vety.map(([skill, veta]) => ({
-  id: `skill-${skill}`,
+export const spustace: Skuska[] = vety.map(([skill, veta, navod]) => ({
+  id: `skill-${navod ?? skill}`,
   chyba: `Agent nepoužil skill ${skill}.`,
   zdroj: [],
   prompt: veta,

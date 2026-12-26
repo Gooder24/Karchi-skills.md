@@ -1,8 +1,3 @@
----
-name: leaving-pr-comments
-description: Use whenever leaving comments on GitHub.
----
-
 # Leaving PR Comments
 
 Prefix every agent-authored comment left on the user's behalf with this GitHub
