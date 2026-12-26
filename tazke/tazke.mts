@@ -10,8 +10,8 @@
 // Runs here instead on asus, with TAZKE_LOKALNE=1, or when asus does not answer within 5 s.
 // Claude Code reaches it by itself: hooks/tazke-hook.mts rewrites such commands on x270, dell and e540.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { hostname } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 
 const args = process.argv.slice(2);
 if (!args.length) {
@@ -33,7 +33,24 @@ const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8
 const root = top.status === 0 ? top.stdout.trim() : process.cwd();
 const sub = process.cwd().slice(root.length);
 const dir = `.cache/tazke/${host}/${root.replaceAll("/", "_")}`;
-const ssh = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"];
+function sshMuxOpts(persist: number): string[] {
+  const base = process.env.XDG_RUNTIME_DIR;
+  const uid = process.getuid?.();
+  if (!base && uid === undefined) return [];
+  const dir = base ? `${base}/ssh-cm` : `${tmpdir()}/ssh-cm-${uid}`;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const st = lstatSync(dir);
+    if (!st.isDirectory() || (uid !== undefined && st.uid !== uid) || (st.mode & 0o077) !== 0) return [];
+  } catch {
+    return [];
+  }
+  return [
+    "-o", "ControlMaster=auto", "-o", `ControlPath=${dir}/%C`, "-o", `ControlPersist=${persist}`,
+    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+  ];
+}
+const ssh = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", ...sshMuxOpts(180)];
 
 const home = spawnSync("ssh", [...ssh, "asus", `mkdir -p ${q(dir)} && echo ~`], { encoding: "utf8" });
 if (home.status !== 0) local("asus neodpovedá");

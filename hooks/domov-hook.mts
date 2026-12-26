@@ -24,7 +24,10 @@ export function strayOf(path: string, home: string, cwd: string) {
   return full.startsWith(`${home}/`) ? strays([full.slice(home.length + 1).split("/")[0] ?? ""])[0] : undefined;
 }
 
-export const namesX270 = (command: string) => /\bx270\b|\bkarchi@/.test(command);
+// Only check x270 remotely after a command that actually invokes an SSH-family transfer/shell tool targeting it
+// (skipping read-only mentions like `stroj x270`, `pozri x270`, `rg x270`, or `cd ~/.cache/zaloha-x270`).
+export const namesX270 = (command: string) =>
+  /\b(ssh|scp|rsync|sftp)\b/.test(command) && /\bx270\b|\bkarchi@/.test(command);
 
 type Input = {
   hook_event_name?: string;

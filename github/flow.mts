@@ -33,9 +33,11 @@ type Run = { databaseId: number; name: string; status: string; conclusion: strin
 
 // Waits for every workflow run of `sha` and prints one line; returns true when all passed (or none exist).
 export function waitForCi(repo: string, sha: string, minutes: number): boolean {
-  const deadline = Date.now() + minutes * 60_000;
-  const appearBy = Date.now() + 90_000;
+  const started = Date.now();
+  const deadline = started + minutes * 60_000;
+  const appearBy = started + 90_000;
   const sleep = (s: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
+  const pollSeconds = () => (Date.now() - started < 30_000 ? 5 : Date.now() - started < 120_000 ? 10 : 15);
   for (;;) {
     const runs = JSON.parse(sh("gh", ["run", "list", "-R", repo, "--commit", sha, "--json", "databaseId,name,status,conclusion,url"]).out) as Run[];
     if (!runs.length && Date.now() > appearBy) { console.log("CI: pre tento commit sa nespustilo nič"); return true; }
@@ -50,7 +52,7 @@ export function waitForCi(repo: string, sha: string, minutes: number): boolean {
     }
     if (runs.length && runs.every((r) => r.status === "completed")) { console.log(`CI: zelené (${runs.map((r) => r.name).join(", ")})`); return true; }
     if (Date.now() > deadline) { console.log(`CI: po ${minutes} min ešte beží (${runs.filter((r) => r.status !== "completed").map((r) => r.url).join(" ")})`); return false; }
-    sleep(15);
+    sleep(pollSeconds());
   }
 }
 
@@ -58,9 +60,11 @@ type Check = { name: string; bucket: string; link: string };
 
 // For a pull request: every check GitHub shows on it (Actions and third-party statuses), not just Actions runs.
 export function waitForPrChecks(repo: string, pr: string, minutes: number): boolean {
-  const deadline = Date.now() + minutes * 60_000;
-  const appearBy = Date.now() + 180_000;
+  const started = Date.now();
+  const deadline = started + minutes * 60_000;
+  const appearBy = started + 180_000;
   const sleep = (s: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
+  const pollSeconds = () => (Date.now() - started < 30_000 ? 5 : Date.now() - started < 120_000 ? 10 : 15);
   let errors = 0;
   for (;;) {
     const r = sh("gh", ["pr", "checks", pr, "-R", repo, "--json", "name,bucket,link"], { allowFail: true });
@@ -68,7 +72,7 @@ export function waitForPrChecks(repo: string, pr: string, minutes: number): bool
     const none = /no checks reported/i.test(r.err);
     if (!r.out.startsWith("[") && !none) {
       if (++errors >= 3) { console.log(`CI: gh pr checks zlyháva: ${r.err || r.out}`); return false; }
-      sleep(15); continue;
+      sleep(pollSeconds()); continue;
     }
     errors = 0;
     const checks = none ? [] : (JSON.parse(r.out) as Check[]);
@@ -84,6 +88,6 @@ export function waitForPrChecks(repo: string, pr: string, minutes: number): bool
     }
     if (checks.length && checks.every((c) => c.bucket !== "pending")) { console.log(`CI: zelené (${checks.length} checkov)`); return true; }
     if (Date.now() > deadline) { console.log(`CI: po ${minutes} min ešte beží: ${checks.filter((c) => c.bucket === "pending").map((c) => c.name).join(", ")}`); return false; }
-    sleep(15);
+    sleep(pollSeconds());
   }
 }

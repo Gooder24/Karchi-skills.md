@@ -9,7 +9,7 @@
 // x270: a screenshot of his live screen and the list of open windows, without touching anything on it.
 // Files go to DIR, default ./overenie/pozri/<time>-<what>/. Open shot.png with Read before you reply: a screenshot
 // nobody looked at proves nothing. Exit 0 looked, 1 the page or screen could not be reached, 2 wrong usage.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -71,10 +71,28 @@ async function x270() {
   const list = `/tmp/${id}-okna.txt`;
   // On x270 itself (hostname karchi) there is no ssh alias x270: the same commands run here.
   const here = hostname() === "karchi";
+  const muxOpts = (() => {
+    const base = process.env.XDG_RUNTIME_DIR;
+    const uid = process.getuid?.();
+    if (!base && uid === undefined) return [] as string[];
+    const cmDir = base ? `${base}/ssh-cm` : `${tmpdir()}/ssh-cm-${uid}`;
+    try {
+      mkdirSync(cmDir, { recursive: true, mode: 0o700 });
+      const st = lstatSync(cmDir);
+      if (!st.isDirectory() || (uid !== undefined && st.uid !== uid) || (st.mode & 0o077) !== 0) return [] as string[];
+    } catch {
+      return [] as string[];
+    }
+    return [
+      "-o", "ControlMaster=auto", "-o", `ControlPath=${cmDir}/%C`, "-o", "ControlPersist=60",
+      "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+    ];
+  })();
+  const sshOpts = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", ...muxOpts];
   const ssh = (cmd: string, timeout = 30_000) =>
-    Bun.spawnSync(here ? ["bash", "-c", cmd] : ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", "x270", cmd], { timeout });
+    Bun.spawnSync(here ? ["bash", "-c", cmd] : ["ssh", ...sshOpts, "x270", cmd], { timeout });
   const take = (from: string, to: string, timeout: number) =>
-    Bun.spawnSync(here ? ["cp", from, to] : ["scp", "-q", `x270:${from}`, to], { timeout });
+    Bun.spawnSync(here ? ["cp", from, to] : ["scp", "-q", ...sshOpts, `x270:${from}`, to], { timeout });
   // dms writes the file and touches nothing on the screen (--no-notify, --no-clipboard); the copy on x270 is removed.
   // With the display off (DPMS) dms waits forever, so then only the windows are listed (exit 3), and `timeout`
   // keeps a stuck dms from outliving pozri (exit 4).

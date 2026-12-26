@@ -6,7 +6,7 @@
 // One line per machine. A single ssh timeout is not proof: a Tailscale path that sat idle can take tens of
 // seconds to come back, so stroj first wakes it with `tailscale ping`, then tries ssh twice.
 // Exit 0: every machine asked answers over ssh. 1: at least one does not.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { hostname } from "node:os";
 
 // Tailscale host names: the addresses come from `tailscale status`, so none is written in this public repo.
@@ -14,17 +14,44 @@ const MACHINES = { x270: "karchi", asus: "asus-vivobook-x1504v", dell: "dell-lat
 type Alias = keyof typeof MACHINES;
 const isAlias = (a: string): a is Alias => a in MACHINES;
 
-const run = (cmd: string, args: string[], timeoutMs: number) => {
+type RunResult = { ok: boolean; out: string; s: string };
+type Running = { promise: Promise<RunResult>; output: () => string; stop: () => Promise<void> };
+
+const runAsync = (cmd: string, args: string[], timeoutMs: number): Running => {
   const t0 = Date.now();
-  const r = spawnSync(cmd, args, { encoding: "utf8", timeout: timeoutMs });
-  return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim(), s: ((Date.now() - t0) / 1000).toFixed(1) };
+  let out = "";
+  const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.setEncoding("utf8").on("data", (d: string) => { out += d; });
+  child.stderr.setEncoding("utf8").on("data", (d: string) => { out += d; });
+  let done = false;
+  const timer = setTimeout(() => { if (!done) child.kill("SIGKILL"); }, timeoutMs);
+  const promise = new Promise<RunResult>((resolve) => {
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ ok: code === 0, out: out.trim(), s: ((Date.now() - t0) / 1000).toFixed(1) });
+    };
+    child.on("error", (err) => { out += err.message; finish(1); });
+    child.on("close", finish);
+  });
+  const stop = async () => {
+    if (done) return;
+    child.kill("SIGTERM");
+    const escalated = await Promise.race([promise.then(() => false), new Promise<boolean>((r) => setTimeout(() => r(true), 250))]);
+    if (escalated && !done) {
+      child.kill("SIGKILL");
+      await Promise.race([promise, new Promise<void>((r) => setTimeout(r, 250))]);
+    }
+  };
+  return { promise, output: () => out, stop };
 };
 
 type Peer = { HostName?: string; Online?: boolean; LastSeen?: string; TailscaleIPs?: string[] };
 const peers = (): Peer[] => {
-  const r = run("tailscale", ["status", "--json"], 10_000);
-  if (!r.ok) return [];
-  const d = JSON.parse(r.out) as { Self?: Peer; Peer?: Record<string, Peer> };
+  const r = spawnSync("tailscale", ["status", "--json"], { encoding: "utf8", timeout: 10_000 });
+  if (r.status !== 0) return [];
+  const d = JSON.parse(`${r.stdout ?? ""}`.trim()) as { Self?: Peer; Peer?: Record<string, Peer> };
   return [...(d.Self ? [d.Self] : []), ...Object.values(d.Peer ?? {})];
 };
 
@@ -33,26 +60,34 @@ const ago = (iso: string) => {
   return min < 120 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} d`;
 };
 
-const check = (alias: Alias, all: Peer[]) => {
+// Always test a fresh connection (ControlMaster=no), never a cached mux socket.
+const sshProbe = (alias: Alias) =>
+  runAsync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ControlMaster=no", "-o", "ControlPath=none", alias, "true"], 30_000).promise;
+
+const check = async (alias: Alias, all: Peer[]) => {
   if (hostname().startsWith({ x270: "karchi", asus: "asus", dell: "dell", e540: "thinkpad-e540", hp: "hp-620" }[alias])) return `${alias}: online (toto je on)`;
   const peer = all.find((p) => p.HostName === MACHINES[alias]);
   const ip = peer?.TailscaleIPs?.[0] ?? MACHINES[alias];
-  const ping = run("tailscale", ["ping", "-c", "3", "--timeout", "5s", ip], 25_000);
-  const pong = ping.out.match(/pong from .* via (\S+) in (\S+)/);
-  for (let i = 0; i < 2; i++) {
-    const s = run("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", alias, "true"], 30_000);
-    if (s.ok) return `${alias}: online (ssh ${s.s} s${pong ? `, ${pong[1]} ${pong[2]}` : ""})`;
-    if (i === 1) {
-      const why = s.out.split("\n").pop() || "timeout";
-      if (pong) return `${alias}: Tailscale odpovedá (${pong[1]}), ale ssh nie: ${why}`;
-      // LastSeen is only fresh once Tailscale has marked the peer offline; while it still says online, the machine just dropped.
-      const state = peer?.Online === false
-        ? peer.LastSeen && !peer.LastSeen.startsWith("0001") ? `, Tailscale ho vedie ako offline, naposledy videný pred ${ago(peer.LastSeen)}` : ", Tailscale ho vedie ako offline"
-        : ", práve zmizol (Tailscale ho ešte vedie ako online: uspatý, zavretý alebo bez siete)";
-      return `${alias}: nedostupný – neodpovedá na Tailscale ping ani ssh${state}`;
-    }
+  // Run tailscale ping and the first ssh attempt concurrently: an awake host answers ssh right away without waiting
+  // 15 s for ping retries, while an idle path still gets woken by ping before the second ssh attempt.
+  const ping = runAsync("tailscale", ["ping", "-c", "3", "--timeout", "5s", ip], 25_000);
+  const first = await sshProbe(alias);
+  if (first.ok) {
+    const pong = ping.output().match(/pong from .* via (\S+) in (\S+)/);
+    await ping.stop();
+    return `${alias}: online (ssh ${first.s} s${pong ? `, ${pong[1]} ${pong[2]}` : ""})`;
   }
-  return `${alias}: ?`;
+  const pingRes = await ping.promise;
+  const pong = pingRes.out.match(/pong from .* via (\S+) in (\S+)/);
+  const second = await sshProbe(alias);
+  if (second.ok) return `${alias}: online (ssh ${second.s} s${pong ? `, ${pong[1]} ${pong[2]}` : ""})`;
+  const why = second.out.split("\n").pop() || "timeout";
+  if (pong) return `${alias}: Tailscale odpovedá (${pong[1]}), ale ssh nie: ${why}`;
+  // LastSeen is only fresh once Tailscale has marked the peer offline; while it still says online, the machine just dropped.
+  const state = peer?.Online === false
+    ? peer.LastSeen && !peer.LastSeen.startsWith("0001") ? `, Tailscale ho vedie ako offline, naposledy videný pred ${ago(peer.LastSeen)}` : ", Tailscale ho vedie ako offline"
+    : ", práve zmizol (Tailscale ho ešte vedie ako online: uspatý, zavretý alebo bez siete)";
+  return `${alias}: nedostupný – neodpovedá na Tailscale ping ani ssh${state}`;
 };
 
 const asked = process.argv.slice(2);
@@ -62,9 +97,10 @@ if (bad.length) {
   process.exit(2);
 }
 const all = peers();
+const targets = asked.length ? asked.filter(isAlias) : (Object.keys(MACHINES) as Alias[]);
+const lines = await Promise.all(targets.map((alias) => check(alias, all)));
 let down = false;
-for (const alias of asked.length ? asked.filter(isAlias) : (Object.keys(MACHINES) as Alias[])) {
-  const line = check(alias, all);
+for (const line of lines) {
   if (!line.includes(": online")) down = true;
   console.log(line);
 }

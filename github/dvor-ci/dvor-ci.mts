@@ -9,9 +9,38 @@
 // A machine takes jobs once `github/dvor-ci/dvor-runner.sh <stroj>` has set it up. A job no machine has room for
 // waits in GitHub's queue until one does. A job from a fork's pull request never comes here: the workflows send it to
 // GitHub's machines, the dispatcher skips it, and the runner's hook reject-forks.sh would fail it.
-import { spawnSync } from "node:child_process";
-import { hostname } from "node:os";
+import { spawn, spawnSync } from "node:child_process";
+import { lstatSync, mkdirSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { MIN_MB, preco, type Stav, vyber } from "./vyber";
+
+const sshMuxOpts = (): string[] => {
+  const base = process.env.XDG_RUNTIME_DIR;
+  const uid = process.getuid?.();
+  if (!base && uid === undefined) return [];
+  const dir = base ? `${base}/ssh-cm` : `${tmpdir()}/ssh-cm-${uid}`;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const st = lstatSync(dir);
+    if (!st.isDirectory() || (uid !== undefined && st.uid !== uid) || (st.mode & 0o077) !== 0) return [];
+  } catch {
+    return [];
+  }
+  return [
+    "-o", "ControlMaster=auto", "-o", `ControlPath=${dir}/%C`, "-o", "ControlPersist=120",
+    "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+  ];
+};
+const SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", ...sshMuxOpts()];
+
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (let i = next++; i < items.length; i = next++) out[i] = await fn(items[i]!);
+  }));
+  return out;
+}
 
 const OWNER = "Gooder24";
 // Every repo of his own takes part (a new one too, once its jobs say runs-on: dvor), except forks, archived ones and
@@ -31,22 +60,39 @@ const local = (stroj: string) => hostname().startsWith(stroj === "e540" ? "think
 const sh = (stroj: string, cmd: string, input?: string) => {
   const r = local(stroj)
     ? spawnSync("sh", ["-c", cmd], { encoding: "utf8", input, timeout: 60_000 })
-    : spawnSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", stroj, cmd], { encoding: "utf8", input, timeout: 60_000 });
+    : spawnSync("ssh", [...SSH_OPTS, stroj, cmd], { encoding: "utf8", input, timeout: 60_000 });
   return { ok: r.status === 0, out: `${r.stdout ?? ""}`.trim(), err: `${r.stderr ?? ""}`.trim() };
 };
+const shAsync = (stroj: string, cmd: string): Promise<{ ok: boolean; out: string; err: string }> =>
+  new Promise((resolve) => {
+    const [bin, args] = local(stroj) ? ["sh", ["-c", cmd]] : ["ssh", [...SSH_OPTS, stroj, cmd]];
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", err = "", done = false;
+    child.stdout.setEncoding("utf8").on("data", (d: string) => { out += d; });
+    child.stderr.setEncoding("utf8").on("data", (d: string) => { err += d; });
+    const timer = setTimeout(() => { if (!done) child.kill("SIGKILL"); }, 60_000);
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ ok: code === 0, out: out.trim(), err: err.trim() });
+    };
+    child.on("error", (e) => { err += e.message; finish(1); });
+    child.on("close", finish);
+  });
 
 const PROBE = `nproc; cut -d' ' -f1 /proc/loadavg; awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo;
 systemctl list-units 'dvor-ci-*' --no-legend --plain --state=active | wc -l; test -x ${JOB} && echo ok`;
-const stav = (stroj: string, max: number): Stav => {
-  const r = sh(stroj, PROBE);
+const stav = async (stroj: string, max: number): Promise<Stav> => {
+  const r = await shAsync(stroj, PROBE);
   const [vlakna, load, volneMB, joby, ok] = r.out.split("\n");
   return { stroj, max, vlakna: Number(vlakna), load: Number(load), volneMB: Number(volneMB), joby: Number(joby), pripraveny: r.ok && ok === "ok" };
 };
 // A machine whose launcher failed (full disk, broken runner) gets no job for a while, so the job goes to another one.
 const PAUZA_MS = 5 * 60_000;
 const pauza = new Map<string, number>(); // machine → until when
-const stavy = () =>
-  STROJE.map(({ stroj, max }) => ({ ...stav(stroj, max), ...((pauza.get(stroj) ?? 0) > Date.now() ? { pripraveny: false, pauza: true } : {}) }));
+const stavy = async () =>
+  Promise.all(STROJE.map(async ({ stroj, max }) => ({ ...(await stav(stroj, max)), ...((pauza.get(stroj) ?? 0) > Date.now() ? { pripraveny: false, pauza: true } : {}) })));
 
 // GitHub REST with ETags: an unchanged list answers 304, which does not count against the hourly limit. A request
 // that fails on the way (no network, cut body) is status 0 or no body, so one repo's outage holds back only its own work.
@@ -212,14 +258,16 @@ const tick = async () => {
   let s: Stav[] | undefined;
   const videne = new Set<number>();
   const precitane = new Set<string>(); // repos whose queue read whole, so a job missing there is no longer queued
-  for (const repo of vsetky.filter((r) => !zostatky.has(r))) {
-    const { jobs, uplne } = await queuedJobs(repo);
+  // Read queues with bounded concurrency (5 repos at a time, ETag/304 stays light), then dispatch strictly sequentially.
+  const activeRepos = vsetky.filter((r) => !zostatky.has(r));
+  const polled = await mapLimit(activeRepos, 5, async (repo) => ({ repo, ...(await queuedJobs(repo)) }));
+  for (const { repo, jobs, uplne } of polled) {
     if (uplne) precitane.add(repo);
     // Pinned jobs first: they have one machine, the others can take whichever is left.
     for (const job of [...jobs].sort((a, b) => Number(!kam(a)) - Number(!kam(b)))) {
       videne.add(job.id);
       if (started.has(job.id)) continue;
-      s ??= stavy();
+      s ??= await stavy();
       const pin = kam(job) || undefined;
       // One runner of a repo per machine: GitHub gives it any job of that repo, and two of them side by side can want the
       // same fixed port on 127.0.0.1 (kalendarix's Interface and axe-core jobs, both on 1420, 6 Dec).
@@ -237,7 +285,7 @@ const tick = async () => {
 };
 
 if (!process.argv[2] || process.argv[2] === "stav") {
-  const s = stavy();
+  const s = await stavy();
   for (const x of s) console.log(`${x.stroj}: load ${x.load}/${x.vlakna}, ${x.volneMB} MB voľných, úlohy ${x.joby}/${x.max} – ${preco(x)}`);
   console.log(`ďalšia úloha pôjde na: ${vyber(s) ?? "nikam, počká vo fronte GitHubu"}`);
 } else if (process.argv[2] !== "sluzba") {

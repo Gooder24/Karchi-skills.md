@@ -16,6 +16,20 @@ const paths: [string, string | undefined][] = [
 ];
 for (const [path, want] of paths) assert.equal(strayOf(path, "/home/karchi", "/home/karchi/Work"), want, path);
 
-for (const c of ["ssh x270 'touch ~/a'", "scp a x270:", "rsync a karchi@100.64.0.1:b"]) assert.ok(namesX270(c), c);
-for (const c of ["ssh asus ls", "cat karchi-os/README.md", "echo max2700"]) assert.ok(!namesX270(c), c);
+for (const c of [
+  "ssh x270 'touch ~/a'",
+  "scp a x270:",
+  "rsync a karchi@100.64.0.1:b",
+  "for m in asus x270; do ssh $m ls; done",
+  "sftp x270",
+]) assert.ok(namesX270(c), c);
+for (const c of [
+  "ssh asus ls",
+  "cat karchi-os/README.md",
+  "echo max2700",
+  "stroj x270",
+  "pozri x270",
+  "rg x270 stroje.md",
+  "cd ~/.cache/zaloha-x270 && ls",
+]) assert.ok(!namesX270(c), c);
 console.log("ok domov-hook");
