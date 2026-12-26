@@ -87,7 +87,7 @@ a source on the slide or in a closing sources slide; never invent one.
 
 - Render every slide to PNG at 1920×1080 and look at each: no overflow, no overlap, no slide left half
   empty, text readable.
-- Run `node ~/.work/karchi-skills/avoid-ai-design/scripts/detect.mjs <files>` and fix every P0 and P1; a
+- Run `node ~/.work/karchi-skills/frontend-design/scripts/detect.mjs <files>` and fix every P0 and P1; a
   deliberate part of the chosen template is kept with `avoid-ai-design-ignore: <ID>`.
 - Ghost deck test on the final titles. Slovak text with full diacritics; check that the chosen fonts
   have ľ, š, č, ť, ž, ý, á, í, é, ú, ä, ô, ň, ď, ŕ, ĺ.

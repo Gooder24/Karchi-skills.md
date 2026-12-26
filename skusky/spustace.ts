@@ -8,7 +8,7 @@ const mena = (n: Nastroj[]) => [
 const vety: [skill: string, veta: string, navod?: string][] = [
   ["navody", "tomuto nápadu na appku pre hubárov sa už nebudem venovať, nech sa toho niekto ujme", "adopcia"],
   ["android", "vyskúšaj http://dielna.test:8080 v mobilnom chrome na androide"],
-  ["avoid-ai-design", "tá stránka v index.html vyzerá ako od AI, oprav to"],
+  ["frontend-design", "tá stránka v index.html vyzerá ako od AI, oprav to"],
   ["council", "daj na to council, či mám použiť sqlite alebo postgres"],
   ["navody", "na ktorom disku mám fotky z leta 2023?", "disky"],
   ["github", "založ issue v Gooder24/sklad že export padá pri prázdnom csv"],

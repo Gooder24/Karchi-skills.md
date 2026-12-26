@@ -34,7 +34,7 @@ When he wants to open it on his phone or send it to someone, the address comes f
 3. Screenshot every step and look at each one before he does:
    `chromium --headless=new --no-sandbox --hide-scrollbars --window-size=1366,768 --virtual-time-budget=9000 --screenshot=$PWD/shotN.png "file://$PWD/index.html#N"`.
    Fix overlaps, misaligned columns and wrong Slovak (cases, plurals) before showing it.
-4. Run `node ~/.work/karchi-skills/avoid-ai-design/scripts/detect.mjs index.html` and fix every P0 and P1
+4. Run `node ~/.work/karchi-skills/frontend-design/scripts/detect.mjs index.html` and fix every P0 and P1
    (a deliberate choice gets `avoid-ai-design-ignore: <ID>` with the reason).
 5. Make the inline copy for the thread (`render.html`): no page background, no `vh` or `height: 100%` on
    html/body (give the box a fixed height in px), the font as a `data:font/woff2;base64,…` URL, local images as

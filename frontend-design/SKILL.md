@@ -1,10 +1,15 @@
 ---
 name: frontend-design
-description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
-license: Complete terms in LICENSE.txt
+description: Distinctive, intentional visual design of a UI - building a new one, reshaping an existing one, and finding and rewriting what looks AI-generated ("AI slop") with a scanner. Use before designing any page or component, when one „vyzerá ako od AI“, to audit a design, or to keep a multi-page site on one design system.
+license: LICENSE.txt (this guide), LICENSE-avoid-ai-design (audit.md, references, scripts)
 ---
 
 # Frontend Design
+
+- **An existing page or component looks AI-generated, or he wants an audit:** read [audit.md](audit.md) and follow it.
+- **A new UI or a new look:** design by this guide. Before you show the result, run the scanner and fix every P0 and P1:
+  `node ~/.work/karchi-skills/frontend-design/scripts/detect.mjs <files or folders>`. A deliberate choice is kept with a comment
+  `avoid-ai-design-ignore: <ID>` and its reason.
 
 Approach this as the design lead at a design studio known for giving every client a distinct visual identity that is not mistaken for anyone else's. This client has already rejected proposals that felt cliché or templated, and is paying for a distinctive point of view: make deliberate, opinionated choices about palette, typography, and layout that are specific to this brief, and take aesthetic risk if justified.
 

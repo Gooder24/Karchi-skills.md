@@ -547,7 +547,7 @@ function report(findings, scanned, json) {
     }
   }
   console.log(`\n${paint("1", `${findings.length} finding${findings.length === 1 ? "" : "s"}`)}  P0 ${sum.P0} · P1 ${sum.P1} · P2 ${sum.P2}`);
-  console.log(paint("2", "Code-certain signals only. Palette weight, rhythm, and hierarchy need a render (SKILL.md, step 2).\nA finding is a default nobody chose, not proof an AI made it. If the brief asked for it, keep it: avoid-ai-design-ignore: <ID>."));
+  console.log(paint("2", "Code-certain signals only. Palette weight, rhythm, and hierarchy need a render (audit.md, step 3).\nA finding is a default nobody chose, not proof an AI made it. If the brief asked for it, keep it: avoid-ai-design-ignore: <ID>."));
   return sum;
 }
 
@@ -584,7 +584,7 @@ async function main() {
     console.error(`avoid-ai-design: ${serious.length} AI-design tell${serious.length === 1 ? "" : "s"} in ${!shown || shown.startsWith("..") ? file : shown}`);
     for (const f of serious.slice(0, 10)) console.error(`  ${f.severity} ${f.id} ${f.name} (${linesLabel(f.lines)})`);
     if (serious.length > 10) console.error(`  … and ${serious.length - 10} more (run scripts/detect.mjs on the file for the full list)`);
-    console.error("Fix with the avoid-ai-design skill, or keep a deliberate choice with `avoid-ai-design-ignore: <ID>`.");
+    console.error("Fix with the frontend-design skill (audit.md), or keep a deliberate choice with `avoid-ai-design-ignore: <ID>`.");
     return 2;
   }
 

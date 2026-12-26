@@ -67,7 +67,7 @@ Accessibility is owned by **Gooder24**, the repository owner. The owner is respo
 ## Known limitations
 
 - **The screen reader check was a transcript, not a person listening.** It shows the words Orca says, not how a voice pronounces the paths and symbols in code. NVDA and VoiceOver, which [issue #3](https://github.com/Gooder24/Karchi-skills.md/issues/3) asked for, are not tested.
-- **One link with non-descriptive text:** `[source 14]` in `avoid-ai-design/references/ai-tells-catalog.md`. Tracked in [issue #2](https://github.com/Gooder24/Karchi-skills.md/issues/2).
+- **One link with non-descriptive text:** `[source 14]` in `frontend-design/references/ai-tells-catalog.md`. Tracked in [issue #2](https://github.com/Gooder24/Karchi-skills.md/issues/2).
 - **The automated check is narrow.** It looks at heading order, alt text and link text. It does not read table contents, judge plain language, or check colour contrast on github.com.
 
 ## Testing
@@ -86,7 +86,7 @@ Accessibility is owned by **Gooder24**, the repository owner. The owner is respo
 
 ## Dependencies
 
-The repository depends on bash, git, Python 3, and Node.js 18 or later for the `avoid-ai-design` detector. None of them is an interface. The third-party skills listed in the README (`frontend-design`, `avoid-ai-design`, and the [tstack](https://github.com/t3dotgg/tstack) skills such as `full-send` and `full-stop`) have not been reviewed for accessibility. Before a new third-party skill is added, run `check-docs.py` on its Markdown and list it in the README. Known upstream blockers: none recorded.
+The repository depends on bash, git, Python 3, and Node.js 18 or later for the `frontend-design` detector. None of them is an interface. The third-party skills listed in the README (`frontend-design` and the [tstack](https://github.com/t3dotgg/tstack) skills such as `full-send` and `full-stop`) have not been reviewed for accessibility. Before a new third-party skill is added, run `check-docs.py` on its Markdown and list it in the README. Known upstream blockers: none recorded.
 
 ## Community
 

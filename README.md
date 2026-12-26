@@ -21,7 +21,7 @@ off the rest. The details of machines, accounts and hosting are in `stroje.md` o
 
 - `bash`, `git`, `curl` and `gh` (the GitHub command line tool) for the install.
 - Python 3 for the hooks, the tests and `check-docs.py`.
-- Node.js 18 or later for the `avoid-ai-design` detector and its test.
+- Node.js 18 or later for the `frontend-design` detector and its test.
 
 ## Quick start
 
@@ -47,8 +47,7 @@ The [Claude Code](#claude-code) section says what it does.
 | [`pozri`](pozri/pozri.ts) | Not a skill: the `pozri` command, the first look at a page (`pozri web <url>`) or the x270 screen (`pozri x270`) before saying a change works |
 | [`sandbox`](sandbox/SKILL.md) | The `sandbox` command: foreign code and a project's clean-copy check (`Smolfile`) in a throwaway microVM (smolvm) that cannot reach the machine, its keys or the tailnet |
 | [`android`](android/SKILL.md) | The Android emulator on asus (Pixel 8, Android 15) that agents drive and Karchi watches in T3's Device panel: mobile Chrome, PWAs, APKs, phone screenshots |
-| [`frontend-design`](frontend-design/SKILL.md) | Anthropic's guide to distinctive UI: subject, type and colour decided before code |
-| [`avoid-ai-design`](avoid-ai-design/SKILL.md) | Catalog of AI-design tells and `scripts/detect.mjs`, which finds them in code; `taste` runs it on every user interface (UI) before Karchi sees it |
+| [`frontend-design`](frontend-design/SKILL.md) | Distinctive UI: Anthropic's guide (subject, type and colour decided before code), `audit.md` for a page that looks AI-generated, and `scripts/detect.mjs`, which finds AI-design tells in code; `taste` runs it on every user interface (UI) before Karchi sees it |
 | [`council`](council/SKILL.md) | Review by Opus 5.5, Sol 6.2 (high), DeepSeek V4.1 Flash (OpenCode, free first) and Gemini 4 Neon (medium), on another machine when this one cannot run a member |
 | [`full-send`](full-send/SKILL.md), [`full-stop`](full-stop/SKILL.md), [`catch-up`](catch-up/SKILL.md) | From [tstack](https://github.com/t3dotgg/tstack) (MIT, `LICENSE-tstack`), adapted to his rules (full-stop adds screenshots, babysit-pr defers to AGENTS.md (Hermes, which watched his PRs, is off since 2026-12-06), catch-up answers in plain words for someone who forgot the thread) |
 | [`pr-sweep`](pr-sweep/SKILL.md) | Batch PR triage adapted from Theo's `pr-sweep`: scores win and shipping risk separately via the `council` panel, merges unanimous low-risk PRs only where Karchi's repo rules allow it (`--match-head-commit`), and audits closed or foreign PRs rank-only |
@@ -96,9 +95,9 @@ Wiring:
 ## Third-party skills
 
 `frontend-design` is `skills/frontend-design` from [anthropics/skills](https://github.com/anthropics/skills)
-(commit ca45fc4, 2026-10-28, Apache-2.0, `LICENSE.txt` kept). `avoid-ai-design` is
+(commit ca45fc4, 2026-10-28, Apache-2.0, `LICENSE.txt` kept; its description and the first list are ours). Its `audit.md`, `references/` and `scripts/` are
 [funboy322/avoid-ai-design](https://github.com/funboy322/avoid-ai-design) without its README, docs and
-examples (commit 2b7c718, v0.4.0, MIT, `LICENSE` kept). `prezentacie/frontend-slides` is
+examples (commit 2b7c718, v0.4.0, MIT, `LICENSE-avoid-ai-design`). `prezentacie/frontend-slides` is
 [zarazhangrui/frontend-slides](https://github.com/zarazhangrui/frontend-slides) without its README, `.gitignore`,
 `.claude-plugin`, `plugins` copy, `bold-template-pack/README.md` and `scripts/deploy.sh` (commit 9906a34,
 2026-06-23, MIT, `LICENSE` kept); `scripts/export-pdf.sh` is changed: its server listens only on
@@ -156,7 +155,7 @@ Paste the content of `AGENTS.md` into the project instructions or into your pers
 Run these from the repository root:
 
 ```sh
-node --test avoid-ai-design/scripts/detect.test.mjs
+node --test frontend-design/scripts/detect.test.mjs
 python3 .github/scripts/check-docs.py
 ```
 

@@ -14,7 +14,7 @@ This repository holds personal skills for Claude Code and Codex. Each folder is 
 2. Run the checks from the repository root:
 
    ```sh
-   node --test avoid-ai-design/scripts/detect.test.mjs
+   node --test frontend-design/scripts/detect.test.mjs
    python3 .github/scripts/check-docs.py
    ```
 

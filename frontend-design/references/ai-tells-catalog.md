@@ -1,6 +1,6 @@
 # AI design tells: catalog
 
-The reference catalog for the `avoid-ai-design` skill. Each tell carries a **detection signal**, a one-line reason it **reads as AI**, and a **fix** for both plain HTML/CSS and React/Tailwind/shadcn.
+The reference catalog for [audit.md](../audit.md). Each tell carries a **detection signal**, a one-line reason it **reads as AI**, and a **fix** for both plain HTML/CSS and React/Tailwind/shadcn.
 
 Percentages cited below come from a Playwright analysis of ~1,400 recent Show HN sites ([Krebs, "design slop"](#sources)): 16 deterministic CSS/DOM heuristics, a ~5-10% false-positive rate per the author, on a sample that skews toward solo, AI-built projects. Read them as relative commonness in a slop-prone corner of the web, not ground truth.
 
