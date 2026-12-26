@@ -42,6 +42,10 @@ for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skil
     [ -L "$l" ] && [ ! -e "$l/SKILL.md" ] && case "$(readlink "$l")" in "$R"/*) rm "$l" && echo "rm $l";; esac
   done
 done
+# So does the link of a private folder that is gone, and the command of a deleted skill.
+for l in "$R"/* "$HOME/.local/bin"/*; do
+  [ -L "$l" ] && [ ! -e "$l" ] && case "$(readlink "$l")" in "$R"/*|"$P"/*) rm "$l" && echo "rm $l";; esac
+done
 for d in "$R"/*/; do
   [ -f "$d/SKILL.md" ] || continue
   n=$(basename "$d")
