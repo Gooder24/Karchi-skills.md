@@ -9,16 +9,16 @@ off the rest. [`stroje.md`](stroje.md) has the details of machines, accounts and
 
 ## Requirements
 
-- `bash`, `git` and `curl` for the install.
+- `bash`, `git`, `curl` and `gh` (the GitHub command line tool) for the install.
 - Python 3 for the hooks, the tests and `check-docs.py`.
 - Node.js 18 or later for the `avoid-ai-design` detector and its test.
 
 ## Quick start
 
-On a machine with Claude Code or Codex:
+On a machine with Claude Code or Codex, signed in to GitHub (`gh auth login && gh auth setup-git`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Gooder24/Karchi-skills.md/main/install.sh | bash
+gh repo clone Gooder24/Karchi-skills.md ~/.work/karchi-skills && bash ~/.work/karchi-skills/install.sh
 ```
 
 This links the skills into `~/.claude` and `~/.codex` and edits their settings files on the machine it runs on.
@@ -136,7 +136,15 @@ The [quick start](#quick-start) command clones the repo to `~/.work/karchi-skill
 `~/.claude/skills` (and `~/.codex/skills` if Codex is installed). Installed on x270, asus, dell, e540 and the
 VPS (virtual private server). `install.sh` sets up `karchi-skills-update.timer` (systemd user timer in
 [`self-update/`](self-update/)), which runs it again every 3 minutes, so a pushed change reaches every machine
-before its next session; `systemctl --user list-timers karchi-skills-update.timer` shows the last run. A
+before its next session; `systemctl --user list-timers karchi-skills-update.timer` shows the last run.
+
+GitHub is the one source and no machine is the main one. The same run ([`uloz.sh`](self-update/uloz.sh)) also sends
+the other way: commits somebody forgot to push, and, while the repo is private, changes nobody touched for 15 minutes.
+Changes that clash with GitHub go to a branch `konflikt/<machine>-<time>` and the machine returns to `main`, so
+nothing is lost and no machine stays behind. While the repo is public, forgotten changes are only reported, never
+published unread. `skilly-stav` prints the state of all four machines, `skilly-stav problemy` only what needs an agent.
+
+A
 `SessionStart` hook in `~/.claude/settings.json` runs it too, but asynchronously, after the session has read
 AGENTS.md. It also puts `overenie/` in the global
 gitignore, so verification files never show in T3's changed files or in a commit:

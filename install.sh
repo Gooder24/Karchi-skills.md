@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
-# Installs or updates these skills on this machine: pulls the repo and links every skill folder
+# Installs or updates these skills on this machine: syncs the repo with GitHub and links every skill folder
 # into ~/.claude/skills (and ~/.codex/skills where Codex is installed, ~/.gemini/config/skills where Antigravity
 # is). Safe to run again; the karchi-skills-update.timer runs it every 3 minutes, and the SessionStart hook in
 # ~/.claude/settings.json at
 # the start of every session (that hook is async: the session has already read the old AGENTS.md).
+# A new machine, one step after `gh auth login && gh auth setup-git`:
+#   gh repo clone Gooder24/Karchi-skills.md ~/.work/karchi-skills && bash ~/.work/karchi-skills/install.sh
 set -e
 R="$HOME/.work/karchi-skills"
-if [ -d "$R/.git" ]; then git -C "$R" pull -q --ff-only
+# uloz.sh: the pull, and forgotten changes of this machine saved to GitHub (Karchi, 2026-12-26).
+if [ -d "$R/.git" ]; then [ -n "${KS_FRESH:-}" ] || [ ! -f "$R/self-update/uloz.sh" ] || bash "$R/self-update/uloz.sh"
 else mkdir -p "$HOME/.work" && git clone -q https://github.com/Gooder24/Karchi-skills.md.git "$R"; fi
 # A pull that changed this script: run the new version, not the rest of the old one bash already reads.
 [ -z "${KS_FRESH:-}" ] && KS_FRESH=1 exec bash "$R/install.sh"
+# A link that is already right stays: `ln -sfn` rewrote every one each run, and a run cut short left its temporary
+# names (CuKedmFs) among the skills.
+odkaz() { [ "$(readlink "$2")" = "$1" ] || ln -sfn "$1" "$2"; }
 # Antigravity reads its skills from ~/.gemini/config/skills, also before agy has made ~/.gemini/config.
 if [ -d "$HOME/.gemini/antigravity-cli" ]; then mkdir -p "$HOME/.gemini/config"; fi
 # A skill deleted or moved in the repo leaves a dead link; it goes too.
@@ -30,20 +36,19 @@ for d in "$R"/*/; do
     [ -d "$(dirname "$t")" ] || continue
     mkdir -p "$t"
     if [ -e "$t/$n" ] && [ ! -L "$t/$n" ]; then echo "SKIP $t/$n: real folder exists"; continue; fi
-    ln -sfn "${d%/}" "$t/$n"
+    odkaz "${d%/}" "$t/$n"
     echo "ok $t/$n"
   done
 done
 # eSYST skills (the private e-SYST/skills; Karchi 2026-11-28, after a few hours in skills/ of e-SYST/eSYSTAK): pulled
-# and linked the same way, where a clone in ~/.work/esyst-skills exists. A clone needs GitHub access to the org, so
-# it is made once by hand, or here on a machine that still has the sparse ~/.work/esystak from those hours:
-# git clone https://github.com/e-SYST/skills.git ~/.work/esyst-skills
+# and linked the same way, on every machine whose GitHub login may read them. Only pulled: a commit there needs
+# Karchi's yes.
 E="$HOME/.work/esyst-skills"
-if [ ! -d "$E/.git" ] && [ -d "$HOME/.work/esystak/.git" ]; then
-  timeout 60 git clone -q https://github.com/e-SYST/skills.git "$E" || echo "<4>esyst-skills: clone of e-SYST/skills failed" >&2
+if [ ! -d "$E/.git" ]; then
+  GIT_TERMINAL_PROMPT=0 timeout 60 git clone -q https://github.com/e-SYST/skills.git "$E" 2>/dev/null || echo "esyst-skills: no access"
 fi
 if [ -d "$E/.git" ]; then
-  timeout 30 git -C "$E" pull -q --ff-only || echo "<4>esyst-skills: git pull failed in $E" >&2
+  { timeout 30 git -C "$E" fetch -q --no-write-fetch-head origin main && git -C "$E" merge -q --ff-only origin/main; } || echo "<4>esyst-skills: git pull failed in $E" >&2
   for t in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     for l in "$t"/*; do
       [ -L "$l" ] || continue
@@ -63,49 +68,51 @@ if [ -d "$E/.git" ]; then
       [ -d "$(dirname "$t")" ] || continue
       mkdir -p "$t"
       if [ -e "$t/$n" ] && [ ! -L "$t/$n" ]; then echo "SKIP $t/$n: real folder exists"; continue; fi
-      ln -sfn "${d%/}" "$t/$n"
+      odkaz "${d%/}" "$t/$n"
       echo "ok $t/$n"
     done
   done
 fi
+# skilly-stav: are these skills the same and saved on all four machines (self-update/uloz.sh).
+mkdir -p "$HOME/.local/bin" && odkaz "$R/self-update/uloz.sh" "$HOME/.local/bin/skilly-stav"
 # weft: Karchi's Weft inbox for agents, on every machine (runs on asus, elsewhere over ssh; see weft/SKILL.md).
-mkdir -p "$HOME/.local/bin" && ln -sfn "$R/weft/weft" "$HOME/.local/bin/weft"
+mkdir -p "$HOME/.local/bin" && odkaz "$R/weft/weft" "$HOME/.local/bin/weft"
 # ucenie: Karchi's learning app Učenie for agents (runs on asus, elsewhere over ssh; see ucenie/SKILL.md).
-ln -sfn "$R/ucenie/ucenie" "$HOME/.local/bin/ucenie"
+odkaz "$R/ucenie/ucenie" "$HOME/.local/bin/ucenie"
 # citacka: what the Orca screen reader says on a page or in a terminal (runs on e540 when Orca is not here).
-ln -sfn "$R/citacka/citacka" "$HOME/.local/bin/citacka"
+odkaz "$R/citacka/citacka" "$HOME/.local/bin/citacka"
 # sandbox: foreign code and a project's clean check in a throwaway microVM (see sandbox/SKILL.md).
-ln -sfn "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
+odkaz "$R/sandbox/sandbox.mts" "$HOME/.local/bin/sandbox"
 # stroj: is x270/asus/dell/e540/hp up, and if not, why (agents run it before saying a machine is asleep).
-ln -sfn "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
+odkaz "$R/stroj/stroj.mts" "$HOME/.local/bin/stroj"
 # paxel: Paxel z celej histórie konverzácií s AI (runs on asus, elsewhere over ssh; see paxel/SKILL.md).
-ln -sfn "$R/paxel/paxel" "$HOME/.local/bin/paxel"
+odkaz "$R/paxel/paxel" "$HOME/.local/bin/paxel"
 # agy-limit: how much of the Antigravity limits is left (T3 no longer shows them).
-ln -sfn "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"
+odkaz "$R/antigravity/agy-limit.mts" "$HOME/.local/bin/agy-limit"
 # ship and land: commit+push+CI and merge-on-green in one call (see github/SKILL.md).
-ln -sfn "$R/github/ship.mts" "$HOME/.local/bin/ship"
-ln -sfn "$R/github/land.mts" "$HOME/.local/bin/land"
-ln -sfn "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
+odkaz "$R/github/ship.mts" "$HOME/.local/bin/ship"
+odkaz "$R/github/land.mts" "$HOME/.local/bin/land"
+odkaz "$R/github/pr-shots.mts" "$HOME/.local/bin/pr-shots"
 # pozri: the first look at a page, a phone view or the x270 screen before saying it works (overenie/SKILL.md).
-ln -sfn "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
+odkaz "$R/overenie/pozri.ts" "$HOME/.local/bin/pozri"
 # helium: Claude in Chrome does a task in Karchi's signed-in Helium on x270, from any machine (pocitac/SKILL.md).
-ln -sfn "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
+odkaz "$R/pocitac/helium.mts" "$HOME/.local/bin/helium"
 # google: Karchi's two personal Google accounts (official gwscli + Keep via headless Chromium on asus; google/SKILL.md).
-ln -sfn "$R/google/google.mts" "$HOME/.local/bin/google"
+odkaz "$R/google/google.mts" "$HOME/.local/bin/google"
 # sleduj: watch something from a systemd user timer, the thread hears only of a change (sledovanie/SKILL.md).
-ln -sfn "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
+odkaz "$R/sledovanie/sleduj.ts" "$HOME/.local/bin/sleduj"
 # mesh: the MeshCore radio on USB, and T3 Code over it from x270 (meshcore/SKILL.md).
-ln -sfn "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
+odkaz "$R/meshcore/mesh.mts" "$HOME/.local/bin/mesh"
 # tazke: typecheck, tests and lint from x270, dell and e540 run on asus (Karchi, 2026-12-15; hook below).
-ln -sfn "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
+odkaz "$R/tazke/tazke.mts" "$HOME/.local/bin/tazke"
 # pgrep -f that does not match the shell asking (agents hung in `while pgrep -f …` on themselves; nastroje/pgrep).
-ln -sfn "$R/nastroje/pgrep" "$HOME/.local/bin/pgrep"
+odkaz "$R/nastroje/pgrep" "$HOME/.local/bin/pgrep"
 # lakebed: a small page or app online on *.lakebed.app in seconds, its CLI in the sandbox on asus (lakebed/SKILL.md).
-ln -sfn "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
+odkaz "$R/lakebed/lakebed.mts" "$HOME/.local/bin/lakebed"
 # cliproxy: CLIProxyAPI on asus (Tailscale, port 8317) for Claude and ChatGPT/Codex (Karchi, 2026-12-21; OpenCode untouched).
-ln -sfn "$R/cliproxy/nastav.mts" "$HOME/.local/bin/cliproxy-nastav"
-ln -sfn "$R/cliproxy/cliproxy-tunel.mts" "$HOME/.local/bin/cliproxy-tunel"
-ln -sfn "$R/cliproxy/katalog.mts" "$HOME/.local/bin/cliproxy-katalog"
+odkaz "$R/cliproxy/nastav.mts" "$HOME/.local/bin/cliproxy-nastav"
+odkaz "$R/cliproxy/cliproxy-tunel.mts" "$HOME/.local/bin/cliproxy-tunel"
+odkaz "$R/cliproxy/katalog.mts" "$HOME/.local/bin/cliproxy-katalog"
 # One AGENTS.md for every agent: Claude Code reads it as ~/.claude/CLAUDE.md, Codex as ~/.codex/AGENTS.md,
 # Antigravity as ~/.gemini/AGENTS.md.
 # A real file there is kept once as <name>.bak-<date>, then replaced by the link.
@@ -115,7 +122,7 @@ for f in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.gemini/AGENT
   [ -d "$(dirname "$f")" ] || continue
   [ "$(readlink "$f")" = "$R/AGENTS.md" ] && continue
   [ -e "$f" ] && [ ! -L "$f" ] && mv "$f" "$f.bak-$(date +%F)"
-  ln -sfn "$R/AGENTS.md" "$f" && echo "ok $f -> AGENTS.md"
+  odkaz "$R/AGENTS.md" "$f" && echo "ok $f -> AGENTS.md"
 done
 # Claude defaults and skills from claude.ai that Karchi does not want listed (2026-11-09).
 # Skill overrides only fill missing keys, so a later change in /skills stays.
@@ -233,18 +240,18 @@ fi
 # limit-fallback: pri 3 % zvyšku týždenného Claude limitu prepne T3 default na Codex, po resete späť.
 if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-  ln -sfn "$R/limit-fallback/t3-claude-fallback" "$HOME/.local/bin/t3-claude-fallback"
+  odkaz "$R/limit-fallback/t3-claude-fallback" "$HOME/.local/bin/t3-claude-fallback"
   if ! cmp -s "$R/limit-fallback/t3-claude-fallback.timer" "$HOME/.config/systemd/user/t3-claude-fallback.timer"; then
     cp "$R"/limit-fallback/t3-claude-fallback.{service,timer} "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now t3-claude-fallback.timer && echo "ok t3-claude-fallback.timer"
   fi
 fi
 # limit-vlakno: vlákno, ktorému dôjde limit, pokračuje iným modelom (Karchi, 2026-12-20); časovač mu založí až `add`.
-[ -d "$HOME/.t3/userdata" ] && mkdir -p "$HOME/.local/bin" && ln -sfn "$R/limit-fallback/limit-vlakno.ts" "$HOME/.local/bin/limit-vlakno"
+[ -d "$HOME/.t3/userdata" ] && mkdir -p "$HOME/.local/bin" && odkaz "$R/limit-fallback/limit-vlakno.ts" "$HOME/.local/bin/limit-vlakno"
 # t3-mena: inštancie T3 sa volajú podľa mailu účtu, „eSYST“ (@esyst.sk) alebo „Môj“ (Karchi, 2026-12-18).
 if [ -d "$HOME/.t3/userdata" ]; then
   mkdir -p "$HOME/.local/bin"
-  ln -sfn "$R/t3-mena/t3-mena.mts" "$HOME/.local/bin/t3-mena"
+  odkaz "$R/t3-mena/t3-mena.mts" "$HOME/.local/bin/t3-mena"
   bash -lc 'command -v bun >/dev/null || exit 0; bun "$0"' "$R/t3-mena/t3-mena.mts" ||
     echo "<4>t3-mena failed: run t3-mena --skontroluj" >&2
 fi
@@ -285,7 +292,7 @@ fi
 # limit-ping: len na asuse drží 5-hodinové okná Claude a Codex účtov za sebou v plánovaných časoch.
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-  ln -sfn "$R/limit-ping/limit-ping" "$HOME/.local/bin/limit-ping"
+  odkaz "$R/limit-ping/limit-ping" "$HOME/.local/bin/limit-ping"
   if ! cmp -s "$R/limit-ping/limit-ping.service" "$HOME/.config/systemd/user/limit-ping.service" ||
      ! cmp -s "$R/limit-ping/limit-ping.timer" "$HOME/.config/systemd/user/limit-ping.timer"; then
     cp "$R"/limit-ping/limit-ping.{service,timer} "$HOME/.config/systemd/user/"
@@ -294,7 +301,7 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
 fi
 # disk-strazca: koľko miesta ostáva na / a kde sa míňa, len hlási (riadok „disk“ v karchi-doctor na každom stroji);
 # denný beh s prehľadom priečinkov a riadkom v inboxe pri WARN/FAIL len na asuse.
-mkdir -p "$HOME/.local/bin" && ln -sfn "$R/disk-strazca/disk-strazca.ts" "$HOME/.local/bin/disk-strazca"
+mkdir -p "$HOME/.local/bin" && odkaz "$R/disk-strazca/disk-strazca.ts" "$HOME/.local/bin/disk-strazca"
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.config/systemd/user"
   if ! cmp -s "$R/disk-strazca/disk-strazca.service" "$HOME/.config/systemd/user/disk-strazca.service" ||
@@ -326,7 +333,7 @@ fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-  ln -sfn "$R/t3-links/t3-links" "$HOME/.local/bin/t3-links"
+  odkaz "$R/t3-links/t3-links" "$HOME/.local/bin/t3-links"
   if ! cmp -s "$R/t3-links/t3-links.service" "$HOME/.config/systemd/user/t3-links.service" ||
      ! cmp -s "$R/t3-links/t3-links.timer" "$HOME/.config/systemd/user/t3-links.timer" ||
      ! systemctl --user is-enabled -q t3-links.timer 2>/dev/null; then
@@ -337,7 +344,7 @@ fi
 # dvor-ci: len na delli rozdeľuje CI úlohy všetkých repozitárov (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
 if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-  ln -sfn "$R/github/dvor-ci/dvor-ci.mts" "$HOME/.local/bin/dvor-ci"
+  odkaz "$R/github/dvor-ci/dvor-ci.mts" "$HOME/.local/bin/dvor-ci"
   # A new version of the dispatcher's code restarts it; a job already running keeps its runner.
   v=$(cat "$R"/github/dvor-ci/{dvor-ci.mts,vyber.ts,dvor-ci.service} | sha256sum)
   if [ "$v" != "$(cat "$HOME/.config/dvor-ci.verzia" 2>/dev/null)" ] ||
@@ -367,7 +374,7 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
   fi
 fi
 # vykaz: výkaz práce pre eSYST z T3 vlákien a okien Outlook/Teams; súbory a okná sú na x270, inde len príkaz cez ssh.
-ln -sfn "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
+odkaz "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
 if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then
   [ -x "$HOME/.local/share/vykaz/venv/bin/python" ] || python3 -m venv "$HOME/.local/share/vykaz/venv"
   "$HOME/.local/share/vykaz/venv/bin/python" -c 'import openpyxl' 2>/dev/null ||
@@ -393,7 +400,7 @@ bash -lc 'command -v bun >/dev/null && command -v codex >/dev/null || exit 0; bu
 # codex-unlock: po zlyhanom Codex ťahu (limit) pustí konverzáciu, aby išla prepnúť na iný Codex účet.
 if [ -d "$HOME/.t3/userdata" ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-  ln -sfn "$R/codex-unlock/t3-codex-unlock" "$HOME/.local/bin/t3-codex-unlock"
+  odkaz "$R/codex-unlock/t3-codex-unlock" "$HOME/.local/bin/t3-codex-unlock"
   if ! cmp -s "$R/codex-unlock/t3-codex-unlock.service" "$HOME/.config/systemd/user/t3-codex-unlock.service"; then
     cp "$R/codex-unlock/t3-codex-unlock.service" "$HOME/.config/systemd/user/"
     systemctl --user daemon-reload && systemctl --user enable --now t3-codex-unlock.service && echo "ok t3-codex-unlock.service"
