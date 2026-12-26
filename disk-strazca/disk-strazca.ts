@@ -181,7 +181,7 @@ function text(v: Vysledok): string {
 /** One open inbox line per job (skill priority): P1 on FAIL, P2 on WARN; nothing when one is open already. */
 function doInboxu(v: Vysledok): string | null {
   if (!INBOX || !existsSync(INBOX)) return null;
-  // settled-kroky and agents edit the inbox too and nothing locks it: write only when it did not change meanwhile.
+  // agents edit the inbox too and nothing locks it: write only when it did not change meanwhile.
   for (let pokus = 0; pokus < 5; pokus++) {
     const pred = readFileSync(INBOX, "utf8");
     const nove = upravInbox(pred, v);

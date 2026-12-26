@@ -363,16 +363,6 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now konverzacie-snimky.timer && echo "ok konverzacie-snimky.timer"
   fi
 fi
-# settled-kroky: len na asuse cez deň zapíše do inboxu krok, ktorý Karchimu nechalo settlnuté vlákno (skill priority).
-if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
-  mkdir -p "$HOME/.config/systemd/user"
-  if ! cmp -s "$R/priority/settled-kroky.service" "$HOME/.config/systemd/user/settled-kroky.service" ||
-     ! cmp -s "$R/priority/settled-kroky.timer" "$HOME/.config/systemd/user/settled-kroky.timer" ||
-     ! systemctl --user is-enabled -q settled-kroky.timer 2>/dev/null; then
-    cp "$R"/priority/settled-kroky.{service,timer} "$HOME/.config/systemd/user/"
-    systemctl --user daemon-reload && systemctl --user enable --now settled-kroky.timer && echo "ok settled-kroky.timer"
-  fi
-fi
 # vykaz: výkaz práce pre eSYST z T3 vlákien a okien Outlook/Teams; súbory a okná sú na x270, inde len príkaz cez ssh.
 odkaz "$R/vykaz/vykaz" "$HOME/.local/bin/vykaz"
 if [ "$(uname -n)" = karchi ] && command -v systemctl >/dev/null; then

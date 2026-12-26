@@ -104,7 +104,7 @@ Antigravity píšu `tazke` samy. Na asuse a s `TAZKE_LOKALNE=1` beží príkaz n
 
 # Inbox (Karchi, 2026-11-07)
 
-Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Agent na asuse); od 2026-12-06 je Hermes vypnutý (Karchi: služba `hermes-gateway` aj všetky jeho úlohy preč, záloha `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`), takže inbox teraz nikto automaticky nečíta; krok zo settlnutého vlákna doň zapisuje „Settled kroky“, samostatný časovač `settled-kroky.timer` na asuse (Karchi, 2026-12-06, skill `priority`). Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (plánovaná úloha). Ako: skill `priority`.
+Karchiho inbox (asus `~/inbox/inbox.md`) čítal a udržiaval Hermes (Hermes Agent na asuse); od 2026-12-06 je Hermes vypnutý (Karchi: služba `hermes-gateway` aj všetky jeho úlohy preč, záloha `~/.hermes/cron/jobs.json.bak-2026-12-06-vsetko-prec`), takže inbox teraz nikto automaticky nečíta; „Settled kroky“ a Úlohník, ktoré doň zapisovali, sú od 2026-12-26 vypnuté (Karchi). Ty ho nečítaš (okrem chvíle, keď ho Karchi v tomto vlákne chce vidieť) a nekontroluješ podľa neho priority. Čo nie je settlnuté, Karchi ešte plánuje vybaviť (Karchi, 2026-11-19): krok či rozhodnutie z vlákna povieš na konci odpovede a ostane vo vlákne, do inboxu ho nepíšeš. Ty do inboxu zapisuješ len na „zapíš si“, nápad, ktorý nechce teraz, a z behu bez vlákna (plánovaná úloha). Ako: skill `priority`.
 
 # Na x270 a pri KarchiOS
 

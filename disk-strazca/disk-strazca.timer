@@ -1,5 +1,5 @@
 [Unit]
-Description=disk-strazca every day at 6:45, before settled-kroky edits the inbox at 7:00 (at the next start when the machine was off)
+Description=disk-strazca every day at 6:45 (at the next start when the machine was off)
 
 [Timer]
 OnCalendar=*-*-* 06:45:00
