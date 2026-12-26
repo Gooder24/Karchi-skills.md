@@ -71,7 +71,7 @@ SPOTREX (eSYST, `e-SYST/spotrex`) sa vyvíja na asuse: T3 projekt „SPOTREX“ 
 Weby bežia na `hp` (nonstop, služby sa po reštarte zdvihnú samé): tunel Cloudflare `dell-spevnik` (systémová
 `cloudflared`, smerovanie v Cloudflare; smerovanie, Access aj DNS záznamy dvoriste.xyz mení agent sám
 tokenom v `~/.config/rozvrh/cloudflare.env` na asuse, Karchi, 2026-12-25) a za ním `dvoriste.xyz`: na `/` Karchiho hlavná stránka (Gooder24/dvoriste,
-Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora a ich súbory (zber `subory.timer` na asuse); heslo nastaví Karchi z tailnetu na `http://hp:8088/stroje/heslo`) a na
+Node `dvoriste-web` v `~/dvoriste`, dostupnosť webov a za menom a heslom `/stroje` zaťaženie a procesy strojov z Prehľadu dvora a ich súbory (zber `subory.timer` na hp); heslo nastaví Karchi z tailnetu na `http://hp:8088/stroje/heslo`) a na
 ostatných cestách spevník (začína `/index.php`; Apache + MariaDB, `/srv/spevnik`; `beta` a `import` sú od 2026-12-07
 vypnuté, import piesní je v Partsheete), `partsheet`, `parodie` a `general` (bežné piesne mimo duchovných a paródií, aj Miro Jaroš; Node, `~/partsheet`, `~/dvoriste-parodie`, `~/general`, ich dáta sú len tu), `spotrex` (`/srv/spotrex-demo`) a
 `esyst-social` (Docker, `~/projects/esyst-social-brightbean`). `streak` (Node, `~/streak`, zdroj `~/projects/streak`; osobné odkazy na vstup `http://hp:8102/` z tailnetu). `rerun` ostáva na asuse s Weftom. `weft.dvoriste.xyz` ide od 2026-12-22 tým istým
@@ -79,8 +79,14 @@ tunelom do Caddy na asuse (`asus:3482`): na `/` predstavenie Weftu, pozvaní cez
 do `src/sites.ts` v dvoriste. Vývoj ostáva tam, kde bol (spevník a Partsheet na delli, SPOTREX demo a dvoriste na
 asuse); nasadenie je `rsync` na `hp` a reštart služby tam (dvoriste: `./deploy.sh`). Bun na `hp` nebeží (procesor bez
 SSE4.2), služby tam sú v Node 24. Ťažké výpočty (demucs, Whisper, modely) na `hp` nedávaj, má 1,9 GB; `spevnik-audio`
-(nahrávky pre import v Partsheete, `:8767`) ostáva na asuse. Živé dáta webov zálohuje každú noc `zaloha-weby` na hp do asus `~/zaloha/hp-weby/<dátum>/`
-(14 dní, postup obnovy v `README.txt`).
+(nahrávky pre import v Partsheete, `:8767`) ostáva na asuse.
+
+Zálohy (Karchi, 2026-12-26, návod a obnova: Gooder24/skuska-obnovy-zaloh): weby každú noc `zaloha-weby` z hp na asus aj
+e540 `~/zaloha/hp-weby/<dátum>/` (14 dní). Weft každú noc na asuse, kópie si sťahuje e540 `~/zaloha/weft/` a x270
+`~/.local/share/weft-zaloha/`, keď je zapnutý. Každú nedeľu sa skúša obnova; čo nesedí, povie `zaloha-stav` na e540. Raz za
+4 týždne všetko prejde AI, naplánovaná úloha „Mesačná kontrola“ na e540 (`mesacna-kontrola.md` v tom repe).
+Jednoduché osobné úlohy bez AI (sťahovanie, kopírovanie) patria na hp, nie na asus: beží tam `ultimate` (playlisty na
+YouTube) a `subory`.
 
 Záloha za hp (Karchi, 2026-12-25): keď Cloudflare stratí hp, weby na čítanie prevezme do minúty `e540` a po návrate hp sám
 skončí (`zastup.service`, zdroj a návod Gooder24/dvoriste `zastup/`; dáta kopíruje každých 30 minút, `esyst-social` nie). Nový web
