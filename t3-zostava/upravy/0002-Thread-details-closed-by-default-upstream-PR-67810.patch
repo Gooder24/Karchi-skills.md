@@ -1,0 +1,467 @@
+From 98493741a10cd07e72fec34267b2f08e8e8bcf4e Mon Sep 17 00:00:00 2001
+From: Karchi <noreply@localhost>
+Date: Wed, 30 Dec 2026 12:50:08 +0100
+Subject: [PATCH 2/3] Thread details closed by default (upstream PR 67810)
+
+---
+ apps/web/src/appInit.tsx                      | 11 ++++
+ apps/web/src/components/ChatView.tsx          |  8 ++-
+ apps/web/src/components/chat/ChatCanvas.tsx   |  7 ++-
+ .../src/components/chat/ThreadDetailsCard.tsx | 26 +++++++-
+ .../components/chat/useRightPanelActions.ts   |  1 +
+ .../settings/AppearanceSettingsPanel.tsx      | 26 ++++++++
+ .../components/settings/SettingsPanels.tsx    |  4 ++
+ .../src/components/settings/settingsSearch.ts |  7 +++
+ apps/web/src/rightPanelStore.test.ts          | 35 +++++++++++
+ apps/web/src/rightPanelStore.ts               | 59 ++++++++++++-------
+ packages/contracts/src/settings.ts            |  1 +
+ 11 files changed, 158 insertions(+), 27 deletions(-)
+
+diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
+index 979f2ec593..9200da077d 100644
+--- a/apps/web/src/appInit.tsx
++++ b/apps/web/src/appInit.tsx
+@@ -56,6 +56,7 @@ import {
+   subscribeClientSettings,
+ } from "./hooks/useSettings";
+ import { syncBrowserChromeTheme } from "./hooks/useTheme";
++import { useRightPanelStore } from "./rightPanelStore";
+ import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
+ import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
+ import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
+@@ -252,6 +253,15 @@ function startBrowserChromeThemeSync(router: AppRouter): void {
+   router.subscribe("onResolved", resync);
+ }
+ 
++function startThreadPanelDefaultSync(): void {
++  const sync = () =>
++    useRightPanelStore
++      .getState()
++      .setThreadPanelInlineOpenByDefault(getClientSettings().threadDetailsOpenByDefault);
++  sync();
++  subscribeClientSettings(sync);
++}
++
+ /**
+  * Chat overlays belong to the thread they were opened in, so they drop when its view goes: the
+  * route leaves the thread, or its pop-out closes.
+@@ -333,6 +343,7 @@ export function startAppServices(): AppRouter {
+   startBrowserChromeThemeSync(router);
+   startDefaultThemeAdoption();
+   startModelPreferencesMigration();
++  startThreadPanelDefaultSync();
+   startFollowingWorkspaceDefaults();
+   startGitHubStarPromptSync();
+   startAgentOpenedPreviews();
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index c627914154..e159593311 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -2367,7 +2367,12 @@ export default function ChatView(props: ChatViewProps) {
+   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
+   const detailsCardThread = embedded ? null : activeThreadRef;
+   const threadPanelInlineOpen = useRightPanelStore((state) =>
+-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
++    selectThreadPanelOpen(
++      state.threadPanelVisibilityByThreadKey,
++      detailsCardThread,
++      "inline",
++      state.threadPanelInlineOpenByDefault,
++    ),
+   );
+   // Selects only the mode, so canvas resizes rerender the chat view only when the
+   // card switches presentation.
+@@ -2387,6 +2392,7 @@ export default function ChatView(props: ChatViewProps) {
+       state.threadPanelVisibilityByThreadKey,
+       activeThreadRef,
+       threadPanelPresentation,
++      state.threadPanelInlineOpenByDefault,
+     ),
+   );
+   const supportsThreadPullRequests = serverConfig !== null;
+diff --git a/apps/web/src/components/chat/ChatCanvas.tsx b/apps/web/src/components/chat/ChatCanvas.tsx
+index f91b8135fe..a86c337ea4 100644
+--- a/apps/web/src/components/chat/ChatCanvas.tsx
++++ b/apps/web/src/components/chat/ChatCanvas.tsx
+@@ -184,7 +184,12 @@ export function ChatCanvas({
+   const detailsCardInlineOpen = useRightPanelStore((state) =>
+     threadRef === null
+       ? false
+-      : selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
++      : selectThreadPanelOpen(
++          state.threadPanelVisibilityByThreadKey,
++          threadRef,
++          "inline",
++          state.threadPanelInlineOpenByDefault,
++        ),
+   );
+   const model = resolveChatCanvasModel({
+     measurements,
+diff --git a/apps/web/src/components/chat/ThreadDetailsCard.tsx b/apps/web/src/components/chat/ThreadDetailsCard.tsx
+index bfe69fd046..cf5f23917e 100644
+--- a/apps/web/src/components/chat/ThreadDetailsCard.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsCard.tsx
+@@ -74,10 +74,20 @@ export function ThreadDetailsCard({
+   const mode = placement ? "inline" : "popover";
+   const topInset = canvas?.detailsCardTopInset ?? 0;
+   const inlineOpen = useRightPanelStore((state) =>
+-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
++    selectThreadPanelOpen(
++      state.threadPanelVisibilityByThreadKey,
++      threadRef,
++      "inline",
++      state.threadPanelInlineOpenByDefault,
++    ),
+   );
+   const popoverOpen = useRightPanelStore((state) =>
+-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "popover"),
++    selectThreadPanelOpen(
++      state.threadPanelVisibilityByThreadKey,
++      threadRef,
++      "popover",
++      state.threadPanelInlineOpenByDefault,
++    ),
+   );
+   const measurementKey = `${threadRef.environmentId}:${threadRef.threadId}:${preferredPlacement?.width ?? "popup"}:${contentKey}`;
+   const [measurements, setMeasurements] = useState({
+@@ -100,7 +110,17 @@ export function ThreadDetailsCard({
+     if (mode !== "inline" || !popoverOpen) return;
+     const panels = useRightPanelStore.getState();
+     panels.setThreadPanelOpen(threadRef, "popover", false);
+-    panels.setThreadPanelOpen(threadRef, "inline", true);
++    // A card the default already shows inline keeps following the default.
++    if (
++      !selectThreadPanelOpen(
++        panels.threadPanelVisibilityByThreadKey,
++        threadRef,
++        "inline",
++        panels.threadPanelInlineOpenByDefault,
++      )
++    ) {
++      panels.setThreadPanelOpen(threadRef, "inline", true);
++    }
+   }, [mode, popoverOpen, threadRef]);
+   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
+   const { environmentId, threadId } = threadRef;
+diff --git a/apps/web/src/components/chat/useRightPanelActions.ts b/apps/web/src/components/chat/useRightPanelActions.ts
+index 7f0bce5ab7..1828e3a5c2 100644
+--- a/apps/web/src/components/chat/useRightPanelActions.ts
++++ b/apps/web/src/components/chat/useRightPanelActions.ts
+@@ -289,6 +289,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+         store.threadPanelVisibilityByThreadKey,
+         activeThreadRef,
+         "inline",
++        store.threadPanelInlineOpenByDefault,
+       );
+       if (!open) requestWorkspaceFocus({ area: "details" }, view.document);
+       else if (view.document.activeElement?.closest('[data-workspace-area="details"]'))
+diff --git a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+index 299bc60189..dedfa3017e 100644
+--- a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
++++ b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+@@ -366,6 +366,32 @@ export function AppearanceSettingsPanel() {
+           }
+         />
+         <ThreadDetailsItemsRow />
++        <SettingsRow
++          {...searchableSetting("thread-details-open-by-default")}
++          description={gt`Show the thread details card in threads where you haven't toggled it. The header button still toggles it in any thread.`}
++          resetAction={
++            settings.threadDetailsOpenByDefault !==
++            DEFAULT_UNIFIED_SETTINGS.threadDetailsOpenByDefault ? (
++              <SettingResetButton
++                ariaLabel={gt`Reset show thread details to default`}
++                onClick={() =>
++                  updateSettings({
++                    threadDetailsOpenByDefault: DEFAULT_UNIFIED_SETTINGS.threadDetailsOpenByDefault,
++                  })
++                }
++              />
++            ) : null
++          }
++          control={
++            <Switch
++              checked={settings.threadDetailsOpenByDefault}
++              onCheckedChange={(checked) =>
++                updateSettings({ threadDetailsOpenByDefault: Boolean(checked) })
++              }
++              aria-label={gt`Show thread details by default`}
++            />
++          }
++        />
+         <SidebarRowLayoutRow />
+         <SettingsRow
+           {...searchableSetting("effort-display")}
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index a07dc7f8ae..de9484b6b1 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -587,6 +587,9 @@ export function useSettingsRestore(onRestored?: () => void) {
+     !isDefaultThreadDetailsOrder(resolveThreadDetailsOrder(settings))
+       ? [gt`Thread details`]
+       : []),
++    ...(settings.threadDetailsOpenByDefault !== DEFAULT_UNIFIED_SETTINGS.threadDetailsOpenByDefault
++      ? [gt`Show thread details`]
++      : []),
+     ...(settings.diffFilesCollapsed !== DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed
+       ? [gt`Default diff file state`]
+       : []),
+@@ -747,6 +750,7 @@ export function useSettingsRestore(onRestored?: () => void) {
+       notificationsOnlyWhenNeeded: DEFAULT_UNIFIED_SETTINGS.notificationsOnlyWhenNeeded,
+       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
+       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
++      threadDetailsOpenByDefault: DEFAULT_UNIFIED_SETTINGS.threadDetailsOpenByDefault,
+       sharedPanelWidth: DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth,
+       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
+       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index 75b730017e..5e81ed25a2 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -423,6 +423,12 @@ const SETTINGS_ROWS = [
+     to: "/settings/appearance",
+     searchTerms: [msg("wide full width inline page render chart dashboard artifact centered")],
+   },
++  {
++    id: "thread-details-open-by-default",
++    title: msg("Show thread details"),
++    to: "/settings/appearance",
++    searchTerms: [msg("thread details card panel hide hidden default new threads space")],
++  },
+   {
+     id: "thread-details-items",
+     title: msg("Thread details"),
+@@ -1979,6 +1985,7 @@ const SETTINGS_SUBSECTIONS = {
+       "chat-width",
+       "html-preview-width",
+       "thread-details-items",
++      "thread-details-open-by-default",
+       "sidebar-row-layout",
+       "effort-display",
+       "math-rendering",
+diff --git a/apps/web/src/rightPanelStore.test.ts b/apps/web/src/rightPanelStore.test.ts
+index fd18552c1b..fdc8ad607d 100644
+--- a/apps/web/src/rightPanelStore.test.ts
++++ b/apps/web/src/rightPanelStore.test.ts
+@@ -29,6 +29,7 @@ beforeEach(() => {
+   useRightPanelStore.setState({
+     byThreadKey: {},
+     threadPanelVisibilityByThreadKey: {},
++    threadPanelInlineOpenByDefault: true,
+     terminalObservationsByThreadKey: {},
+     userActionRevisionByThreadKey: {},
+     closeRevisionByThreadKey: {},
+@@ -46,6 +47,39 @@ async function reloadRightPanelStore() {
+ }
+ 
+ describe("rightPanelStore", () => {
++  it("keeps each thread's own details card choice while the default changes", async () => {
++    const refC = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-C"));
++    const setDefault = (open: boolean) =>
++      useRightPanelStore.getState().setThreadPanelInlineOpenByDefault(open);
++    const inlineOpen = (ref: typeof refA) => {
++      const state = useRightPanelStore.getState();
++      return selectThreadPanelOpen(
++        state.threadPanelVisibilityByThreadKey,
++        ref,
++        "inline",
++        state.threadPanelInlineOpenByDefault,
++      );
++    };
++    useRightPanelStore.getState().toggleThreadPanel(refB, "inline");
++    setDefault(false);
++    expect(inlineOpen(refA)).toBe(false);
++
++    useRightPanelStore.getState().toggleThreadPanel(refA, "inline");
++    useRightPanelStore.getState().openFile(refA, "src/app.ts");
++    useRightPanelStore.getState().openFile(refB, "src/app.ts");
++    useRightPanelStore.getState().setThreadPanelOpen(refC, "popover", true);
++    expect(inlineOpen(refA)).toBe(true);
++
++    await reloadRightPanelStore();
++    setDefault(false);
++    expect(inlineOpen(refA)).toBe(true);
++    expect(inlineOpen(refC)).toBe(false);
++
++    setDefault(true);
++    expect(inlineOpen(refB)).toBe(false);
++    expect(inlineOpen(refC)).toBe(true);
++  });
++
+   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
+     const store = useRightPanelStore.getState();
+     const unhost = hostRightPanel(refB, refA);
+@@ -458,6 +492,7 @@ describe("rightPanelStore", () => {
+         useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+         refA,
+         "popover",
++        true,
+       );
+     store.open(refA, "subagents");
+     store.setThreadPanelOpen(refA, "popover", true);
+diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
+index 3f112f529f..499b143fc7 100644
+--- a/apps/web/src/rightPanelStore.ts
++++ b/apps/web/src/rightPanelStore.ts
+@@ -178,7 +178,8 @@ export interface ThreadRightPanelState {
+ }
+ 
+ export interface ThreadPanelVisibility {
+-  inlineOpen: boolean;
++  /** `null` follows the `threadDetailsOpenByDefault` client setting. */
++  inlineOpen: boolean | null;
+   popoverOpen: boolean;
+ }
+ 
+@@ -188,6 +189,9 @@ interface RightPanelStoreState {
+   requestMaximize: (ref: ScopedThreadRef) => void;
+   consumeMaximizeRequest: (ref: ScopedThreadRef) => boolean;
+   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
++  /** Mirrors the `threadDetailsOpenByDefault` client setting; not persisted here. */
++  threadPanelInlineOpenByDefault: boolean;
++  setThreadPanelInlineOpenByDefault: (open: boolean) => void;
+   userActionRevisionByThreadKey: Record<string, number>;
+   closeRevisionByThreadKey: Record<string, number>;
+   /** Panel terminals the server last listed, per thread and terminal manager snapshot. */
+@@ -336,7 +340,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
+ };
+ 
+ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
+-  inlineOpen: true,
++  inlineOpen: null,
+   popoverOpen: false,
+ };
+ 
+@@ -558,18 +562,18 @@ const updateThreadPanelVisibilityMap = (
+ ): Record<string, ThreadPanelVisibility> => {
+   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+   const next = updater(current);
+-  if (next.inlineOpen && !next.popoverOpen) {
++  if (next === current) return byThreadKey;
++  if (next.inlineOpen === null && !next.popoverOpen) {
+     if (!(threadKey in byThreadKey)) return byThreadKey;
+     const { [threadKey]: _removed, ...rest } = byThreadKey;
+     return rest;
+   }
+-  if (next === current) return byThreadKey;
+   return { ...byThreadKey, [threadKey]: next };
+ };
+ 
+ type RightPanelStoreData = Pick<
+   RightPanelStoreState,
+-  "byThreadKey" | "threadPanelVisibilityByThreadKey"
++  "byThreadKey" | "threadPanelVisibilityByThreadKey" | "threadPanelInlineOpenByDefault"
+ >;
+ 
+ const updateThread = (
+@@ -593,13 +597,18 @@ const updateThread = (
+       threadPanelVisibilityByThreadKey,
+       threadKey,
+       (visibility) =>
+-        visibility.popoverOpen && !visibility.inlineOpen
+-          ? { ...visibility, inlineOpen: true }
++        visibility.popoverOpen && !(visibility.inlineOpen ?? state.threadPanelInlineOpenByDefault)
++          ? // Moving the card inline is not a user choice, so a default that opens it stays followed.
++            { ...visibility, inlineOpen: state.threadPanelInlineOpenByDefault ? null : true }
+           : visibility,
+     );
+   }
+ 
+-  return { byThreadKey, threadPanelVisibilityByThreadKey };
++  return {
++    byThreadKey,
++    threadPanelVisibilityByThreadKey,
++    threadPanelInlineOpenByDefault: state.threadPanelInlineOpenByDefault,
++  };
+ };
+ 
+ const automaticUpdate = (
+@@ -1042,8 +1051,8 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
+             persistedState.threadPanelVisibilityByThreadKey as Record<string, unknown>,
+           ).flatMap(([threadKey, value]) => {
+             if (!value || typeof value !== "object" || !("inlineOpen" in value)) return [];
+-            return value.inlineOpen === false
+-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
++            return typeof value.inlineOpen === "boolean"
++              ? [[threadKey, { inlineOpen: value.inlineOpen, popoverOpen: false }]]
+               : [];
+           }),
+         )
+@@ -1092,6 +1101,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
+         return true;
+       },
+       threadPanelVisibilityByThreadKey: {},
++      threadPanelInlineOpenByDefault: true,
++      setThreadPanelInlineOpenByDefault: (open) => {
++        if (get().threadPanelInlineOpenByDefault !== open)
++          set({ threadPanelInlineOpenByDefault: open });
++      },
+       userActionRevisionByThreadKey: {},
+       closeRevisionByThreadKey: {},
+       terminalObservationsByThreadKey: {},
+@@ -1789,7 +1803,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
+             scopedThreadKey(ref),
+             (visibility) =>
+               presentation === "inline"
+-                ? { ...visibility, inlineOpen: !visibility.inlineOpen }
++                ? {
++                    ...visibility,
++                    inlineOpen: !(visibility.inlineOpen ?? state.threadPanelInlineOpenByDefault),
++                  }
+                 : { ...visibility, popoverOpen: !visibility.popoverOpen },
+           ),
+         })),
+@@ -1845,7 +1862,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
+         threadPanelVisibilityByThreadKey: Object.fromEntries(
+           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
+             ([threadKey, visibility]) =>
+-              visibility.inlineOpen ? [] : [[threadKey, { inlineOpen: false, popoverOpen: false }]],
++              visibility.inlineOpen === null
++                ? []
++                : [[threadKey, { inlineOpen: visibility.inlineOpen, popoverOpen: false }]],
+           ),
+         ),
+         terminalObservationsByThreadKey: Object.fromEntries(
+@@ -1934,21 +1953,17 @@ export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {
+   return selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).isOpen;
+ }
+ 
+-function selectThreadPanelVisibility(
+-  byThreadKey: Record<string, ThreadPanelVisibility>,
+-  ref: ScopedThreadRef | null | undefined,
+-): ThreadPanelVisibility {
+-  if (!ref) return DEFAULT_THREAD_PANEL_VISIBILITY;
+-  return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+-}
+-
+ export function selectThreadPanelOpen(
+   byThreadKey: Record<string, ThreadPanelVisibility>,
+   ref: ScopedThreadRef | null | undefined,
+   presentation: ThreadPanelPresentation,
++  inlineOpenByDefault: boolean,
+ ): boolean {
+-  const visibility = selectThreadPanelVisibility(byThreadKey, ref);
+-  return presentation === "inline" ? visibility.inlineOpen : visibility.popoverOpen;
++  const visibility =
++    (ref ? byThreadKey[scopedThreadKey(ref)] : undefined) ?? DEFAULT_THREAD_PANEL_VISIBILITY;
++  return presentation === "inline"
++    ? (visibility.inlineOpen ?? inlineOpenByDefault)
++    : visibility.popoverOpen;
+ }
+ 
+ export function selectActiveRightPanel(
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 685247df21..8f9425b6c2 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -630,6 +630,7 @@ export const ClientSettingsSchema = Schema.Struct({
+   screenReaderWindowTitle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+   // Retired Labs toggle. Still read as the default for the Usage item in threadDetailsItems.
+   threadDetailsUsageEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  threadDetailsOpenByDefault: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+   // Sparse show/hide overrides for thread details card items. Missing ids use the client's
+   // default, so new items appear for everyone and unknown ids survive a downgrade.
+   threadDetailsItems: Schema.Record(Schema.String, Schema.Boolean).pipe(
+-- 
+2.53.0
+

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Karchiho úpravy T3 Code (Karchi, 2026-12-30), kým ich nemá Theo. Beží na asuse, stavia v sandboxe.
+# upravy/: karta Thread details zatvorená od začiatku, štádium pri každom vlákne a poradie podľa neho, a prehliadač,
+# ktorý sa po jednom prihlásení spáruje so všetkými strojmi prepojenými so serverom.
+#   t3-zostava                    vzhľad pre appku na x270, len keď tam pribudla nová verzia T3 (timer)
+#   t3-zostava vzhlad <verzia>    to isté hneď
+#   t3-zostava kapitan <verzia>   server Kapitán: úpravy + kapitáni z upstream PR 67294; reštartuje t3-kapitan.service
+# Kapitán sa sám neobnovuje: reštart by prerušil bežiacich agentov a PR nesedí na každú verziu.
+# Keď vzhľad zlyhá, ostáva predošlý a na x270 príde jedno upozornenie na verziu.
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+R=$(dirname "$(readlink -f "$0")") REPO=$HOME/projects/t3code-karchi K=$HOME/.t3-kapitan
+S=$HOME/.local/state/t3-zostava CIEL=.local/share/t3code-karchi/web
+KAPITANI=e9071d59  # pripnutý commit PR 67294: beží mimo sandboxu, tak nech sa sám nemení
+mkdir -p "$S"
+exec 9>"$S/zamok"; flock -n 9 || { echo "t3-zostava už beží"; exit 0; }
+
+na_x270() { ssh -o BatchMode=yes -o ConnectTimeout=8 x270 "$@"; }
+co=${1:-vzhlad}
+V=${2:-$(na_x270 "pacman -Q t3code-nightly-bin" | sed -E 's/^[^ ]+ (.*)-[0-9]+$/\1/; s/_/-/')} || exit 0  # x270 spí
+case $V in *[!0-9A-Za-z.-]*|"") echo "zlá verzia: '$V'" >&2; exit 1;; esac
+if [ $# = 0 ] && grep -qxF "$V" "$S/hotova" "$S/zlyhala" 2>/dev/null; then exit 0; fi
+
+T=$(mktemp -d /var/tmp/t3-zostava.XXXXXX)
+koniec() {
+  rc=$?
+  git -C "$REPO" worktree remove --force "$T/strom" 2>/dev/null || true
+  [ $rc = 0 ] && { rm -rf "$T"; exit 0; }
+  echo "zlyhalo, záznam je v $T" >&2
+  if [ "$co" = vzhlad ]; then
+    echo "$V" > "$S/zlyhala"
+    na_x270 "notify-send 'T3 Code: úpravy sa nepreniesli na verziu $V' 'Ostáva predošlý vzhľad. Povedz agentovi na asuse: oprav t3-zostava.'" || true
+  fi
+  exit $rc
+}
+trap koniec EXIT
+
+cd "$REPO"
+git fetch -q --filter=blob:none upstream "refs/tags/v$V:refs/tags/v$V"
+git worktree add -q --detach "$T/strom" "v$V"
+cd "$T/strom"
+G=(git -c user.name=Karchi -c user.email=noreply@localhost)
+"${G[@]}" am -q --3way "$R"/upravy/*.patch
+if [ "$co" = kapitan ]; then "${G[@]}" merge -q --no-edit "$KAPITANI"; fi
+node=$(sed -nE 's/^ +"node": "([0-9.]+)".*/\1/p' package.json | head -1)
+mkdir "$T/zdroj" "$T/von"; git archive HEAD | tar x -C "$T/zdroj"; cp "$R/vnutri.sh" "$T/zdroj/.v.sh"
+cd "$T/zdroj"
+nice timeout 2400 sandbox run --rw --net --image "node:$node" --mem 6500 -- \
+  sh .v.sh "$V" "$([ "$co" = kapitan ] && echo exe || echo web)" > "$T/log" 2>&1
+tar xzf .von.tgz -C "$T/von"
+W=$T/von/apps/web/dist
+[ -s "$W/index.html" ]
+
+if [ "$co" = kapitan ]; then
+  t3=$T/von/apps/server/dist-exe/t3 o=$HOME/.t3/runtime/versions/$V  # prílohy exe sú z oficiálneho vydania tej verzie
+  [ -d "$o" ] || { echo "na asuse nie je oficiálne vydanie $V" >&2; exit 1; }
+  "$t3" --version | grep -qF "$V"
+  mkdir -p "$K/verzie"; n=$K/verzie/$V-$(date +%s)
+  cp -a "$o" "$n"; cp "$t3" "$n/t3"; rsync -a --delete "$W/" "$n/client/"
+  ln -sfn "$n" "$K/app"
+  systemctl --user restart t3-kapitan.service
+else
+  na_x270 "mkdir -p $CIEL"
+  # index.html až nakoniec: podľa neho appka zistí nový vzhľad a obnoví okno.
+  rsync -az --exclude '*.map' --exclude /index.html "$W/" "x270:$CIEL/"
+  rsync -az --exclude '*.map' --delete-after "$W/" "x270:$CIEL/"
+  echo "$V" > "$S/hotova"
+fi

@@ -30,6 +30,10 @@ MACHINES = {  # alias: (node name, T3 address over Tailscale HTTPS)
     "e540": ("thinkpad-e540", f"https://thinkpad-e540.{TAILNET}"),
     "x270": ("karchi", f"https://karchi-1.{TAILNET}"),
 }
+# Kapitán (t3-zostava): a second T3 server on asus with its own data. It links to every machine, nothing links to it.
+KAPITAN = 'T3CODE_HOME="$HOME/.t3-kapitan" "$HOME/.t3-kapitan/app/t3"'
+SOURCES = [*MACHINES] + (["kapitan"] if os.path.exists(os.path.expanduser("~/.t3-kapitan/app/t3")) else [])
+PAIRS = [(s, t) for s in SOURCES for t in MACHINES if s != t]
 RENEW_DAYS, WARN_DAYS = 7, 2
 TRIES, RETRY_WAIT = 3, 20  # per pair: a busy T3 database ("database is locked") passes within a minute
 STATE = os.path.expanduser("~/.local/state/t3-links")
@@ -67,6 +71,7 @@ def access(target):
 
 def on(host, cmd, timeout=120):
     """(exit code, stdout, stderr) of a bash command on host, locally when it is this machine."""
+    host = "asus" if host == "kapitan" else host
     if MACHINES[host][0] == os.uname().nodename:
         args = ["bash", "-c", cmd]
     else:  # bash explicitly: the login shell there may be another one
@@ -181,8 +186,10 @@ def run(everything):
             t3[h] = out.strip()
         else:
             why_not[h] = message(err + "\n" + out) or "does not answer"
+    if "kapitan" in SOURCES:
+        t3["kapitan"] = KAPITAN
     failed = {}
-    for s in MACHINES:
+    for s in SOURCES:
         links, error = list_links(s, t3) if s in t3 else (None, f"{s}: {why_not[s]}")
         if links is None:
             for t in MACHINES:
@@ -229,7 +236,7 @@ def run(everything):
                                         "Povedz agentovi na asuse, nech opraví t3-links."):
         state["told"] = list(alarms)
     if not failed:
-        log(f"all {len(MACHINES) * (len(MACHINES) - 1)} links ok")
+        log(f"all {len(PAIRS)} links ok")
     state["last_run"] = now.isoformat(timespec="seconds")
     save(state)
     return 1 if alarms else 0
@@ -238,7 +245,7 @@ def run(everything):
 def status():
     state = load()
     print(f"last run {state.get('last_run', 'never')}")
-    for pair in [f"{s}->{t}" for s in MACHINES for t in MACHINES if s != t]:
+    for pair in [f"{s}->{t}" for s, t in PAIRS]:
         exp = state.get("expires", {}).get(pair)
         line = f"{pair:12} " + (f"expires {parse(exp).astimezone():%Y-%m-%d %H:%M}" if exp else "not linked")
         if pair in state.get("failing_since", {}):

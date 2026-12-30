@@ -1,0 +1,330 @@
+From 92e492bf21add3ad8c66618522a83536a1e38749 Mon Sep 17 00:00:00 2001
+From: Karchi <noreply@localhost>
+Date: Wed, 30 Dec 2026 12:50:23 +0100
+Subject: [PATCH 3/3] Stage on every thread, sidebar sorted from early to
+ finished
+
+---
+ apps/web/src/components/Sidebar.tsx           | 12 ++-
+ .../components/sidebar/SidebarThreadRow.tsx   |  4 +
+ .../components/sidebar/ThreadStageLabel.tsx   | 30 +++++++
+ packages/client-runtime/package.json          |  1 +
+ .../src/state/threadStage.test.ts             | 55 ++++++++++++
+ .../client-runtime/src/state/threadStage.ts   | 83 +++++++++++++++++++
+ .../client-runtime/src/threadRowLayout.ts     |  3 +-
+ packages/shared/src/sidebarRowLayout.ts       |  2 +
+ 8 files changed, 185 insertions(+), 5 deletions(-)
+ create mode 100644 apps/web/src/components/sidebar/ThreadStageLabel.tsx
+ create mode 100644 packages/client-runtime/src/state/threadStage.test.ts
+ create mode 100644 packages/client-runtime/src/state/threadStage.ts
+
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 39cb56307d..8702fcb25c 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -1,4 +1,5 @@
+ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
++import { sortThreadsByStage } from "@t3tools/client-runtime/state/thread-stage";
+ import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
+ import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+ import { attachSidebarTree } from "../lib/sidebarTree";
+@@ -570,9 +571,8 @@ function useSidebarThreads(input: {
+     keepEmptyFolders: keepEmpty,
+   } = input;
+   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
+-  // Folders already separate the work, so boring mode has no Working shelf.
+-  const workingShelfEnabled =
+-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
++  // Threads sort by stage, which already places the working ones, so there is no Working shelf.
++  const workingShelfEnabled = false;
+   const inboxReturnsVersion = useSyncExternalStore(
+     inboxReturns.subscribe,
+     inboxReturns.getSnapshot,
+@@ -771,6 +771,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+   } = input;
+   const preciseNow = new Date().toISOString();
+   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
++  // Project folders keep their own order; everywhere else active threads run from early to finished.
++  const byStage = (active: readonly EnvironmentThreadShell[]) =>
++    sortActiveBySend ? active : sortThreadsByStage(active);
+   // Availability gates dragging only; sorting stays consistent across clients.
+   const partition = partitionThreadList({
+     threads,
+@@ -843,7 +846,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+             getId: threadShellKey,
+           }),
+     draggableThreadKeys,
+-    activeThreads:
++    activeThreads: byStage(
+       optimisticDrop?.section !== "active" || optimisticDrop.order === null
+         ? partition.activeThreads
+         : orderItemsByPreferredIds({
+@@ -851,6 +854,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+             preferredIds: optimisticDrop.order,
+             getId: threadShellKey,
+           }),
++    ),
+     workingThreads: partition.workingThreads,
+     snoozedThreads: partition.snoozedThreads,
+     settledThreads: partition.settledThreads,
+diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+index ce9b9bb6e6..307c2f67f3 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+@@ -1,3 +1,5 @@
++import { hasCaptainRole, resolveThreadStage } from "@t3tools/client-runtime/state/thread-stage";
++import { ThreadStageLabel } from "./ThreadStageLabel";
+ import { formatModelSlugName } from "@t3tools/shared/model";
+ import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
+ import { useAtomMount, useAtomValue } from "@effect/atom-react";
+@@ -1653,6 +1655,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     switch (token.id) {
+       case "projectIcon":
+         return projectFavicon;
++      case "stage":
++        return hasCaptainRole(thread) ? null : <ThreadStageLabel stage={resolveThreadStage(thread)} />;
+       case "projectName":
+         return props.projectDisplayName ? (
+           <span
+diff --git a/apps/web/src/components/sidebar/ThreadStageLabel.tsx b/apps/web/src/components/sidebar/ThreadStageLabel.tsx
+new file mode 100644
+index 0000000000..40abe469e3
+--- /dev/null
++++ b/apps/web/src/components/sidebar/ThreadStageLabel.tsx
+@@ -0,0 +1,30 @@
++import {
++  THREAD_STAGE_LABELS,
++  THREAD_STAGES,
++  type ThreadStage,
++} from "@t3tools/client-runtime/state/thread-stage";
++
++/** The stage's name behind a small gauge that fills as the thread nears the finish. */
++export function ThreadStageLabel({ stage }: { stage: ThreadStage }) {
++  const step = THREAD_STAGES.indexOf(stage) + 1;
++  return (
++    <span
++      data-thread-stage={stage}
++      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-secondary-label text-xs"
++    >
++      <span aria-hidden className="flex gap-px">
++        {THREAD_STAGES.map((name, index) => (
++          <span
++            key={name}
++            className={
++              index < step
++                ? "h-2 w-[3px] rounded-xs bg-current"
++                : "h-2 w-[3px] rounded-xs bg-current opacity-25"
++            }
++          />
++        ))}
++      </span>
++      {THREAD_STAGE_LABELS[stage]}
++    </span>
++  );
++}
+diff --git a/packages/client-runtime/package.json b/packages/client-runtime/package.json
+index af449b3546..06389b00f7 100644
+--- a/packages/client-runtime/package.json
++++ b/packages/client-runtime/package.json
+@@ -194,6 +194,7 @@
+     "./state/new-thread-project": "./src/state/newThreadProject.ts",
+     "./state/orchestration": "./src/state/orchestration.ts",
+     "./state/thread-links": "./src/state/threadLinks.ts",
++    "./state/thread-stage": "./src/state/threadStage.ts",
+     "./state/thread-stream": "./src/state/threadStream.ts",
+     "./state/thread-history-merge": "./src/state/threadHistoryMerge.ts",
+     "./state/orchestration-v2-projection": "./src/state/orchestrationV2Projection.ts",
+diff --git a/packages/client-runtime/src/state/threadStage.test.ts b/packages/client-runtime/src/state/threadStage.test.ts
+new file mode 100644
+index 0000000000..8489b3f890
+--- /dev/null
++++ b/packages/client-runtime/src/state/threadStage.test.ts
+@@ -0,0 +1,55 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import { resolveThreadStage, sortThreadsByStage, type ThreadStageInput } from "./threadStage.ts";
++
++type Row = ThreadStageInput & { id: string; group?: { id: string; name: string } };
++const row = (id: string, over: object = {}) =>
++  ({
++    id,
++    hasActionableProposedPlan: false,
++    hasPendingApprovals: false,
++    hasPendingUserInput: false,
++    interactionMode: "default",
++    latestRun: { status: "completed" },
++    pendingSubagentRequest: null,
++    runtime: null,
++    pullRequests: [],
++    ...over,
++  }) as unknown as Row;
++const pr = (state: string) => ({ source: "created", snapshot: { state } });
++const running = { runtime: { status: "running" } };
++
++describe("thread stage", () => {
++  it("reads the stage from the thread", () => {
++    expect(resolveThreadStage(row("a", { latestRun: null }))).toBe("new");
++    expect(resolveThreadStage(row("a", { interactionMode: "plan" }))).toBe("plan");
++    expect(resolveThreadStage(row("a", running))).toBe("working");
++    expect(resolveThreadStage(row("a", { ...running, hasPendingUserInput: true }))).toBe("needsYou");
++    expect(resolveThreadStage(row("a", { latestRun: { status: "interrupted" } }))).toBe("needsYou");
++    expect(resolveThreadStage(row("a"))).toBe("review");
++    expect(resolveThreadStage(row("a", { pullRequests: [pr("merged"), pr("open")] }))).toBe("review");
++    expect(resolveThreadStage(row("a", { pullRequests: [pr("merged")] }))).toBe("done");
++  });
++
++  it("sorts early to finished, keeps order within a stage and groups together", () => {
++    const group = { id: "g", name: "g" };
++    const rows = [
++      row("done", { pullRequests: [pr("merged")] }),
++      row("g1", { group }),
++      row("g2", { group, ...running }),
++      row("review1"),
++      row("review2"),
++      row("working", running),
++      row("new", { latestRun: null }),
++    ];
++    expect(sortThreadsByStage(rows).map((r) => r.id)).toEqual([
++      "new",
++      "g1",
++      "g2",
++      "working",
++      "review1",
++      "review2",
++      "done",
++    ]);
++  });
++});
+diff --git a/packages/client-runtime/src/state/threadStage.ts b/packages/client-runtime/src/state/threadStage.ts
+new file mode 100644
+index 0000000000..684eec080f
+--- /dev/null
++++ b/packages/client-runtime/src/state/threadStage.ts
+@@ -0,0 +1,83 @@
++import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
++
++import type { EnvironmentThreadShell } from "./models.ts";
++import { resolveThreadRequest } from "./threadStatus.ts";
++
++/** Stages of a thread's work, in sidebar order from early to finished. Settled threads keep their own shelf. */
++export const THREAD_STAGES = ["new", "plan", "working", "needsYou", "review", "done"] as const;
++export type ThreadStage = (typeof THREAD_STAGES)[number];
++
++export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
++  new: "Nové",
++  plan: "Plán",
++  working: "Robí sa",
++  needsYou: "Čaká na teba",
++  review: "Na kontrolu",
++  done: "Hotové",
++};
++
++export type ThreadStageInput = Pick<
++  EnvironmentThreadShell,
++  | "hasActionableProposedPlan"
++  | "hasPendingApprovals"
++  | "hasPendingUserInput"
++  | "interactionMode"
++  | "latestRun"
++  | "pendingGuestMessageCount"
++  | "pendingSubagentRequest"
++  | "remoteWorking"
++  | "runtime"
++> & {
++  readonly pullRequests?: EnvironmentThreadShell["pullRequests"] | undefined;
++  readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
++};
++
++const BUSY = new Set(["preparing", "queued", "starting", "running", "waiting", "idle"]);
++
++/** Where a thread stands, from state every server already sends. Losing the connection changes nothing. */
++export function resolveThreadStage(thread: ThreadStageInput): ThreadStage {
++  if (resolveThreadRequest(thread as Parameters<typeof resolveThreadRequest>[0]) !== null) {
++    return "needsYou";
++  }
++  const planning = thread.interactionMode === "plan";
++  if (thread.remoteWorking || (thread.runtime && BUSY.has(thread.runtime.status))) {
++    return planning ? "plan" : "working";
++  }
++  if (thread.runtime?.status === "failed") {
++    return thread.runtime.lastErrorClass === "usage_limit" ? "working" : "needsYou";
++  }
++  if (!thread.latestRun) return "new";
++  if (planning || thread.hasActionableProposedPlan) return "plan";
++  if (["failed", "interrupted", "cancelled"].includes(thread.latestRun.status)) return "needsYou";
++  const states = visibleThreadPullRequests(thread.pullRequests ?? []).map(
++    (link) => link.snapshot?.state ?? "open",
++  );
++  return states.length > 0 && states.every((state) => state !== "open") ? "done" : "review";
++}
++
++/** Captains (upstream PR 67294, only in the build that has them) run other threads and have no stage. */
++export const hasCaptainRole = (thread: object): boolean =>
++  Boolean((thread as { readonly captain?: unknown }).captain);
++
++/** Captains lead. Stable: threads of one stage keep their order, and a group stays together at its earliest stage. */
++export function sortThreadsByStage<
++  T extends ThreadStageInput & Pick<EnvironmentThreadShell, "group">,
++>(threads: readonly T[]): readonly T[] {
++  const rank = threads.map((thread) =>
++    hasCaptainRole(thread) ? -1 : THREAD_STAGES.indexOf(resolveThreadStage(thread)),
++  );
++  const groupRank = new Map<string, number>();
++  threads.forEach((thread, index) => {
++    if (thread.group) {
++      const id = thread.group.id;
++      groupRank.set(id, Math.min(groupRank.get(id) ?? Infinity, rank[index]!));
++    }
++  });
++  return threads
++    .map((thread, index) => ({
++      thread,
++      rank: thread.group ? groupRank.get(thread.group.id)! : rank[index]!,
++    }))
++    .sort((a, b) => a.rank - b.rank)
++    .map(({ thread }) => thread);
++}
+diff --git a/packages/client-runtime/src/threadRowLayout.ts b/packages/client-runtime/src/threadRowLayout.ts
+index c612462d2f..980d788867 100644
+--- a/packages/client-runtime/src/threadRowLayout.ts
++++ b/packages/client-runtime/src/threadRowLayout.ts
+@@ -41,6 +41,7 @@ export const SIDEBAR_ROW_ITEMS = [
+       context: "how long ago a thread was active, or its status such as Working",
+     })`Time and status`,
+   },
++  { id: "stage", label: msg("Stage") },
+   { id: "spacer", label: msg({ context: "flexible empty space in a layout" })`Spacer` },
+ ] as const satisfies ReadonlyArray<{ readonly id: SidebarRowItemId; readonly label: unknown }>;
+ 
+@@ -81,7 +82,7 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
+ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
+   top: ["projectIcon", "title:wrap", "time"],
+   middle: [],
+-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
++  bottom: ["stage", "environment:wide", "spacer", "pullRequest", "agents"],
+   hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+   keep: ["middle", "bottom"],
+ };
+diff --git a/packages/shared/src/sidebarRowLayout.ts b/packages/shared/src/sidebarRowLayout.ts
+index 004e5a7fa0..5a2227f96a 100644
+--- a/packages/shared/src/sidebarRowLayout.ts
++++ b/packages/shared/src/sidebarRowLayout.ts
+@@ -15,6 +15,7 @@ const SIDEBAR_ROW_ITEM_IDS = [
+   "agents",
+   "subagents",
+   "time",
++  "stage",
+   "spacer",
+ ] as const;
+ export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEM_IDS)[number];
+@@ -50,6 +51,7 @@ export const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout =
+   top: ["projectIcon", "projectName", "spacer", "time"],
+   middle: ["title"],
+   bottom: [
++    "stage",
+     "environment:wide",
+     "spacer",
+     "terminals",
+-- 
+2.53.0
+

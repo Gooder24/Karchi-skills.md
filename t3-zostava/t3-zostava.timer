@@ -1,0 +1,9 @@
+[Unit]
+Description=t3-zostava každých 10 minút (stavia len pri novej verzii T3 na x270)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

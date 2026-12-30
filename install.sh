@@ -329,6 +329,16 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now t3-links.timer && echo "ok t3-links.timer"
   fi
 fi
+# t3-zostava: len na asuse pripraví pre appku T3 na x270 Karchiho úpravy vzhľadu, keď tam pribudne nová verzia.
+if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
+  odkaz "$R/t3-zostava/t3-zostava" "$HOME/.local/bin/t3-zostava"
+  if ! cmp -s "$R/t3-zostava/t3-zostava.service" "$HOME/.config/systemd/user/t3-zostava.service" ||
+     ! cmp -s "$R/t3-zostava/t3-zostava.timer" "$HOME/.config/systemd/user/t3-zostava.timer" ||
+     ! systemctl --user is-enabled -q t3-zostava.timer 2>/dev/null; then
+    cp "$R"/t3-zostava/t3-zostava.{service,timer} "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now t3-zostava.timer && echo "ok t3-zostava.timer"
+  fi
+fi
 # dvor-ci: len na delli rozdeľuje CI úlohy všetkých repozitárov (runs-on: dvor) na najvoľnejší z e540, dell, asus (github/SKILL.md).
 if [ "$(uname -n)" = dell-latitude-e5440 ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"

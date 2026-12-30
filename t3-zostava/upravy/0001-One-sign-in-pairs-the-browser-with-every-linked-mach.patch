@@ -1,0 +1,104 @@
+From 7c3423c01a610c4d48ea6fb95817394a67dc65c4 Mon Sep 17 00:00:00 2001
+From: Karchi <noreply@localhost>
+Date: Wed, 30 Dec 2026 12:50:06 +0100
+Subject: [PATCH 1/3] One sign-in pairs the browser with every linked machine
+
+---
+ apps/web/src/components/AppSidebarLayout.tsx  |  2 +
+ .../AutoConnectLinkedEnvironments.tsx         | 66 +++++++++++++++++++
+ 2 files changed, 68 insertions(+)
+ create mode 100644 apps/web/src/components/AutoConnectLinkedEnvironments.tsx
+
+diff --git a/apps/web/src/components/AppSidebarLayout.tsx b/apps/web/src/components/AppSidebarLayout.tsx
+index c610de97b6..9cf35ccde1 100644
+--- a/apps/web/src/components/AppSidebarLayout.tsx
++++ b/apps/web/src/components/AppSidebarLayout.tsx
+@@ -1,4 +1,5 @@
+ import { useAtomValue } from "@effect/atom-react";
++import { AutoConnectLinkedEnvironments } from "./AutoConnectLinkedEnvironments";
+ import { useGT } from "gt-react";
+ import * as Schema from "effect/Schema";
+ import {
+@@ -521,6 +522,7 @@ export function AppSidebarLayout({
+         ) : null}
+         {children}
+         <BackgroundThreadAnnouncer />
++        {isElectron ? null : <AutoConnectLinkedEnvironments />}
+         <RecentThreadSwitcher />
+         <SidebarControl showSidebar={showSidebar} />
+         {isElectron ? <HistorySwipeNavigation /> : null}
+diff --git a/apps/web/src/components/AutoConnectLinkedEnvironments.tsx b/apps/web/src/components/AutoConnectLinkedEnvironments.tsx
+new file mode 100644
+index 0000000000..2939833e2c
+--- /dev/null
++++ b/apps/web/src/components/AutoConnectLinkedEnvironments.tsx
+@@ -0,0 +1,66 @@
++import { connectLinkedEnvironment } from "@t3tools/client-runtime/linked-thread";
++import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
++import { useEffect, useEffectEvent } from "react";
++
++import { connectPairing, reachesEnvironment } from "../connection/onboarding";
++import {
++  useEnvironmentCatalogReady,
++  useEnvironmentConnected,
++  useEnvironmentSaved,
++  usePrimaryEnvironmentId,
++} from "../state/environments";
++import { peerLinkEnvironment, useLinkedEnvironments } from "../state/peerLinks";
++import { useAtomCommand } from "../state/use-atom-command";
++
++const tried = new Set<EnvironmentId>();
++
++/**
++ * One sign-in, every machine: a browser paired with this server pairs itself with each machine
++ * the server links to, the way "Connect to interact" does for one. Each is tried once per page
++ * load, so a machine that was asleep joins on the next one.
++ */
++export function AutoConnectLinkedEnvironments() {
++  const via = usePrimaryEnvironmentId();
++  const connected = useEnvironmentConnected(via);
++  const catalogReady = useEnvironmentCatalogReady();
++  const links = useLinkedEnvironments(connected ? via : null);
++  if (via === null || !catalogReady) return null;
++  return [...links].map(([environmentId, label]) => (
++    <AutoConnect key={environmentId} via={via} environmentId={environmentId} label={label} />
++  ));
++}
++
++function AutoConnect(props: {
++  readonly via: EnvironmentId;
++  readonly environmentId: EnvironmentId;
++  readonly label: string;
++}) {
++  const { via, environmentId, label } = props;
++  const saved = useEnvironmentSaved(environmentId);
++  const quiet = { reportFailure: false, reportDefect: false } as const;
++  const requestPairing = useAtomCommand(peerLinkEnvironment.pairClient, quiet);
++  const reaches = useAtomCommand(reachesEnvironment, quiet);
++  const pair = useAtomCommand(connectPairing, quiet);
++  const connect = useEffectEvent(() => {
++    if (saved || tried.has(environmentId)) return;
++    tried.add(environmentId);
++    void connectLinkedEnvironment({
++      label,
++      requestPairing: async () => {
++        const result = await requestPairing({ environmentId: via, input: { environmentId } });
++        return result._tag === "Success" ? result.value : null;
++      },
++      reaches: async (host) => {
++        const result = await reaches({ host, environmentId });
++        return result._tag === "Success" && result.value;
++      },
++      pair: async ({ host, pairingCode }) => {
++        const result = await pair({ host, pairingCode, expectedEnvironmentId: environmentId });
++        return result._tag === "Success";
++      },
++    });
++  });
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairing starts a network exchange with another machine, once per page load
++  useEffect(() => connect(), []);
++  return null;
++}
+-- 
+2.53.0
+

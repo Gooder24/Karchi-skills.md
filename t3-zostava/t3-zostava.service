@@ -1,0 +1,9 @@
+[Unit]
+Description=Karchiho úpravy T3 Code pre x270, keď tam pribudne nová verzia
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/t3-zostava
+Nice=10
+TimeoutStartSec=45min
