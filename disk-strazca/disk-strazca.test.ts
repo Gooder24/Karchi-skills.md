@@ -17,7 +17,7 @@ function spusti(args: string[], extra: Record<string, string> = {}) {
   const stav = join(TMP, `stav-${n++}`);
   const r = spawnSync(process.execPath, [SKRIPT, ...args], {
     encoding: "utf8",
-    env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_WEFT: "", DISK_STRAZCA_MIESTA: join(TMP, "nic"), ...extra },
+    env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_WEFT: "", DISK_STRAZCA_STROJE: "", DISK_STRAZCA_MIESTA: join(TMP, "nic"), ...extra },
   });
   return { ...r, stav };
 }
@@ -156,7 +156,7 @@ describe("the daily run", () => {
     } });
     const stav = join(TMP, "stav-weft");
     const run = async (volneG: number) => {
-      const p = Bun.spawn([process.execPath, SKRIPT], { stdout: "pipe", stderr: "pipe", env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "",
+      const p = Bun.spawn([process.execPath, SKRIPT], { stdout: "pipe", stderr: "pipe", env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_STROJE: "",
         DISK_STRAZCA_MIESTA: miesto, DISK_STRAZCA_WEFT: weft, DISK_STRAZCA_WEFT_URL: `http://127.0.0.1:${server.port}`, DISK_STRAZCA_DF: df(100, volneG) } });
       return { code: await p.exited, err: await new Response(p.stderr).text() };
     };
@@ -211,4 +211,32 @@ describe("the daily run", () => {
     expect(diskRiadky(stary.stdout)).toHaveLength(1);
     expect(stary.stdout).toMatch(/^WARN  the daily space report is from /m);
   });
+});
+
+test("homes of the machines: percent limits, one message per state that got worse, retried when it did not go out", async () => {
+  const spravy: string[] = [];
+  let hore = false;
+  const server = Bun.serve({ port: 0, async fetch(r) { if (!hore) return new Response("", { status: 502 }); spravy.push(((await r.json()) as { body: string }).body); return Response.json({}); } });
+  const weft = join(TMP, "weft-domovy"); mkdirSync(weft);
+  writeFileSync(join(weft, "hermes.access_token"), "t"); writeFileSync(join(weft, "hermes.room_id"), "!r:x");
+  const stav = join(TMP, "stav-domovy");
+  const beh = async (stroje: string) => {
+    const p = Bun.spawn([process.execPath, SKRIPT], { stdout: "pipe", env: { ...process.env, DISK_STRAZCA_STAV: stav, DISK_STRAZCA_INBOX: "", DISK_STRAZCA_MIESTA: join(TMP, "nic"),
+      DISK_STRAZCA_DF: df(1000, 500), DISK_STRAZCA_WEFT: weft, DISK_STRAZCA_WEFT_URL: `http://127.0.0.1:${server.port}`, DISK_STRAZCA_STROJE: stroje } });
+    return new Response(p.stdout).text();
+  };
+  const plny = `e540 ${df(52, 1)};dell ${df(42, 12)};x270`;
+  expect(await beh(plny)).toContain("did not go out");
+  hore = true;
+  const out = await beh(plny);
+  expect(out).toMatch(/FAIL\s+home on e540: 1\.0 G free/);
+  expect(out).toMatch(/ok\s+home on dell/);
+  expect(out).toContain("x270: not reachable");
+  await beh(plny);
+  expect(spravy).toHaveLength(1);
+  expect(spravy[0]).toContain("e540 má voľných 1.0 G");
+  await beh(`e540 ${df(52, 20)}`);
+  await beh(plny);
+  expect(spravy).toHaveLength(2);
+  server.stop(true);
 });

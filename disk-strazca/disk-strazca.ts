@@ -6,6 +6,8 @@
 //                         one line in ~/inbox/inbox.md, never a second one while the first is open,
 //                         and one message to Karchi in Weft (the Hermes chat; x270 shows only Weft's notifications),
 //                         again only when the state gets worse (ok → WARN → FAIL) or after it was ok again
+//                         It also looks at the home of each machine in STROJE (on T3 OS its own volume, where e540 reached
+//                         98 % unseen on 2026-12-31) and writes to Weft the same way, by the percent limits alone.
 //   disk-strazca riadok   the line "disk" for karchi-doctor: / right now, and on WARN or FAIL where the space went at
 //                         the last daily run
 //
@@ -20,6 +22,7 @@
 //   DISK_STRAZCA_INBOX=<file>                     the inbox; empty: no inbox line
 //   DISK_STRAZCA_WEFT=<dir>                       hermes.access_token and hermes.room_id of the Weft message (default
 //                                                 ~/matrix-spike/homeserver; empty or missing files: no message)
+//   DISK_STRAZCA_STROJE="<machine> <size> <used> <available>;…"  homes in KiB instead of asking the machines; empty: none
 //   DISK_STRAZCA_WEFT_URL=<url>                   the homeserver (default http://127.0.0.1:8008)
 // Off: systemctl --user disable --now disk-strazca.timer.
 import { spawnSync } from "node:child_process";
@@ -44,6 +47,8 @@ const WEFT_URL = env.DISK_STRAZCA_WEFT_URL ?? "http://127.0.0.1:8008";
  * /tmp too: agents' verifier copies piled up 73 G there and filled asus on 2026-12-07 unseen. */
 const MIESTA = env.DISK_STRAZCA_MIESTA?.split(":").filter(Boolean) ??
   [...[".t3/scratch", ".t3", ".cache", ".local/share"].map((m) => join(HOME, m)), "/tmp"];
+/** ssh names of the machines whose home is checked; one that sleeps is left out that day. */
+const STROJE = ["asus", "x270", "dell", "e540"];
 /** Entries smaller than this are left out of the report. */
 const MIN_POLOZKA_B = 2 ** 30;
 /** A folder entry untouched this long counts as old (its mtime; only reported, never acted on). */
@@ -249,7 +254,16 @@ async function doWeftu(v: Vysledok): Promise<string | null> {
   const sprava = `${env.DISK_STRAZCA_DF ? "Skúška, čísla sú vymyslené. " : ""}${k.stav === "FAIL" ? "Disk je skoro plný" : "Na disku ubúda miesta"}: ${v.stroj.split("-")[0]} má na ${k.cesta} voľných ` +
     `${gb(k.volneB)} (${pct(100 - k.obsadenePct)}).${kde ? ` Najviac zaberá ${kde}.` : ""} Prehľad je v ~/.local/state/disk-strazca/posledny.txt; ` +
     `nič sa nemaže samo.`;
+  if (!(await posli(sprava))) return null;
+  writeFileSync(subor, `${k.stav}\n`);
+  return sprava;
+}
+
+async function posli(sprava: string): Promise<boolean> {
   const txn = `disk-strazca-${Date.now()}`;
+  const token = join(WEFT, "hermes.access_token");
+  const room = join(WEFT, "hermes.room_id");
+  if (!WEFT || !existsSync(token) || !existsSync(room)) return false;
   const url = `${WEFT_URL}/_matrix/client/v3/rooms/${encodeURIComponent(readFileSync(room, "utf8").trim())}/send/m.room.message/${txn}`;
   try {
     const r = await fetch(url, {
@@ -261,10 +275,39 @@ async function doWeftu(v: Vysledok): Promise<string | null> {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   } catch (e) {
     process.stderr.write(`disk-strazca: the Weft message did not go out (${(e as Error).message}); the next run tries again\n`);
-    return null;
+    return false;
   }
-  writeFileSync(subor, `${k.stav}\n`);
-  return sprava;
+  return true;
+}
+
+/** The homes of all machines: one message when one got worse; the last state of each is in stroje-stav.json. */
+async function domovy(): Promise<string> {
+  const fake = env.DISK_STRAZCA_STROJE;
+  const DF = 'df -kP "$HOME" | tail -1';
+  const riadky = fake !== undefined ? fake.split(";") : await Promise.all(STROJE.map(async (s) => {
+    const p = Bun.spawn(s === "asus" ? ["sh", "-c", DF] : ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", s, DF], { stdout: "pipe", stderr: "ignore" });
+    return `${s} ${(await new Response(p.stdout).text()).trim().split(/\s+/).slice(1, 4).join(" ")}`;
+  }));
+  const subor = join(STAV, "stroje-stav.json");
+  const bol: Record<string, Stav> = existsSync(subor) ? JSON.parse(readFileSync(subor, "utf8")) : {};
+  const vaha = { ok: 0, WARN: 1, FAIL: 2 };
+  const nove = { ...bol }, horsie: string[] = [], out: string[] = [];
+  for (const r of riadky) {
+    const [s, ...c] = r.trim().split(/\s+/);
+    const [celkom, obsadene, volne] = c.map(Number);
+    if (!s || c.length !== 3 || ![celkom, obsadene, volne].every((x) => Number.isFinite(x))) { if (s) out.push(`      home on ${s}: not reachable`); continue; }
+    const obsadenePct = (obsadene! / (obsadene! + volne!)) * 100;
+    // Percent only: 20 G free is a lot on e540's 52 G.
+    const st: Stav = obsadenePct > PRAHY.FAIL.obsadenePct ? "FAIL" : obsadenePct > PRAHY.WARN.obsadenePct ? "WARN" : "ok";
+    out.push(`${st.padEnd(6)}home on ${s}: ${gb(volne! * 1024)} free (${pct(100 - obsadenePct)}) of ${gb(celkom! * 1024)}`);
+    if (vaha[st] > vaha[bol[s] ?? "ok"]) horsie.push(`${s} má voľných ${gb(volne! * 1024)} (${pct(100 - obsadenePct)})`);
+    if (st === "ok" || vaha[st] > vaha[bol[s] ?? "ok"]) nove[s] = st;
+  }
+  const sprava = `${fake !== undefined ? "Skúška, čísla sú vymyslené. " : ""}Dochádza miesto na disku: ${horsie.join(", ")}.`;
+  // Not sent: the old state stays and the next run tries again.
+  const poslane = !horsie.length || await posli(sprava);
+  if (poslane) writeFileSync(subor, JSON.stringify(nove));
+  return [...out, ...(horsie.length ? [`Weft: ${poslane ? sprava : "the message did not go out"}`] : [])].join("\n") + "\n";
 }
 
 async function behDenny() {
@@ -291,6 +334,7 @@ async function behDenny() {
   const inbox = koren.stav === "ok" ? null : doInboxu(v);
   const weft = await doWeftu(v);
   process.stdout.write(text(v) + (inbox ? `Inbox: ${inbox}\n` : "") + (weft ? `Weft: ${weft}\n` : ""));
+  process.stdout.write(await domovy());
 }
 
 /** The last daily result; "zly" when it exists but is not one (hand-edited, cut short, an older shape). */

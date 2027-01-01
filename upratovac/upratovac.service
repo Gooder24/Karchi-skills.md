@@ -1,0 +1,10 @@
+[Unit]
+Description=upratovac: empties the folders of T3 threads nobody worked in for 3 days (they stay in the Google Drive backup)
+
+[Service]
+Type=oneshot
+# A login shell: bun is from vite-plus on asus, dell and e540 and from mise on x270.
+ExecStart=/bin/bash -lc 'exec bun "$HOME/.work/karchi-skills/upratovac/upratovac.ts" zmaz'
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=1h

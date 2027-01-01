@@ -318,6 +318,16 @@ if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; 
     systemctl --user daemon-reload && systemctl --user enable --now disk-strazca.timer && echo "ok disk-strazca.timer"
   fi
 fi
+# upratovac: na každom stroji s T3 denne vyprázdni priečinky vlákien, v ktorých sa 3 dni nepracovalo (Karchi, 2026-12-31).
+if [ -d "$HOME/.t3/scratch" ] && command -v systemctl >/dev/null; then
+  mkdir -p "$HOME/.config/systemd/user"
+  odkaz "$R/upratovac/upratovac.ts" "$HOME/.local/bin/upratovac"
+  if ! cmp -s "$R/upratovac/upratovac.service" "$HOME/.config/systemd/user/upratovac.service" ||
+     ! cmp -s "$R/upratovac/upratovac.timer" "$HOME/.config/systemd/user/upratovac.timer"; then
+    cp "$R"/upratovac/upratovac.{service,timer} "$HOME/.config/systemd/user/"
+    systemctl --user daemon-reload && systemctl --user enable --now upratovac.timer && echo "ok upratovac.timer"
+  fi
+fi
 # t3-links: len na asuse každý deň obnoví T3 prepojenia medzi strojmi, kým nevypršia (30-dňové tokeny T3 neobnovuje).
 if [ "$(uname -n)" = asus-vivobook-x1504v ] && command -v systemctl >/dev/null; then
   mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
