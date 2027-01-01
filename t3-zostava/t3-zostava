@@ -8,7 +8,7 @@
 # Kapitán sa sám neobnovuje: reštart by prerušil bežiacich agentov a PR nesedí na každú verziu.
 # Keď vzhľad zlyhá, ostáva predošlý a na x270 príde jedno upozornenie na verziu.
 set -euo pipefail
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"  # the timer's PATH has no bun, which sandbox needs
 R=$(dirname "$(readlink -f "$0")") REPO=$HOME/projects/t3code-karchi K=$HOME/.t3-kapitan
 S=$HOME/.local/state/t3-zostava CIEL=.local/share/t3code-karchi/web
 KAPITANI=e9071d59  # pripnutý commit PR 67294: beží mimo sandboxu, tak nech sa sám nemení
