@@ -2,7 +2,7 @@
 # The archive goes to /work/.von.tgz: smolvm cuts a command's output at 11 MB.
 # Works on the VM's own disk: the shared folder is too slow for node_modules.
 set -e
-export CI=1 NODE_OPTIONS=--max-old-space-size=5000 T3CODE_TELEMETRY_CHANNEL=dev APP_VERSION="$1"
+export CI=1 NODE_OPTIONS=--max-old-space-size=$(awk '/MemTotal/{print int($2/1024*0.78)}' /proc/meminfo) T3CODE_TELEMETRY_CHANNEL=dev APP_VERSION="$1"
 s=$(date +%s); t() { echo "## $(( $(date +%s) - s ))s $*"; }
 mkdir /b; tar -C /work -cf - . | tar -C /b -xf -; cd /b
 npm i -g pnpm@12.26.0 >/dev/null 2>&1

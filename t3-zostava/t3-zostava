@@ -20,6 +20,10 @@ co=${1:-vzhlad}
 V=${2:-$(na_x270 "pacman -Q t3code-nightly-bin" | sed -E 's/^[^ ]+ (.*)-[0-9]+$/\1/; s/_/-/')} || exit 0  # x270 spí
 case $V in *[!0-9A-Za-z.-]*|"") echo "zlá verzia: '$V'" >&2; exit 1;; esac
 if [ $# = 0 ] && grep -qxF "$V" "$S/hotova" "$S/zlyhala" 2>/dev/null; then exit 0; fi
+mem=4500; [ "$co" = kapitan ] && mem=6500  # MiB pre VM
+if [ $# = 0 ] && [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -lt $((mem + 1500)) ]; then
+  echo "asus má málo voľnej pamäte, $V skúsim pri ďalšom behu"; exit 0
+fi
 
 T=$(mktemp -d /var/tmp/t3-zostava.XXXXXX)
 koniec() {
@@ -45,7 +49,7 @@ if [ "$co" = kapitan ]; then "${G[@]}" merge -q --no-edit "$KAPITANI"; fi
 node=$(sed -nE 's/^ +"node": "([0-9.]+)".*/\1/p' package.json | head -1)
 mkdir "$T/zdroj" "$T/von"; git archive HEAD | tar x -C "$T/zdroj"; cp "$R/vnutri.sh" "$T/zdroj/.v.sh"
 cd "$T/zdroj"
-nice timeout 2400 sandbox run --rw --net --image "node:$node" --mem 6500 -- \
+nice timeout 2400 sandbox run --rw --net --image "node:$node" --mem $mem -- \
   sh .v.sh "$V" "$([ "$co" = kapitan ] && echo exe || echo web)" > "$T/log" 2>&1
 tar xzf .von.tgz -C "$T/von"
 W=$T/von/apps/web/dist
