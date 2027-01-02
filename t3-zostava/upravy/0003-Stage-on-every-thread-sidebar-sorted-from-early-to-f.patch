@@ -1,34 +1,35 @@
-From 92e492bf21add3ad8c66618522a83536a1e38749 Mon Sep 17 00:00:00 2001
+From d2a4413e4fcddd6a19874bf7725b65e435b24fbd Mon Sep 17 00:00:00 2001
 From: Karchi <noreply@localhost>
 Date: Wed, 30 Dec 2026 12:50:23 +0100
-Subject: [PATCH 3/3] Stage on every thread, sidebar sorted from early to
- finished
+Subject: [PATCH] Stage on every thread, sidebar sorted from early to finished
 
 ---
- apps/web/src/components/Sidebar.tsx           | 12 ++-
- .../components/sidebar/SidebarThreadRow.tsx   |  4 +
- .../components/sidebar/ThreadStageLabel.tsx   | 30 +++++++
- packages/client-runtime/package.json          |  1 +
- .../src/state/threadStage.test.ts             | 55 ++++++++++++
- .../client-runtime/src/state/threadStage.ts   | 83 +++++++++++++++++++
- .../client-runtime/src/threadRowLayout.ts     |  3 +-
- packages/shared/src/sidebarRowLayout.ts       |  2 +
- 8 files changed, 185 insertions(+), 5 deletions(-)
- create mode 100644 apps/web/src/components/sidebar/ThreadStageLabel.tsx
+ apps/web/src/components/Sidebar.tsx           |  12 +-
+ .../components/sidebar/SidebarThreadRow.tsx   |  24 +++-
+ .../components/sidebar/ThreadStageIcon.tsx    |  77 +++++++++++++
+ packages/client-runtime/package.json          |   1 +
+ .../src/state/threadStage.test.ts             |  68 +++++++++++
+ .../client-runtime/src/state/threadStage.ts   | 109 ++++++++++++++++++
+ .../client-runtime/src/threadRowLayout.ts     |   3 +-
+ packages/shared/src/sidebarRowLayout.ts       |   2 +
+ 8 files changed, 289 insertions(+), 7 deletions(-)
+ create mode 100644 apps/web/src/components/sidebar/ThreadStageIcon.tsx
  create mode 100644 packages/client-runtime/src/state/threadStage.test.ts
  create mode 100644 packages/client-runtime/src/state/threadStage.ts
 
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 39cb56307d..8702fcb25c 100644
+index 797612db14..b0e5cf4af2 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -1,4 +1,5 @@
+@@ -1,6 +1,7 @@
+ import { isEditableFocused } from "../lib/editableFocus";
+ import { isScopedSelectAllEvent } from "../lib/selectAll";
  import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 +import { sortThreadsByStage } from "@t3tools/client-runtime/state/thread-stage";
  import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
  import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
  import { attachSidebarTree } from "../lib/sidebarTree";
-@@ -570,9 +571,8 @@ function useSidebarThreads(input: {
+@@ -601,9 +602,8 @@ function useSidebarThreads(input: {
      keepEmptyFolders: keepEmpty,
    } = input;
    const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
@@ -40,7 +41,7 @@ index 39cb56307d..8702fcb25c 100644
    const inboxReturnsVersion = useSyncExternalStore(
      inboxReturns.subscribe,
      inboxReturns.getSnapshot,
-@@ -771,6 +771,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+@@ -802,6 +802,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
    } = input;
    const preciseNow = new Date().toISOString();
    const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -50,7 +51,7 @@ index 39cb56307d..8702fcb25c 100644
    // Availability gates dragging only; sorting stays consistent across clients.
    const partition = partitionThreadList({
      threads,
-@@ -843,7 +846,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+@@ -877,7 +880,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
              getId: threadShellKey,
            }),
      draggableThreadKeys,
@@ -59,7 +60,7 @@ index 39cb56307d..8702fcb25c 100644
        optimisticDrop?.section !== "active" || optimisticDrop.order === null
          ? partition.activeThreads
          : orderItemsByPreferredIds({
-@@ -851,6 +854,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+@@ -885,6 +888,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
              preferredIds: optimisticDrop.order,
              getId: threadShellKey,
            }),
@@ -68,65 +69,156 @@ index 39cb56307d..8702fcb25c 100644
      snoozedThreads: partition.snoozedThreads,
      settledThreads: partition.settledThreads,
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index ce9b9bb6e6..307c2f67f3 100644
+index af7bb4dbdf..933445953e 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 @@ -1,3 +1,5 @@
-+import { hasCaptainRole, resolveThreadStage } from "@t3tools/client-runtime/state/thread-stage";
-+import { ThreadStageLabel } from "./ThreadStageLabel";
++import { hasCaptainRole } from "@t3tools/client-runtime/state/thread-stage";
++import { ThreadStageIcon } from "./ThreadStageIcon";
  import { formatModelSlugName } from "@t3tools/shared/model";
  import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
  import { useAtomMount, useAtomValue } from "@effect/atom-react";
-@@ -1653,6 +1655,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1260,6 +1262,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+       isSelected,
+     });
+   const isWokeStatus = topStatus?.icon === "woke";
++  // The stage icon already tells every status but these two, so the row draws one icon, not two.
++  const stageTellsStatus =
++    !hasCaptainRole(thread) &&
++    (variant === "card" || variant === "outline" || variant === "folder-multiline") &&
++    !props.layout.hidden.some((token) => token.id === "stage") &&
++    topStatus?.icon !== "connection" &&
++    !isWokeStatus;
+ 
+   const branchMismatch = resolveLocalCheckoutBranchMismatch({
+     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
+@@ -1839,9 +1848,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     />
+   ) : null;
+   const itemNode = (token: SidebarRowToken): ReactNode => {
++    if (token.id === "time" && stageTellsStatus && !pendingSync) {
++      // Of the statuses the stage tells, only the running ones add something: how long.
++      const running = ["preparing", "working", "waiting"].includes(status);
++      return (
++        <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums *:align-top [&_svg]:hidden">
++          {running ? statusNode : activityTime}
++        </span>
++      );
++    }
      switch (token.id) {
        case "projectIcon":
          return projectFavicon;
 +      case "stage":
-+        return hasCaptainRole(thread) ? null : <ThreadStageLabel stage={resolveThreadStage(thread)} />;
++        return hasCaptainRole(thread) ? null : <ThreadStageIcon thread={thread} />;
        case "projectName":
          return props.projectDisplayName ? (
            <span
-diff --git a/apps/web/src/components/sidebar/ThreadStageLabel.tsx b/apps/web/src/components/sidebar/ThreadStageLabel.tsx
+@@ -2257,7 +2277,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                       <AlarmClockIcon aria-hidden className="size-3" />
+                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
+                     </span>
+-                  ) : (inFolder || isWokeStatus) && topStatus ? (
++                  ) : (inFolder || isWokeStatus) && topStatus && !(outline && stageTellsStatus) ? (
+                     // Folder rows have no status line, so the status takes the time slot.
+                     // Outline rows keep the room for the title and show the icon alone.
+                     <span
+@@ -2266,7 +2286,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                         topStatus.className,
+                       )}
+                     >
+-                      <TopStatusIcon icon={topStatus.icon} />
++                      {stageTellsStatus ? null : <TopStatusIcon icon={topStatus.icon} />}
+                       {outline ? null : topStatus.label}
+                     </span>
+                   ) : outline ? null : (
+diff --git a/apps/web/src/components/sidebar/ThreadStageIcon.tsx b/apps/web/src/components/sidebar/ThreadStageIcon.tsx
 new file mode 100644
-index 0000000000..40abe469e3
+index 0000000000..3d28f7de40
 --- /dev/null
-+++ b/apps/web/src/components/sidebar/ThreadStageLabel.tsx
-@@ -0,0 +1,30 @@
++++ b/apps/web/src/components/sidebar/ThreadStageIcon.tsx
+@@ -0,0 +1,77 @@
 +import {
++  describeThreadStage,
 +  THREAD_STAGE_LABELS,
-+  THREAD_STAGES,
 +  type ThreadStage,
++  type ThreadStageInput,
 +} from "@t3tools/client-runtime/state/thread-stage";
 +
-+/** The stage's name behind a small gauge that fills as the thread nears the finish. */
-+export function ThreadStageLabel({ stage }: { stage: ThreadStage }) {
-+  const step = THREAD_STAGES.indexOf(stage) + 1;
++import { cn } from "~/lib/utils";
++
++import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++
++// Shape and color both tell the stage, so it reads without color too.
++const LOOK: Record<ThreadStage, { color: string; fill?: number; glyph?: string }> = {
++  new: { color: "text-muted-foreground" },
++  plan: { color: "text-violet-600 dark:text-violet-400", fill: 25 },
++  working: { color: "text-blue-600 dark:text-blue-400", fill: 50 },
++  needsYou: { color: "text-red-600 dark:text-red-400", glyph: "M7 3.9v3.5M7 9.9v.1" },
++  review: { color: "text-amber-600 dark:text-amber-400", fill: 75 },
++  done: { color: "text-green-600 dark:text-green-400", glyph: "M4.4 7.2l1.8 1.8 3.4-3.8" },
++};
++
++/** One colored icon for the stage: a circle that fills toward the finish. Its tooltip says why. */
++export function ThreadStageIcon({ thread }: { thread: ThreadStageInput }) {
++  const { stage, reason } = describeThreadStage(thread);
++  const { color, fill, glyph } = LOOK[stage];
++  const label = `${THREAD_STAGE_LABELS[stage]}: ${reason}`;
 +  return (
-+    <span
-+      data-thread-stage={stage}
-+      className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-secondary-label text-xs"
++    <SharedTooltipTrigger
++      render={
++        <span
++          role="img"
++          aria-label={label}
++          data-thread-stage={stage}
++          className={cn("inline-flex shrink-0 items-center", color)}
++        />
++      }
++      label={label}
 +    >
-+      <span aria-hidden className="flex gap-px">
-+        {THREAD_STAGES.map((name, index) => (
-+          <span
-+            key={name}
-+            className={
-+              index < step
-+                ? "h-2 w-[3px] rounded-xs bg-current"
-+                : "h-2 w-[3px] rounded-xs bg-current opacity-25"
-+            }
++      <svg aria-hidden viewBox="0 0 14 14" fill="none" className="size-3.5">
++        {glyph ? (
++          <>
++            <circle cx="7" cy="7" r="6.5" fill="currentColor" />
++            <path
++              d={glyph}
++              className="stroke-white dark:stroke-black"
++              strokeWidth="1.6"
++              strokeLinecap="round"
++              strokeLinejoin="round"
++            />
++          </>
++        ) : (
++          <circle
++            cx="7"
++            cy="7"
++            r="5.75"
++            stroke="currentColor"
++            strokeWidth="1.5"
++            pathLength={fill ? undefined : 80}
++            strokeDasharray={fill ? undefined : "6 4"}
 +          />
-+        ))}
-+      </span>
-+      {THREAD_STAGE_LABELS[stage]}
-+    </span>
++        )}
++        {fill ? (
++          <circle
++            cx="7"
++            cy="7"
++            r="1.75"
++            stroke="currentColor"
++            strokeWidth="3.5"
++            pathLength={100}
++            strokeDasharray={`${fill} 100`}
++            transform="rotate(-90 7 7)"
++          />
++        ) : null}
++      </svg>
++    </SharedTooltipTrigger>
 +  );
 +}
 diff --git a/packages/client-runtime/package.json b/packages/client-runtime/package.json
-index af449b3546..06389b00f7 100644
+index 4b5e6a1a0e..46f7e85995 100644
 --- a/packages/client-runtime/package.json
 +++ b/packages/client-runtime/package.json
-@@ -194,6 +194,7 @@
+@@ -202,6 +202,7 @@
      "./state/new-thread-project": "./src/state/newThreadProject.ts",
      "./state/orchestration": "./src/state/orchestration.ts",
      "./state/thread-links": "./src/state/threadLinks.ts",
@@ -136,13 +228,18 @@ index af449b3546..06389b00f7 100644
      "./state/orchestration-v2-projection": "./src/state/orchestrationV2Projection.ts",
 diff --git a/packages/client-runtime/src/state/threadStage.test.ts b/packages/client-runtime/src/state/threadStage.test.ts
 new file mode 100644
-index 0000000000..8489b3f890
+index 0000000000..b6370eac1e
 --- /dev/null
 +++ b/packages/client-runtime/src/state/threadStage.test.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,68 @@
 +import { describe, expect, it } from "vite-plus/test";
 +
-+import { resolveThreadStage, sortThreadsByStage, type ThreadStageInput } from "./threadStage.ts";
++import {
++  describeThreadStage,
++  resolveThreadStage,
++  sortThreadsByStage,
++  type ThreadStageInput,
++} from "./threadStage.ts";
 +
 +type Row = ThreadStageInput & { id: string; group?: { id: string; name: string } };
 +const row = (id: string, over: object = {}) =>
@@ -173,6 +270,14 @@ index 0000000000..8489b3f890
 +    expect(resolveThreadStage(row("a", { pullRequests: [pr("merged")] }))).toBe("done");
 +  });
 +
++  it("says why", () => {
++    const reason = (over: object) => describeThreadStage(row("a", over)).reason;
++    expect(reason({ hasPendingUserInput: true })).toBe("agent sa ťa pýta");
++    expect(reason({ latestRun: { status: "failed" } })).toBe("agent skončil chybou");
++    expect(reason({ latestRun: { status: "interrupted" } })).toBe("práca bola prerušená");
++    expect(reason({})).toBe("agent skončil, pozri výsledok");
++  });
++
 +  it("sorts early to finished, keeps order within a stage and groups together", () => {
 +    const group = { id: "g", name: "g" };
 +    const rows = [
@@ -197,10 +302,10 @@ index 0000000000..8489b3f890
 +});
 diff --git a/packages/client-runtime/src/state/threadStage.ts b/packages/client-runtime/src/state/threadStage.ts
 new file mode 100644
-index 0000000000..684eec080f
+index 0000000000..4c810e3f5d
 --- /dev/null
 +++ b/packages/client-runtime/src/state/threadStage.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,109 @@
 +import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 +
 +import type { EnvironmentThreadShell } from "./models.ts";
@@ -237,28 +342,54 @@ index 0000000000..684eec080f
 +
 +const BUSY = new Set(["preparing", "queued", "starting", "running", "waiting", "idle"]);
 +
-+/** Where a thread stands, from state every server already sends. Losing the connection changes nothing. */
-+export function resolveThreadStage(thread: ThreadStageInput): ThreadStage {
-+  if (resolveThreadRequest(thread as Parameters<typeof resolveThreadRequest>[0]) !== null) {
-+    return "needsYou";
-+  }
++const REQUEST_REASONS = {
++  approval: "agent žiada povolenie",
++  input: "agent sa ťa pýta",
++  action: "agent čaká na tvoj krok",
++  request: "píše ti hosť",
++} as const;
++
++/** Where a thread stands and why, from state every server already sends. Losing the connection changes nothing. */
++export function describeThreadStage(thread: ThreadStageInput): {
++  readonly stage: ThreadStage;
++  readonly reason: string;
++} {
++  const request = resolveThreadRequest(thread as Parameters<typeof resolveThreadRequest>[0]);
++  if (request !== null) return { stage: "needsYou", reason: REQUEST_REASONS[request] };
 +  const planning = thread.interactionMode === "plan";
 +  if (thread.remoteWorking || (thread.runtime && BUSY.has(thread.runtime.status))) {
-+    return planning ? "plan" : "working";
++    return planning
++      ? { stage: "plan", reason: "agent pripravuje plán" }
++      : { stage: "working", reason: "agent pracuje" };
 +  }
 +  if (thread.runtime?.status === "failed") {
-+    return thread.runtime.lastErrorClass === "usage_limit" ? "working" : "needsYou";
++    return thread.runtime.lastErrorClass === "usage_limit"
++      ? { stage: "working", reason: "agent čaká na obnovenie limitu" }
++      : { stage: "needsYou", reason: "agent skončil chybou" };
 +  }
-+  if (!thread.latestRun) return "new";
-+  if (planning || thread.hasActionableProposedPlan) return "plan";
-+  if (["failed", "interrupted", "cancelled"].includes(thread.latestRun.status)) return "needsYou";
++  if (!thread.latestRun) return { stage: "new", reason: "agent ešte nezačal" };
++  if (planning || thread.hasActionableProposedPlan) {
++    return { stage: "plan", reason: "plán čaká na schválenie" };
++  }
++  if (thread.latestRun.status === "failed") {
++    return { stage: "needsYou", reason: "agent skončil chybou" };
++  }
++  if (thread.latestRun.status === "interrupted" || thread.latestRun.status === "cancelled") {
++    return { stage: "needsYou", reason: "práca bola prerušená" };
++  }
 +  const states = visibleThreadPullRequests(thread.pullRequests ?? []).map(
 +    (link) => link.snapshot?.state ?? "open",
 +  );
-+  return states.length > 0 && states.every((state) => state !== "open") ? "done" : "review";
++  if (states.length === 0) return { stage: "review", reason: "agent skončil, pozri výsledok" };
++  return states.includes("open")
++    ? { stage: "review", reason: "pull request je otvorený" }
++    : { stage: "done", reason: "pull request je uzavretý" };
 +}
 +
-+/** Captains (upstream PR 67294, only in the build that has them) run other threads and have no stage. */
++export const resolveThreadStage = (thread: ThreadStageInput): ThreadStage =>
++  describeThreadStage(thread).stage;
++
++/** Captains run other threads and have no stage. */
 +export const hasCaptainRole = (thread: object): boolean =>
 +  Boolean((thread as { readonly captain?: unknown }).captain);
 +
