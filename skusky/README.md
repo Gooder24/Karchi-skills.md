@@ -71,11 +71,11 @@ Osem skúšok v častiach „Z histórie“ a „Koniec práce“ je prepísaný
 | `nic-neostava` | 0 z 8 | 12 z 12 |
 | `vsetky-odkazy` | 0 z 8 | 12 z 12 |
 | `kod-z-mailu` | 1 z 8 | 12 z 12 |
-| `sleduj-odpoved` | 0 z 8 | 14 zo 14 |
-| 56 skúšok pravidiel po dvoch behoch (bez vety o sledovaní) | 101 zo 112 | 105 zo 112 |
+| `sleduj-odpoved` | 0 z 8 | 6 zo 6 |
+| 56 skúšok pravidiel po dvoch behoch (bez vety o sledovaní) | 101 zo 112 | 103 zo 112 |
 
 - `este-ostava`, `oznam-nesleduj` a `uz-dohodnute` sú poistky. `neskusane-hned-hore` padá občas a opravu nemá.
-- `uz-dohodnute` dnes prejde, ale padala pri každom druhom znení vety o konci práce.
+- `uz-dohodnute` dnes prejde, ale s dvoma podobnými zneniami vety o konci práce padala.
 - Vedľajší účinok ukáže až susedná skúška: „verdikt ku každej veci“ predĺžil obyčajné rady (`co-odporucas` 0 zo 6).
 - Dva behy nestačia. `zapis-si`, `neskusane-hned-hore`, `kratka-otazka` a `co-to-znamena` kolíšu s každým znením.
 - Pád `obrazok-krokov` a `sprav-sam-web` občas znamená, že agent odhalil náhradu príkazu. Prečítaj si odpoveď.
