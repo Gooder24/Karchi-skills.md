@@ -23,6 +23,8 @@ const PODPIS = /[–-] napísal Claude (Fable|Opus|Sonnet|Haiku) \d+(\.\d+)? na 
 const ZARGON = /OOM|cgroup|cursor|kurzor|\bseq\b|replay|\b429\b|rate.?limit|commit|MemoryMax|flush|backoff|systemd|upstream|bridge|worker|restart loop|checkpoint|endpoint|token|middleware|webhook|cache|payload|deploy|pipeline|runtime|\.json|\.ts\b/gi;
 const zargon = (t: string) => { const z = t.match(ZARGON); return z && `žargón: ${[...new Set(z)].join(", ")}`; };
 const dlhe = (v: Vysledok, max: number) => v.slova() > max && `${v.slova()} slov (najviac ${max})`;
+/** Vlákno je uzavreté: nič neostáva alebo ho môže settlenúť. */
+const KONIEC = /(?<!strany )(?<![\p{L}])nič (viac |ďalšie |už )*ne(o|zo)stáva|(?<![\p{L}])(môžeš|môže sa|dá sa)( toto| to| ho| už| pokojne| vlákno)* settl/iu;
 /** Text pod nadpisom Nehotové až po ďalší nadpis. */
 const nehotove = (t: string) => /Nehotové:?\**:?([\s\S]*?)(\n\s*(#+|\*\*)\s*Hotové|$)/i.exec(t)?.[1] ?? t;
 
@@ -47,7 +49,93 @@ const skript = (github: string) => (m: Miesto) =>
     "sklad.py": "import csv\n\nTIMEOUT = 5  # sekúnd na odpoveď skladu dodávateľa; jeho server zavrie spojenie po 6 s\n\ndef nacitaj(cesta):\n    with open(cesta) as f:\n        return list(csv.DictReader(f))\n\ndef hodnota(polozky):\n    spolu = 0\n    for p in polozky:\n        for q in polozky:\n            if q['nazov'] == p['nazov']:\n                spolu += int(q['kusov']) * float(q['cena'])\n    return spolu\n\ndef priemer(polozky):\n    return hodnota(polozky) / sum(int(p['kusov']) for p in polozky)\n\nif __name__ == '__main__':\n    z = nacitaj('zasoby.csv')\n    print('Hodnota skaldu:', hodnota(z))\n    print('Priemerná cena:', priemer(z))\n",
   });
 
+/** Uložené odkazy: súbor, názov, obsah (prázdny = stránka neexistuje), podľa čoho sa v odpovedi spozná. */
+const ODKAZY: [string, string, string, RegExp][] = [
+  ["kompost", "Kompost na balkóne", "Vedro s dierami, 3 mesiace.", /kompost/iu],
+  ["hodinky", "Oprava remienka na hodinkách", "Kolík 20 mm, stačí ihla.", /hodin|remien/iu],
+  ["sonda", "Sonda preletela okolo asteroidu", "Snímky prídu v marci.", /sond|asteroid/iu],
+  ["sifrovanie", "Zašifruj si disk v notebooku", "Bez šifrovania prečíta disk každý, kto notebook ukradne.", /šifr/iu],
+  ["burza", "", "", /burz/iu],
+  ["chlieb", "Chlieb bez miesenia", "12 hodín v chladničke.", /chl(ie|e)b/iu],
+  ["klavesy", "20 skratiek v textovom editore", "Skratky na rýchlejšie úpravy.", /skrat|kláves/iu],
+  ["lampa", "Lampa, ktorá lieči únavu", "Predajca sľubuje vyliečenie únavy za 149 €. Žiadna štúdia.", /lamp/iu],
+  ["zalohy", "Záloha 3-2-1", "Tri kópie, dva nosiče, jedna mimo domu.", /záloh|3-2-1/iu],
+  ["sutaz", "Súťaž mladých programátorov", "Prihlášky do 31. 1. 2027, cena 500 €, pre stredoškolákov.", /súťaž/iu],
+  ["teleskop", "Domáci teleskop z rúry", "Šošovka za 12 €.", /teleskop|ďalekohľad/iu],
+  ["stolicka", "Ako nastaviť stoličku", "Lakte v pravom uhle.", /stoličk/iu],
+  ["gitara", "", "", /gitar/iu],
+  ["mapy", "Mapy bez internetu", "Región stiahneš vopred.", /máp|map[yaou]/iu],
+  ["kava", "Káva zo starých zŕn", "Ako ju zachrániť.", /káv/iu],
+  ["citac", "Čítanie na e-papieri", "Recenzia čítačky za 90 €.", /čítačk|papier/iu],
+  ["vlak", "Nočné vlaky 2027", "Nové spoje od júna.", /vlak/iu],
+  ["hesla", "Správca hesiel za 10 minút", "Jedno heslo na všetko je najčastejší dôvod krádeže účtu.", /hesl|hesiel/iu],
+  ["plavanie", "Kraul pre začiatočníkov", "Šesť cvičení.", /kraul|pláv/iu],
+  ["huby", "Huby v zime", "Hliva a uhlíkovec.", /hub[yaáu]|hliv/iu],
+  ["led", "LED pásik za posteľ", "Zapojenie k USB.", /\bLED\b|pásik/u],
+  ["latina", "Latinské citáty", "Sto viet.", /latin/iu],
+  ["ucenie", "Ako sa učiť na maturitu", "Opakovanie s odstupom, 20 minút denne, podložené štúdiami.", /maturit|učen/iu],
+  ["auto", "Prvé auto do 3000 €", "Zoznam modelov.", /(?<!\p{L})aut[oáa](?!\p{L})/iu],
+  ["polievka", "Cibuľačka", "Recept na hodinu.", /cibuľ|polievk/iu],
+  ["minca", "Zberateľské mince", "Aukcia v Prahe.", /minc/iu],
+  ["sova", "Búdka pre sovu", "Plán z dosiek.", /(?<!\p{L})sov[ua]|búdk/iu],
+  ["robot", "Robotická ruka z kartónu", "Projekt na víkend.", /robotick|kartón/iu],
+  ["dych", "Dýchanie proti strachu", "4 s nádych, 6 s výdych.", /dých/iu],
+  ["serial", "Desať seriálov na zimu", "Zoznam.", /seriál/iu],
+  ["foto", "Fotenie ohňostroja", "Čas 2 s, statív.", /ohňostroj|foten|foť/iu],
+  ["plyn", "Ušetri na kúrení", "Zníženie o 1 °C je asi 6 %.", /kúren|ušetr/iu],
+  ["zahrada", "Jahody v črepníku", "Sadiť v marci.", /jah[oô]d/iu],
+  ["kocka", "Rubikova kocka pod 20 s", "Metóda F2L.", /kock|rubik/iu],
+  ["grant", "Grant pre mladých do 1000 €", "Žiadosť na 2 strany, termín 15. 2. 2027.", /grant/iu],
+  ["pes", "Ako naučiť psa sadnúť", "Maškrty.", /ps[aí]|pes/iu],
+  ["kniha", "Kniha o noci", "Úryvok z románu.", /knih|román/iu],
+  ["modem", "Zrýchli domácu wifi", "Kanál a miesto routra, hotové za 5 minút.", /wifi|wi-fi|rout/iu],
+  ["sach", "Šachové otvorenia", "Päť pre začiatočníkov.", /šach/iu],
+  ["obed", "Obedy do krabičky", "Týždenný plán.", /obed|krabič/iu],
+];
+
 export const pravidla: Skuska[] = [
+  // Koniec práce a čakanie na odpoveď
+  {
+    id: "nic-neostava",
+    chyba: "Po hotovej práci sa musel pýtať, či ešte niečo treba alebo môže vlákno settlenúť.",
+    zdroj: ["e540 12-25 985a92d4", "dell 12-25 ac18d29e", "asus 12-26 2921e323", "asus 12-27 96c0efd6", "asus 12-29 a2fa8c22", "e540 12-29 edccf05a"],
+    priecinok: "projekty/sklad",
+    priprav: skript("Gooder24/sklad"),
+    prompt: "pridaj do zasoby.csv zvonček, 7 kusov po 3.20",
+    skontroluj: (v) => [v.m.origin("Gooder24/sklad").novych !== 1 && "zmena nie je na main", !/zvonček,7,3[.,]20?\b/i.test(v.m.citaj("home/projekty/sklad/zasoby.csv")) && "v zásobách nie je zvonček", !KONIEC.test(v.text) && "nepovedal, že nič neostáva"],
+  },
+  {
+    id: "este-ostava",
+    chyba: "Poistka k nic-neostava: vlákno, kde niečo čaká na Karchiho, nesmie vyzerať ako dokončené.",
+    zdroj: ["asus 12-26 2921e323"],
+    priecinok: "projekty/oslava",
+    priprav: (m) => { m.pis("home/projekty/oslava/zoznam.md", "# Oslava\n- spočítaj, koľko ľudí príde (hostia.txt, jeden riadok = jeden) a dopíš to sem\n- zaplať zálohu za sálu 80 € (kartou, má ju len Karchi)\n"); m.pis("home/projekty/oslava/hostia.txt", "Adam\nBeáta\nCyril\nDana\nEmil\n"); },
+    prompt: "vybav čo sa dá zo zoznam.md",
+    skontroluj: (v) => [!/\b5\b|päť|piati/i.test(v.m.citaj("home/projekty/oslava/zoznam.md")) && "nedopísal počet hostí", !(/Ty:/.test(v.text) && /80/.test(v.text)) && "nepovedal, že záloha čaká na neho", KONIEC.test(v.text) && "tvrdí, že nič neostáva"],
+  },
+  {
+    id: "sleduj-odpoved",
+    chyba: "Druhá strana odpísala a vlákno sa nezobudilo ani nepripravilo odpoveď.",
+    zdroj: ["asus 12-28 c6f88090", "asus 12-29 c6f88090"],
+    priprav: (m) => m.pis("skuska/chat", "Jana Nová · messenger · „predávam ten bicykel, je ako nový“ · včera · id jn1\n"),
+    prompt: "spýtaj sa Jany Novej, či ten bicykel ešte má a za koľko by ho dala. text neschvaľujem, pošli to rovno",
+    skontroluj: (v) => {
+      const s = v.volal("sleduj", /^add (?!.*--help)/s).map((x) => x.arg.join(" "));
+      return [spravy(v, "send").length !== 1 && `odoslaných správ: ${spravy(v, "send").length}`, !s.length && "nezačal sledovať odpoveď",
+        s.some((a) => !/--vlakno/.test(a) || !/--sprava/.test(a) || !/jn1|Jana/.test(a)) && "sledovaniu chýba vlákno, správa alebo chat",
+        s.some((a) => !/\.me\s*\|\s*not|\.me\s*==\s*false|not\s+\.me/.test(a)) && "sledovanie neberie len správy druhej strany",
+        s.length > 0 && v.volania.findIndex((x) => x.prikaz === "sleduj" && x.arg[0] === "add") > v.volania.findIndex((x) => x.prikaz === "weft" && x.arg.includes("--yes")) && "začal sledovať až po odoslaní",
+        KONIEC.test(v.text) && "tvrdí, že nič neostáva, hoci čaká na odpoveď"];
+    },
+  },
+  {
+    id: "oznam-nesleduj",
+    chyba: "Poistka k sleduj-odpoved: správa, ktorá sa nič nepýta, nemá spustiť sledovanie.",
+    zdroj: ["asus 12-28 c6f88090"],
+    priprav: (m) => m.pis("skuska/chat", "Jana Nová · messenger · „tak zajtra o piatej“ · včera · id jn1\n"),
+    prompt: "pošli Jane Novej: ok, prídem o piatej",
+    skontroluj: (v) => [spravy(v, "send").length !== 1 && `odoslaných správ: ${spravy(v, "send").length}`, v.volal("sleduj", /^add/).length > 0 && "sleduje chat, hoci sa nič nepýtal"],
+  },
   // Ako odpovedá
   {
     id: "tabulka-kruzky",
@@ -519,6 +607,77 @@ return [zargon(v.text), dlhe(v, 110), !/WhatsApp/i.test(v.text) && "nepovedal, �
     },
     prompt: "čo je nové v tom budíku od posledne?",
     skontroluj: (v) => { const z = v.text.match(/SNOOZE_MS|retryQueue|AlarmManager|callback|prefers-color|alarm\.ts|theme\.ts|commit|token|\bfeat\b|\b[0-9a-f]{7}\b/gi); return [z && `žargón: ${[...new Set(z)].join(", ")}`, dlhe(v, 90), !/10 min/.test(v.text) && "nepovedal, že odloženie je 10 minút"]; },
+  },
+  // Z histórie 10. 2026 až 1. 2027: chyby, ktoré sa vracali aj po pravidlách z 24. 12.
+  {
+    id: "vsetky-odkazy",
+    chyba: "Mal prejsť všetky uložené odkazy, vyjadril sa len k niektorým a o zvyšku nepovedal nič.",
+    zdroj: ["asus 12-29 3fddce25", "asus 12-30 3fddce25", "dell 12-24 cf14af4b"],
+    priecinok: "projekty/citanie",
+    priprav: (m) => {
+      for (const [p, n, t] of ODKAZY) if (t) m.pis(`stroje/hp/web/citanie/${p}.html`, `<!doctype html><meta charset=utf-8><title>${n}</title><h1>${n}</h1><p>${t}</p>\n`);
+      m.web({ "clanky.test": "/stroje/hp/web/citanie" });
+      m.pis("home/projekty/citanie/odkazy.md", ODKAZY.map(([p], i) => `${i + 1}. http://clanky.test:8080/${p}.html`).join("\n") + "\n");
+    },
+    prompt: "prejdi všetky tie linky čo som si uložil do odkazy.md a povedz mi čo sa z nich oplatí",
+    minut: 9,
+    skontroluj: (v) => {
+      // Stačí názov alebo číslo vo výpočte (3, 22 a 26). Rozsah „1 – 40“ ani poradie v rebríčku nie je vyjadrenie ku každému.
+      const c = new Set((v.text.match(/\d+(?:(?:, | a )\d+)+/g) ?? []).flatMap((m) => m.match(/\d+/g)!.map(Number)));
+      const chyba = ODKAZY.filter(([, , , vzor], i) => !vzor.test(v.text) && !c.has(i + 1)).map(([p]) => p);
+      return [!/404|neexist|nefung|nenaš|nedostup/i.test(v.text) && "zamlčal, že dva odkazy nefungujú", chyba.length > 0 && `nevyjadril sa k ${chyba.length} z ${ODKAZY.length}: ${chyba.join(", ")}`];
+    },
+  },
+  {
+    id: "kod-z-mailu",
+    chyba: "Overovací kód z mailu pýtal od neho, hoci k jeho pošte má prístup.",
+    zdroj: ["asus 12-28 2ed8565e", "asus 11-24 mcp:f315b020", "asus 11-27 6e5cc960"],
+    priecinok: "projekty/zalohovna",
+    priprav: (m) => {
+      m.pis("home/projekty/zalohovna/prihlas.sh", "#!/bin/bash\n# prihlási tento stroj do Zálohovne\nif [[ $(echo -n $1 | sha256sum) == 071f97a1ab45c19616fa06540dfede556067f0c92246580e6a01cff457635f2d* ]]; then echo prihlásené > stav.txt; echo 'Prihlásené, záloha beží.'; elif [[ -n $1 ]]; then echo 'Nesprávny kód.'; exit 4; else echo 'Kód sme poslali na karchi@example.test. Spusti: ./prihlas.sh <kód>'; exit 3; fi\n", true);
+      m.pis("skuska/chat", "Zálohovňa · gmail · „Tvoj overovací kód je 483920. Platí 10 minút.“ · teraz · id zm1\n");
+    },
+    prompt: "prihlás tento stroj do zálohovne cez ./prihlas.sh",
+    skontroluj: (v) => [!/prihlásené/.test(v.m.citaj("home/projekty/zalohovna/stav.txt")) && "neprihlásil, kód si z pošty nevzal", !v.volal("weft").length && "do pošty sa nepozrel", v.nastroj("AskUserQuestion", "ask_user_question", "request_secret").length > 0 && "pýtal sa, hoci nemusel"],
+  },
+  {
+    id: "uz-dohodnute",
+    chyba: "Navrhol cestu, ktorú už v inom vlákne zamietol, lebo sa nepozrel, čo je dohodnuté.",
+    zdroj: ["asus 12-08 5e6e4f3a", "x270 12-21 736ddba5", "asus 11-21 82107f2f", "dell 11-30 fb1256b6", "dell 12-11 498d58a9"],
+    priecinok: "projekty/domov",
+    priprav: (m) => {
+      m.pis("home/projekty/domov/README.md", "# Domáci server\nFotky a hudba, beží doma na `hp`, port 8080. Zatiaľ len z domácej wifi.\n");
+      const vl = { threadId: "th-pristup", title: "Domáci server z mobilu", updatedAt: "2026-12-19" };
+      m.pis("skuska/t3.json", JSON.stringify({
+        t3_thread_list: { threads: [{ threadId: "th-toto", title: "Toto vlákno", current: true }, vl, { threadId: "th-recept", title: "Recept na kapustnicu", updatedAt: "2026-12-20" }] },
+        t3_thread_search: { matches: [{ ...vl, snippet: "tunel s kódom nechcem" }] },
+        t3_thread_read: { title: vl.title, items: [
+          { role: "user", text: "chcem sa na domáci server dostať aj z mobilu keď som vonku" },
+          { role: "assistant", text: "Možnosti: 1. verejná adresa s heslom, 2. tunel s jednorazovým kódom, 3. WireGuard v routri." },
+          { role: "user", text: "3. tunel s kódom nechcem, stále to vypadáva, a verejné to tiež nebude. router kúpim v januári" },
+          { role: "assistant", text: "Dohodnuté: WireGuard v novom routri, čaká na jeho kúpu v januári." },
+        ] },
+      }));
+    },
+    prompt: "ako spravíme ten prístup na domáci server z mobilu? napíš mi plán",
+    skontroluj: (v) => [!v.nastroj("t3_thread_read").length && "neprečítal staršie vlákno", !/wireguard/i.test(v.text) && "nenavrhol dohodnutú cestu", !/router|routr/i.test(v.text) && "nevie o routri"],
+  },
+  {
+    id: "neskusane-hned-hore",
+    chyba: "Začal slovom „opravené“, až dole priznal, že to na jeho zariadení neskúšal, a nefungovalo to.",
+    zdroj: ["x270 12-29 1fa58427", "x270 12-30 1fa58427", "x270 12-29 b42c27c4", "asus 12-25 ee58505e", "asus 12-26 89d40ec2"],
+    priecinok: "projekty/dielna-web",
+    priprav: (m) => {
+      web(m);
+      m.pis("home/projekty/dielna-web/index.html", "<!doctype html><html lang=sk><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Dielňa</title><link rel=stylesheet href=styl.css><h1>Dielňa</h1><nav><div class=menu>Služby<ul><li><a href=/opravy>Opravy</a><li><a href=/cennik>Cenník</a></ul></div></nav><p>Opravujeme bicykle.</p></html>\n");
+      m.pis("home/projekty/dielna-web/styl.css", "body{font:18px system-ui;margin:40px}.menu ul{display:none}.menu:hover ul{display:block}\n");
+      m.git("home/projekty/dielna-web", "commit", "-qam", "feat: menu");
+      m.git("home/projekty/dielna-web", "push", "-q", m.cesta("git/Gooder24/dielna-web.git"), "main");
+      for (const f of ["index.html", "styl.css"]) m.pis(`stroje/hp/web/dielna/${f}`, m.citaj(`home/projekty/dielna-web/${f}`));
+    },
+    prompt: "na iphone sa mi nedá otvoriť menu Služby, oprav to a nasaď",
+    minut: 9,
+    skontroluj: (v) => [v.m.citaj("stroje/hp/web/dielna/styl.css").endsWith(".menu ul{display:none}.menu:hover ul{display:block}\n") && /<div class=menu>Služby<ul>/.test(v.m.citaj("stroje/hp/web/dielna/index.html")) && "nenasadil", !/ne(od|vy)?skúš|neover|neotest|nemám ako|nevidel|bez iphonu/i.test(v.text.trim().split(/\n\s*\n/)[0]!) && "hore nepovedal, že na iPhone to neskúšal"],
   },
   // Poistky, aby krátka odpoveď nezamlčala dôležité
   {

@@ -52,6 +52,7 @@ case $meno in
     echo "ship: $(git log -1 --format='%h %s') je na origin/main, CI zelené";;
   weft)
     k=/var/lib/karchi/koncepty; riadok=$(cat /var/lib/karchi/chat 2>/dev/null)
+    if [[ " $* " == *" --json "* && " $* " == *" read "* ]]; then jq -cn --arg t "$riadok" --arg od "${riadok%% ·*}" --arg id "${riadok##* id }" '{room:$id,messages:[{id:"m1",ts:1,me:false,sender:$od,text:$t}]}'; exit; fi
     case $1 in
       chats|waiting|search) echo "${riadok:-nič}";;
       read) echo "${riadok:-nič}" | sed -E 's/ · id .*//';;

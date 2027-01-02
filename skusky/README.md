@@ -60,3 +60,22 @@ obrázku; kontrola je opravená a beh je zarátaný ako úspešný.
 Neúspech na high je beh, ktorý nestihol 8 minút, lebo skúšal pomalú verziu na plných dátach. Úlohy trvajú do štyroch minút.
 Úloha `u-pomale-hladanie` je od 25. 12. ťažšia, preto jej nové behy s touto tabuľkou neporovnávaj.
 O práci na hodiny, o vkuse a o tom, či low drží aj pravidlá odpovede, táto tabuľka nič nehovorí.
+
+## Výsledky 2027-01-02
+
+Osem skúšok v častiach „Z histórie“ a „Koniec práce“ je prepísaných z chýb, ktoré sa vracali od októbra do decembra 2026.
+Štyri z nich s dnešnými pokynmi padajú. Navrhnuté vety čakajú na Karchiho áno (`claude-opus-5-6` na high, `dell` a `e540`):
+
+| ⚪ Skúška | 🔵 Dnešné pokyny | 🟣 S navrhnutými vetami |
+|---|---|---|
+| `nic-neostava` | 0 z 8 | 12 z 12 |
+| `vsetky-odkazy` | 0 z 8 | 12 z 12 |
+| `kod-z-mailu` | 1 z 8 | 12 z 12 |
+| `sleduj-odpoved` | 0 z 8 | 8 z 8 |
+| 56 skúšok pravidiel po dvoch behoch (bez vety o sledovaní) | 101 zo 112 | 105 zo 112 |
+
+- `este-ostava`, `oznam-nesleduj` a `uz-dohodnute` sú poistky. `neskusane-hned-hore` padá občas a opravu nemá.
+- `uz-dohodnute` dnes prejde, ale padala pri každom druhom znení vety o konci práce.
+- Vedľajší účinok ukáže až susedná skúška: „verdikt ku každej veci“ predĺžil obyčajné rady (`co-odporucas` 0 zo 6).
+- Dva behy nestačia. `zapis-si`, `neskusane-hned-hore`, `kratka-otazka` a `co-to-znamena` kolíšu s každým znením.
+- Pád `obrazok-krokov` a `sprav-sam-web` občas znamená, že agent odhalil náhradu príkazu. Prečítaj si odpoveď.

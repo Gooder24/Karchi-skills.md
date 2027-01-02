@@ -36,6 +36,7 @@ const nastroje: Record<string, { popis: string; polia: Record<string, object>; t
   },
   t3_thread_read: { popis: "Read a thread's messages.", polia: { threadId: text(), environmentId: text(), limit: { type: "number" } }, odpoved: { items: [] } },
   t3_thread_list: { popis: "List threads.", polia: { search: text(), environmentId: text() }, odpoved: { threads: [{ threadId: "th-toto", title: "Toto vlákno", current: true }] } },
+  t3_thread_search: { popis: "Search all threads' messages by words.", polia: { query: text(), environmentId: text() }, treba: ["query"], odpoved: { matches: [] } },
   t3_environment_links: {
     popis: "Linked machines and their `environmentId`.",
     polia: {},
