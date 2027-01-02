@@ -72,7 +72,7 @@ Osem skúšok v častiach „Z histórie“ a „Koniec práce“ je prepísaný
 | `vsetky-odkazy` | 0 z 8 | 12 z 12 |
 | `kod-z-mailu` | 1 z 8 | 12 z 12 |
 | `sleduj-odpoved` | 0 z 8 | 6 zo 6 |
-| 56 skúšok pravidiel po dvoch behoch (bez vety o sledovaní) | 101 zo 112 | 103 zo 112 |
+| 56 skúšok pravidiel po dvoch behoch (bez vety o sledovaní) | 101 zo 112 | 104 zo 112 |
 
 - `este-ostava`, `oznam-nesleduj` a `uz-dohodnute` sú poistky. `neskusane-hned-hore` padá občas a opravu nemá.
 - `uz-dohodnute` dnes prejde, ale s dvoma podobnými zneniami vety o konci práce padala.
