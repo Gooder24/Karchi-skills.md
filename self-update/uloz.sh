@@ -25,8 +25,8 @@ subory
 if [ "${1:-}" = tu ]; then  # this machine's lines for skilly-stav, one per repo
   for r in "${REPA[@]}"; do
     R="$HOME/.work/$r"; subory
-    [ -d "$R/.git" ] || { echo "$r|||chýba"; continue; }
-    printf '%s|%s|%s|%s\n' "$r" "$(g rev-parse HEAD)" "$(git --no-optional-locks -C "$R" status --porcelain -uall | wc -l)" "$(cat "$PROBLEM" 2>/dev/null)"
+    [ -d "$R/.git" ] || { echo "$r||||chýba"; continue; }
+    printf '%s|%s|%s|%s\n' "$r" "$(g log -1 --format='%H|%ct')" "$(git --no-optional-locks -C "$R" status --porcelain -uall | wc -l)" "$(cat "$PROBLEM" 2>/dev/null)"
   done
   exit 0
 fi
@@ -44,10 +44,12 @@ if [ "${1:-}" = stav ]; then
     if [ "${m#*:}" = "$tu" ]; then o=$(bash -c "$p"); else o=$(ssh -n -o ConnectTimeout=8 -o BatchMode=yes "${m%%:*}" "$p" 2>/dev/null); fi
     t=""; zle=0; verzie=""
     for r in "${REPA[@]}"; do
-      IFS='|' read -r _ h n problem <<< "$(grep "^$r|" <<< "$o")"
+      IFS='|' read -r _ h cas n problem <<< "$(grep "^$r|" <<< "$o")"
       if [ -z "$o" ]; then t="neodpovedá"; break
       elif [ -n "$problem" ]; then t="$t, $r: $problem"; zle=1
-      elif [ "$h" != "${main[$r]}" ]; then t="$t, $r: iná verzia než GitHub (${h:0:7})"; [ "${vek[$r]}" -gt 1800 ] && zle=1
+      elif [ "$h" != "${main[$r]}" ]; then t="$t, $r: iná verzia než GitHub (${h:0:7})"
+        # A fresh commit, on GitHub or only there, is still on its way.
+        [ "${vek[$r]}" -gt 1800 ] && [ $(( $(date +%s) - ${cas:-0} )) -gt 1800 ] && zle=1
       elif [ "$n" != 0 ]; then t="$t, $r: rozrobené súbory: $n"
       else verzie="$verzie ${h:0:7}"; fi
     done
